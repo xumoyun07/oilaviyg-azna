@@ -11,8 +11,7 @@ import {
 import {
   generateOpaqueToken,
   generateRecoveryCodes,
-  hashSecret,
-  normalizeRecoveryCode,
+  hashRecoveryCode,
   sha256Hex,
 } from '../lib/crypto';
 import { logInfo } from '../lib/logger';
@@ -535,7 +534,7 @@ export function createFamilyRoutes() {
 
     const plainCodes = generateRecoveryCodes(6);
     const codeHashes = await Promise.all(
-      plainCodes.map((code) => hashSecret(normalizeRecoveryCode(code))),
+      plainCodes.map((code) => hashRecoveryCode(code)),
     );
 
     const newRows = codeHashes.map((codeHash) => ({

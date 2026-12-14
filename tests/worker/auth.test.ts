@@ -6,14 +6,17 @@ import {
   generateFamilyCode,
   generateOpaqueToken,
   generateRecoveryCodes,
+  hashRecoveryCode,
   hashSecret,
   sha256Hex,
+  verifyRecoveryCode,
   verifySecret,
 } from '../../src/worker/lib/crypto';
 import { verifyTurnstile } from '../../src/worker/lib/turnstile';
 import { SESSION_COOKIE_NAME } from '../../src/worker/middleware/auth';
 import { createDb } from '../../src/worker/db/client';
 import {
+  authAttempts,
   categories,
   cbuExchangeRates,
   members,
@@ -94,8 +97,21 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     const recoveryCodes = generateRecoveryCodes(6);
     expect(recoveryCodes).toHaveLength(6);
     for (const rc of recoveryCodes) {
-      expect(rc).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+      expect(rc).toMatch(
+        /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/,
+      );
     }
+
+    const rcHash1 = await hashRecoveryCode(recoveryCodes[0]);
+    const rcHash2 = await hashRecoveryCode(recoveryCodes[0]);
+    expect(rcHash1).not.toBe(rcHash2);
+    expect(rcHash1).toMatch(/^sha256\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    expect(await verifyRecoveryCode(recoveryCodes[0], rcHash1)).toBe(true);
+    expect(
+      await verifyRecoveryCode(recoveryCodes[0].toLowerCase().replaceAll('-', ''), rcHash1),
+    ).toBe(true);
+    expect(await verifyRecoveryCode('AAAA-BBBB-CCCC-DDDD', rcHash1)).toBe(false);
+    expect(await verifyRecoveryCode(recoveryCodes[0], 'sha256$bad$hash')).toBe(false);
   });
 
   it('owner registration creates family, seeds 18 categories, sets HttpOnly cookie, and returns 6 recovery codes', async () => {
@@ -229,7 +245,38 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     const appWithVerifier = createApp({ turnstileFetcher: failingFetcher });
     const prodLikeEnv = makeTestEnv(d1, {
       TURNSTILE_SECRET_KEY: 'real-turnstile-secret',
+      TURNSTILE_BYPASS_IN_TEST: 'true', // Must NOT override real non-bypass secret
     });
+
+    // Missing TURNSTILE_SECRET_KEY without TURNSTILE_BYPASS_IN_TEST must fail closed even with 'bypass-ok'
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unconfiguredEnv = makeTestEnv(d1, {
+      TURNSTILE_SECRET_KEY: undefined,
+      TURNSTILE_BYPASS_IN_TEST: undefined,
+    });
+    const missingSecretRes = await jsonPost(
+      appNoSiteverify,
+      '/api/auth/register-owner',
+      {
+        familyName: 'Test Family',
+        displayName: 'Owner',
+        login: 'owner-missing-secret@test.uz',
+        password: 'password123',
+        turnstileToken: 'bypass-ok',
+      },
+      unconfiguredEnv,
+    );
+    expect(missingSecretRes.status).toBe(403);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+
+    // Missing TURNSTILE_SECRET_KEY WITH TURNSTILE_BYPASS_IN_TEST='true' honors 'bypass-ok'
+    const explicitBypassEnv = makeTestEnv(d1, {
+      TURNSTILE_SECRET_KEY: undefined,
+      TURNSTILE_BYPASS_IN_TEST: 'true',
+    });
+    expect(await verifyTurnstile('bypass-ok', explicitBypassEnv)).toBe(true);
+    expect(await verifyTurnstile('wrong', explicitBypassEnv)).toBe(false);
 
     const rejectedRes = await jsonPost(
       appWithVerifier,
@@ -1256,7 +1303,7 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     );
     expect(recoverTurnstileFail.status).toBe(403);
 
-    // Login rate-limit locks after 5 failures with 429 + Retry-After (and supports CF-Connecting-IP)
+    // Login rate-limit locks account after 5 failures on CF-Connecting-IP: 203.0.113.10
     for (let i = 0; i < 5; i++) {
       const failLogin = await jsonPost(
         app,
@@ -1264,7 +1311,7 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
         { login: 'edgeowner', password: 'wrong-password', turnstileToken: 'bypass-ok' },
         env,
         undefined,
-        { 'CF-Connecting-IP': '198.51.100.10' },
+        { 'CF-Connecting-IP': '203.0.113.10' },
       );
       expect(failLogin.status).toBe(401);
     }
@@ -1275,13 +1322,44 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
       { login: 'edgeowner', password: 'valid-password-1', turnstileToken: 'bypass-ok' },
       env,
       undefined,
-      { 'CF-Connecting-IP': '198.51.100.10' },
+      { 'CF-Connecting-IP': '203.0.113.10' },
     );
     expect(lockedLogin.status).toBe(429);
     expect(lockedLogin.headers.get('retry-after')).toBe('900');
 
-    // Normalized recovery code (lowercase without dash) works even while password login was locked
-    const normalizedCode = recoveryCodes[2].toLowerCase().replace('-', '');
+    // Separate second owner from the same IP logs in validly — must NOT clear ip:login:203.0.113.10
+    await jsonPost(
+      app,
+      '/api/auth/register-owner',
+      {
+        familyName: 'OtherFam',
+        displayName: 'Other',
+        login: 'otherowner',
+        password: 'other-password-1',
+        turnstileToken: 'bypass-ok',
+      },
+      env,
+    );
+    const otherLoginOk = await jsonPost(
+      app,
+      '/api/auth/login',
+      { login: 'otherowner', password: 'other-password-1', turnstileToken: 'bypass-ok' },
+      env,
+      undefined,
+      { 'CF-Connecting-IP': '203.0.113.10' },
+    );
+    expect(otherLoginOk.status).toBe(200);
+
+    const db = createDb(d1);
+    const [ipAttemptRow] = await db
+      .select()
+      .from(authAttempts)
+      .where(eq(authAttempts.key, 'ip:login:203.0.113.10'));
+    expect(ipAttemptRow?.failures).toBe(5);
+    expect(ipAttemptRow?.lockedUntil).toBeNull();
+
+    // 5 failed /api/auth/login attempts with CF-Connecting-IP: 203.0.113.10 still permit /api/auth/recover-owner from that same IP
+    const normalizedCode = recoveryCodes[2].toLowerCase().replaceAll('-', '');
     const recoverOk = await jsonPost(
       app,
       '/api/auth/recover-owner',
@@ -1292,7 +1370,32 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
         turnstileToken: 'bypass-ok',
       },
       env,
+      undefined,
+      { 'CF-Connecting-IP': '203.0.113.10' },
     );
     expect(recoverOk.status).toBe(200);
+
+    // After 15 more failed logins (total 20 on ip:login:203.0.113.10) across different accounts, the IP itself locks at 429
+    for (let i = 0; i < 15; i++) {
+      const failAcross = await jsonPost(
+        app,
+        '/api/auth/login',
+        { login: `unknown-${i}`, password: 'wrong-password', turnstileToken: 'bypass-ok' },
+        env,
+        undefined,
+        { 'CF-Connecting-IP': '203.0.113.10' },
+      );
+      expect(failAcross.status).toBe(401);
+    }
+
+    const ipLockedOtherLogin = await jsonPost(
+      app,
+      '/api/auth/login',
+      { login: 'otherowner', password: 'other-password-1', turnstileToken: 'bypass-ok' },
+      env,
+      undefined,
+      { 'CF-Connecting-IP': '203.0.113.10' },
+    );
+    expect(ipLockedOtherLogin.status).toBe(429);
   });
 });

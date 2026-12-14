@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { routePath } from 'hono/route';
 import { createDb } from './db/client';
 import type { WorkerEnv } from './env';
 import { logError } from './lib/logger';
@@ -18,7 +19,7 @@ export function createApp(deps: AppDeps = {}) {
   app.onError((error, c) => {
     logError('unhandled_api_error', {
       requestId: c.get('requestId'),
-      path: c.req.path,
+      path: routePath(c),
       error,
     });
     return c.json({ error: 'Internal server error' }, 500);

@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { DrizzleD1 } from '../db/client';
 import { authAttempts } from '../db/schema';
 
 export const MAX_AUTH_FAILURES = 5;
+export const MAX_IP_AUTH_FAILURES = 20;
 export const LOCKOUT_SECONDS = 900;
 
 export interface RateLimitStatus {
@@ -14,6 +15,11 @@ export interface AuthFailureResult {
   failures: number;
   locked: boolean;
   retryAfter: number;
+}
+
+export interface RateLimitTarget {
+  key: string;
+  maxFailures?: number;
 }
 
 export async function checkRateLimit(
@@ -46,60 +52,47 @@ export async function recordAuthFailure(
   db: DrizzleD1,
   key: string,
   now: Date = new Date(),
+  maxFailures: number = MAX_AUTH_FAILURES,
 ): Promise<AuthFailureResult> {
-  const [row] = await db
-    .select()
-    .from(authAttempts)
-    .where(eq(authAttempts.key, key));
-
   const nowMs = now.getTime();
-  let priorFailures = 0;
-
-  if (row) {
-    if (row.lockedUntil) {
-      const lockedUntilMs = Date.parse(row.lockedUntil);
-      if (Number.isFinite(lockedUntilMs) && lockedUntilMs > nowMs) {
-        return {
-          failures: row.failures,
-          locked: true,
-          retryAfter: Math.max(1, Math.ceil((lockedUntilMs - nowMs) / 1000)),
-        };
-      }
-      // Expired lockout resets failure count
-      priorFailures = 0;
-    } else {
-      priorFailures = row.failures;
-    }
-  }
-
-  const nextFailures = priorFailures + 1;
-  const locked = nextFailures >= MAX_AUTH_FAILURES;
-  const lockedUntil = locked
-    ? new Date(nowMs + LOCKOUT_SECONDS * 1000).toISOString()
-    : null;
   const nowIso = now.toISOString();
+  const lockoutIso = new Date(nowMs + LOCKOUT_SECONDS * 1000).toISOString();
+  const initialLockedUntil = maxFailures <= 1 ? lockoutIso : null;
 
-  await db
+  const [updated] = await db
     .insert(authAttempts)
     .values({
       key,
-      failures: nextFailures,
-      lockedUntil,
+      failures: 1,
+      lockedUntil: initialLockedUntil,
       updatedAt: nowIso,
     })
     .onConflictDoUpdate({
       target: authAttempts.key,
       set: {
-        failures: nextFailures,
-        lockedUntil,
-        updatedAt: nowIso,
+        failures: sql`CASE
+          WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} > excluded.updated_at THEN ${authAttempts.failures}
+          WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} <= excluded.updated_at THEN 1
+          ELSE ${authAttempts.failures} + 1
+        END`,
+        lockedUntil: sql`CASE
+          WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} > excluded.updated_at THEN ${authAttempts.lockedUntil}
+          WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} <= excluded.updated_at THEN ${initialLockedUntil}
+          WHEN ${authAttempts.failures} + 1 >= ${maxFailures} THEN ${lockoutIso}
+          ELSE NULL
+        END`,
+        updatedAt: sql`excluded.updated_at`,
       },
-    });
+    })
+    .returning();
+
+  const lockedUntilMs = updated.lockedUntil ? Date.parse(updated.lockedUntil) : Number.NaN;
+  const locked = Number.isFinite(lockedUntilMs) && lockedUntilMs > nowMs;
 
   return {
-    failures: nextFailures,
+    failures: updated.failures,
     locked,
-    retryAfter: locked ? LOCKOUT_SECONDS : 0,
+    retryAfter: locked ? Math.max(1, Math.ceil((lockedUntilMs - nowMs) / 1000)) : 0,
   };
 }
 
@@ -126,19 +119,10 @@ export async function checkRateLimits(
 
 export async function recordAuthFailures(
   db: DrizzleD1,
-  keys: readonly string[],
+  targets: ReadonlyArray<RateLimitTarget>,
   now: Date = new Date(),
 ): Promise<void> {
-  for (const key of keys) {
-    await recordAuthFailure(db, key, now);
-  }
-}
-
-export async function clearAuthFailuresMany(
-  db: DrizzleD1,
-  keys: readonly string[],
-): Promise<void> {
-  for (const key of keys) {
-    await clearAuthFailures(db, key);
+  for (const target of targets) {
+    await recordAuthFailure(db, target.key, now, target.maxFailures ?? MAX_AUTH_FAILURES);
   }
 }

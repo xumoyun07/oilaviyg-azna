@@ -1,4 +1,5 @@
 const PBKDF2_SCHEME = 'pbkdf2_sha256';
+const SHA256_SCHEME = 'sha256';
 const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const DERIVED_KEY_BITS = 256;
@@ -148,11 +149,13 @@ export function generateFamilyCode(): string {
   return randomCodeFromAlphabet(6);
 }
 
-/** Generate single-use owner recovery codes formatted as XXXX-XXXX. */
+/** Generate single-use 80-bit CSPRNG owner recovery codes formatted as XXXX-XXXX-XXXX-XXXX. */
 export function generateRecoveryCodes(count = 6): string[] {
   const codes: string[] = [];
   for (let i = 0; i < count; i++) {
-    codes.push(`${randomCodeFromAlphabet(4)}-${randomCodeFromAlphabet(4)}`);
+    codes.push(
+      `${randomCodeFromAlphabet(4)}-${randomCodeFromAlphabet(4)}-${randomCodeFromAlphabet(4)}-${randomCodeFromAlphabet(4)}`,
+    );
   }
   return codes;
 }
@@ -160,4 +163,58 @@ export function generateRecoveryCodes(count = 6): string[] {
 /** Normalize user-entered recovery codes (case-insensitive, ignoring spaces and hyphens). */
 export function normalizeRecoveryCode(code: string): string {
   return code.trim().toUpperCase().replace(/[\s-]+/g, '');
+}
+
+async function digestSaltedRecoveryCode(
+  salt: Uint8Array<ArrayBuffer>,
+  normalizedCode: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const codeBytes = textEncoder.encode(normalizedCode);
+  const combined = new Uint8Array(new ArrayBuffer(salt.byteLength + codeBytes.byteLength));
+  combined.set(salt, 0);
+  combined.set(codeBytes, salt.byteLength);
+  const digest = await crypto.subtle.digest('SHA-256', combined);
+  return new Uint8Array(digest);
+}
+
+/**
+ * Hash an 80-bit CSPRNG recovery code using salted SHA-256 (`sha256$<saltHex>$<hashHex>`)
+ * so registration and regeneration stay well within Cloudflare's 10ms CPU limit.
+ */
+export async function hashRecoveryCode(code: string): Promise<string> {
+  const normalized = normalizeRecoveryCode(code);
+  const salt = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(SALT_BYTES)));
+  const digest = await digestSaltedRecoveryCode(salt, normalized);
+  return `${SHA256_SCHEME}$${bytesToHex(salt)}$${bytesToHex(digest)}`;
+}
+
+/** Verify a recovery code against a stored salted SHA-256 hash using constant-time comparison. */
+export async function verifyRecoveryCode(code: string, stored: string): Promise<boolean> {
+  if (typeof code !== 'string' || typeof stored !== 'string') {
+    return false;
+  }
+  const normalized = normalizeRecoveryCode(code);
+  if (normalized.length === 0) {
+    return false;
+  }
+  const parts = stored.split('$');
+  if (parts.length !== 3) {
+    return false;
+  }
+  const [scheme, saltHex, expectedHex] = parts;
+  if (scheme !== SHA256_SCHEME) {
+    return false;
+  }
+  const salt = hexToBytes(saltHex);
+  const expected = hexToBytes(expectedHex);
+  if (
+    !salt ||
+    !expected ||
+    salt.byteLength !== SALT_BYTES ||
+    expected.byteLength !== DERIVED_KEY_BYTES
+  ) {
+    return false;
+  }
+  const digest = await digestSaltedRecoveryCode(salt, normalized);
+  return constantTimeEqual(digest, expected);
 }

@@ -14,15 +14,19 @@ import {
 import {
   generateFamilyCode,
   generateRecoveryCodes,
+  hashRecoveryCode,
   hashSecret,
-  normalizeRecoveryCode,
   sha256Hex,
+  verifyRecoveryCode,
   verifySecret,
 } from '../lib/crypto';
 import { logError, logInfo } from '../lib/logger';
 import {
+  MAX_AUTH_FAILURES,
+  MAX_IP_AUTH_FAILURES,
+  type RateLimitTarget,
   checkRateLimits,
-  clearAuthFailuresMany,
+  clearAuthFailures,
   recordAuthFailures,
 } from '../lib/rate-limit';
 import { verifyTurnstile } from '../lib/turnstile';
@@ -55,8 +59,18 @@ function isUniqueConstraintError(error: unknown): boolean {
   return message.includes('UNIQUE constraint failed');
 }
 
-function buildRateLimitKeys(accountKey: string, remoteIp?: string): string[] {
-  return remoteIp ? [accountKey, `ip:${remoteIp}`] : [accountKey];
+function buildRateLimitTargets(
+  flow: 'login' | 'pin' | 'recover',
+  accountKey: string,
+  remoteIp?: string,
+): RateLimitTarget[] {
+  const targets: RateLimitTarget[] = [
+    { key: accountKey, maxFailures: MAX_AUTH_FAILURES },
+  ];
+  if (remoteIp) {
+    targets.push({ key: `ip:${flow}:${remoteIp}`, maxFailures: MAX_IP_AUTH_FAILURES });
+  }
+  return targets;
 }
 
 function getTurnstileTokenFromBody(body: Record<string, unknown>): string | undefined {
@@ -134,9 +148,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
 
     const [passwordHash, codeHashes, sessionRecord] = await Promise.all([
       hashSecret(password),
-      Promise.all(
-        plainRecoveryCodes.map((code) => hashSecret(normalizeRecoveryCode(code))),
-      ),
+      Promise.all(plainRecoveryCodes.map((code) => hashRecoveryCode(code))),
       buildNewSessionRecord(familyId, memberId, now),
     ]);
 
@@ -235,8 +247,13 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
 
     const db = c.get('db');
     const now = getRequestNow(c);
-    const rateKeys = buildRateLimitKeys(`login:${login}`, remoteIp);
-    const rateStatus = await checkRateLimits(db, rateKeys, now);
+    const accountKey = `login:${login}`;
+    const rateTargets = buildRateLimitTargets('login', accountKey, remoteIp);
+    const rateStatus = await checkRateLimits(
+      db,
+      rateTargets.map((t) => t.key),
+      now,
+    );
     if (!rateStatus.allowed) {
       c.header('Retry-After', String(rateStatus.retryAfter));
       return c.json(
@@ -269,11 +286,11 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       (await verifySecret(password, record!.member.passwordHash!));
 
     if (!record || !passwordOk) {
-      await recordAuthFailures(db, rateKeys, now);
+      await recordAuthFailures(db, rateTargets, now);
       return c.json({ error: 'Invalid login or password' }, 401);
     }
 
-    await clearAuthFailuresMany(db, rateKeys);
+    await clearAuthFailures(db, accountKey);
 
     const sessionRecord = await buildNewSessionRecord(
       record.family.id,
@@ -337,12 +354,14 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
     const normalizedName = rawDisplayName.toLowerCase();
     const db = c.get('db');
     const now = getRequestNow(c);
-    const rateKeys = buildRateLimitKeys(
-      `pin:${rawFamilyCode}:${normalizedName}`,
-      remoteIp,
-    );
+    const accountKey = `pin:${rawFamilyCode}:${normalizedName}`;
+    const rateTargets = buildRateLimitTargets('pin', accountKey, remoteIp);
 
-    const rateStatus = await checkRateLimits(db, rateKeys, now);
+    const rateStatus = await checkRateLimits(
+      db,
+      rateTargets.map((t) => t.key),
+      now,
+    );
     if (!rateStatus.allowed) {
       c.header('Retry-After', String(rateStatus.retryAfter));
       return c.json(
@@ -384,11 +403,11 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
     }
 
     if (!family || !matchedMember) {
-      await recordAuthFailures(db, rateKeys, now);
+      await recordAuthFailures(db, rateTargets, now);
       return c.json({ error: 'Invalid family code, name, or PIN' }, 401);
     }
 
-    await clearAuthFailuresMany(db, rateKeys);
+    await clearAuthFailures(db, accountKey);
 
     const sessionRecord = await buildNewSessionRecord(
       family.id,
@@ -581,7 +600,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       const pinKey = `pin:${record.family.familyCode}:${record.member.displayName
         .trim()
         .toLowerCase()}`;
-      await clearAuthFailuresMany(db, [pinKey]);
+      await clearAuthFailures(db, pinKey);
     }
 
     setSessionCookie(c, sessionRecord.rawToken);
@@ -624,10 +643,9 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
 
     const login = normalizeLogin(body.login);
     const rawCode = typeof body.recoveryCode === 'string' ? body.recoveryCode : '';
-    const normalizedCode = normalizeRecoveryCode(rawCode);
     const newPassword = body.newPassword;
 
-    if (!login || normalizedCode.length === 0) {
+    if (!login || rawCode.trim().length === 0) {
       return c.json({ error: 'Login and recoveryCode are required' }, 400);
     }
     if (!isValidPassword(newPassword)) {
@@ -637,9 +655,14 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
     const db = c.get('db');
     const now = getRequestNow(c);
     const nowIso = now.toISOString();
-    const rateKeys = buildRateLimitKeys(`recover:${login}`, remoteIp);
+    const accountKey = `recover:${login}`;
+    const rateTargets = buildRateLimitTargets('recover', accountKey, remoteIp);
 
-    const rateStatus = await checkRateLimits(db, rateKeys, now);
+    const rateStatus = await checkRateLimits(
+      db,
+      rateTargets.map((t) => t.key),
+      now,
+    );
     if (!rateStatus.allowed) {
       c.header('Retry-After', String(rateStatus.retryAfter));
       return c.json(
@@ -682,17 +705,16 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
           ),
         );
 
-      const matches = await Promise.all(
-        unusedCodes.map((row) => verifySecret(normalizedCode, row.codeHash)),
-      );
-      const matchIndex = matches.findIndex(Boolean);
-      if (matchIndex >= 0) {
-        matchedCodeRow = unusedCodes[matchIndex];
+      for (const row of unusedCodes) {
+        if (await verifyRecoveryCode(rawCode, row.codeHash)) {
+          matchedCodeRow = row;
+          break;
+        }
       }
     }
 
     if (!record || !matchedCodeRow) {
-      await recordAuthFailures(db, rateKeys, now);
+      await recordAuthFailures(db, rateTargets, now);
       return c.json({ error: 'Invalid login or recovery code' }, 401);
     }
 
@@ -708,7 +730,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invalid login or recovery code' }, 401);
     }
 
-    await clearAuthFailuresMany(db, rateKeys);
+    await clearAuthFailures(db, accountKey);
 
     const [newPasswordHash, sessionRecord] = await Promise.all([
       hashSecret(newPassword),
