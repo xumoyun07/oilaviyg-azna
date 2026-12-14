@@ -193,7 +193,8 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
           serverUpdatedAt: nowIso,
           deletedAt: null,
         }),
-        db.insert(categories).values(seededCategories),
+        // D1 allows at most 100 bound parameters per statement, so seed one row per statement.
+        ...seededCategories.map((category) => db.insert(categories).values(category)),
         db.insert(recoveryCodes).values(recoveryRows),
         db.insert(sessions).values(sessionRecord.row),
       ]);

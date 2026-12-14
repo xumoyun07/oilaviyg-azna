@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
+const MAX_BOUND_PARAMETERS = 100;
+
 function toSqlValue(value: unknown): SQLInputValue {
   if (value === undefined || value === null) return null;
   if (typeof value === 'boolean') return value ? 1 : 0;
@@ -47,6 +49,12 @@ class MockD1PreparedStatement implements D1PreparedStatement {
   }
 
   bind(...values: unknown[]): D1PreparedStatement {
+    if (values.length > MAX_BOUND_PARAMETERS) {
+      // Mirrors Cloudflare D1: max 100 bound parameters per statement.
+      throw new Error(
+        `D1_ERROR: too many SQL variables (${values.length} > ${MAX_BOUND_PARAMETERS}): SQLITE_ERROR`,
+      );
+    }
     return new MockD1PreparedStatement(
       this.sqlite,
       this.sql,
