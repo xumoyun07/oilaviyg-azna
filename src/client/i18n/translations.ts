@@ -1,15 +1,19 @@
 import type { Locale } from '../../shared/types';
 import { DEFAULT_CATEGORIES } from '../../shared/default-categories';
 
-type DefaultCatMap = Record<string, string>;
-
-function buildDefaultCategoryDict(locale: Locale): DefaultCatMap {
-  const entries: DefaultCatMap = {};
+function buildDefaultCategoryDict(locale: Locale): Record<string, string> {
+  const entries: Record<string, string> = {};
   for (const cat of DEFAULT_CATEGORIES) {
     entries[cat.i18nKey] = cat.names[locale];
   }
   return entries;
 }
+
+export const CATEGORY_TRANSLATIONS: Record<Locale, Record<string, string>> = {
+  uz: buildDefaultCategoryDict('uz'),
+  ru: buildDefaultCategoryDict('ru'),
+  en: buildDefaultCategoryDict('en'),
+};
 
 const UZ_TRANSLATIONS = {
   // App & common actions
@@ -267,9 +271,6 @@ const UZ_TRANSLATIONS = {
   'errors.validation': "Kiritilgan ma'lumotlarni tekshiring",
   'errors.invalidAmount': "To'g'ri musbat summa kiriting",
   'errors.requiredField': "Ushbu maydon to'ldirilishi shart",
-
-  // Default categories
-  ...buildDefaultCategoryDict('uz'),
 } as const;
 
 export type TranslationKey = keyof typeof UZ_TRANSLATIONS;
@@ -516,8 +517,6 @@ const RU_TRANSLATIONS: TranslationDict = {
   'errors.validation': 'Проверьте введённые данные',
   'errors.invalidAmount': 'Введите корректную положительную сумму',
   'errors.requiredField': 'Это поле обязательно для заполнения',
-
-  ...buildDefaultCategoryDict('ru'),
 };
 
 const EN_TRANSLATIONS: TranslationDict = {
@@ -761,8 +760,6 @@ const EN_TRANSLATIONS: TranslationDict = {
   'errors.validation': 'Please check your input',
   'errors.invalidAmount': 'Enter a valid positive amount',
   'errors.requiredField': 'This field is required',
-
-  ...buildDefaultCategoryDict('en'),
 };
 
 export const translations: Record<Locale, TranslationDict> = {

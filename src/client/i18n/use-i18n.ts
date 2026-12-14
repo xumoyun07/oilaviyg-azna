@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import type { Category, Locale } from '../../shared/types';
 import {
+  CATEGORY_TRANSLATIONS,
   MONTH_NAMES_FULL,
   MONTH_NAMES_SHORT,
   type TranslationKey,
@@ -60,7 +61,12 @@ export function translate(
 ): string {
   const dict = translations[locale] as Record<string, string>;
   const fallback = translations.uz as Record<string, string>;
-  let template = dict[key] ?? fallback[key] ?? String(key);
+  let template =
+    dict[key] ??
+    CATEGORY_TRANSLATIONS[locale][key] ??
+    fallback[key] ??
+    CATEGORY_TRANSLATIONS.uz[key] ??
+    String(key);
 
   if (params) {
     template = template.replace(/\{\{(\w+)\}\}|\{(\w+)\}/g, (match, k1, k2) => {
@@ -123,6 +129,10 @@ export function getLocalizedCategoryLabel(
   locale: Locale = 'uz',
 ): string {
   if (cat.i18nKey) {
+    const catLabel = CATEGORY_TRANSLATIONS[locale][cat.i18nKey];
+    if (typeof catLabel === 'string') {
+      return catLabel;
+    }
     const dict = translations[locale] as Record<string, string>;
     if (typeof dict[cat.i18nKey] === 'string') {
       return dict[cat.i18nKey];

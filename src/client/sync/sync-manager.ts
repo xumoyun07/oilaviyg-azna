@@ -152,6 +152,7 @@ export class SyncManager {
 
   private snapshot: SyncSnapshot;
   private inFlightSync: Promise<SyncSnapshot> | null = null;
+  private inFlightBootstrap: Promise<SyncSnapshot> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private lastQueuedAtMs = 0;
   private disposed = false;
@@ -402,20 +403,37 @@ export class SyncManager {
     return run;
   }
 
-  async bootstrapPull(): Promise<SyncSnapshot> {
-    if (this.inFlightSync) {
-      await this.inFlightSync.catch(() => undefined);
+  bootstrapPull(): Promise<SyncSnapshot> {
+    if (this.inFlightBootstrap) {
+      return this.inFlightBootstrap;
     }
 
-    let run!: Promise<SyncSnapshot>;
-    const release = () => {
-      if (this.inFlightSync === run) {
-        this.inFlightSync = null;
+    let bootstrapRun!: Promise<SyncSnapshot>;
+    bootstrapRun = (async () => {
+      while (this.inFlightSync) {
+        await this.inFlightSync.catch(() => undefined);
       }
-    };
-    run = this.executeBootstrapPull(release).finally(release);
-    this.inFlightSync = run;
-    return run;
+
+      let execRun!: Promise<SyncSnapshot>;
+      const release = () => {
+        if (this.inFlightSync === execRun) {
+          this.inFlightSync = null;
+        }
+        if (this.inFlightBootstrap === bootstrapRun) {
+          this.inFlightBootstrap = null;
+        }
+      };
+      execRun = this.executeBootstrapPull(release).finally(release);
+      this.inFlightSync = execRun;
+      return execRun;
+    })().finally(() => {
+      if (this.inFlightBootstrap === bootstrapRun) {
+        this.inFlightBootstrap = null;
+      }
+    });
+
+    this.inFlightBootstrap = bootstrapRun;
+    return bootstrapRun;
   }
 
   startAutoSync(): () => void {
@@ -650,6 +668,7 @@ export class SyncManager {
 
     if (error instanceof ApiError) {
       if (error.status === 401) {
+        this.clearDebounceTimer();
         return this.emitSnapshot({
           status: 'needs_reauth',
           pendingCount: current.pendingCount,
@@ -682,7 +701,13 @@ export class SyncManager {
 
     await this.db.transaction(
       'rw',
-      [this.db.syncOutbox, this.db.debts, this.db.savingsGoals],
+      [
+        this.db.syncOutbox,
+        this.db.debts,
+        this.db.debtPayments,
+        this.db.savingsGoals,
+        this.db.goalContributions,
+      ],
       async () => {
         const toDelete: string[] = [];
 
@@ -710,13 +735,20 @@ export class SyncManager {
         }
 
         if (pushRes.recomputedParents) {
-          if (pushRes.recomputedParents.debts.length > 0) {
-            await this.db.debts.bulkPut(pushRes.recomputedParents.debts);
+          const protectedKeys = await this.collectProtectedEntityKeys();
+
+          const safeDebts = pushRes.recomputedParents.debts.filter(
+            (debt) => !protectedKeys.has(toOutboxKey('debt', debt.id)),
+          );
+          if (safeDebts.length > 0) {
+            await this.db.debts.bulkPut(safeDebts);
           }
-          if (pushRes.recomputedParents.savingsGoals.length > 0) {
-            await this.db.savingsGoals.bulkPut(
-              pushRes.recomputedParents.savingsGoals,
-            );
+
+          const safeGoals = pushRes.recomputedParents.savingsGoals.filter(
+            (goal) => !protectedKeys.has(toOutboxKey('savings_goal', goal.id)),
+          );
+          if (safeGoals.length > 0) {
+            await this.db.savingsGoals.bulkPut(safeGoals);
           }
         }
       },

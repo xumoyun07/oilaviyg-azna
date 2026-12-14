@@ -6,6 +6,7 @@ import { render, screen, act, cleanup } from '@testing-library/react';
 import type {
   Category,
   Debt,
+  DebtPayment,
   GoalContribution,
   SavingsGoal,
   SyncPullResponse,
@@ -20,6 +21,7 @@ import {
 } from '../../src/client/db/local-db';
 import { ApiError, createAuthApi, createFamilyApi } from '../../src/client/sync/api-client';
 import { SyncManager } from '../../src/client/sync/sync-manager';
+import { type TranslationKey, translations } from '../../src/client/i18n/translations';
 import { I18nProvider, useI18n } from '../../src/client/i18n/use-i18n';
 
 const FAMILY_ID = 'fam-test-1';
@@ -1002,5 +1004,239 @@ describe('Client Offline-First Storage, SyncManager & i18n', () => {
     const ratesRes = await family.setRateOverride('USD', 13000);
     expect(ratesRes.rates[0].rateToUzs).toBe(13000);
     expect(ratesRes.rates[0].source).toBe('manual');
+  });
+
+  it('applyPushResponse preserves optimistic parent total when later chunk still has pending payment for same debt', async () => {
+    const db = createTestDb('chunked-parent-protect');
+    let online = false;
+    let failSecondChunk = true;
+
+    const baseDebt: Debt = {
+      id: 'debt-partial-1',
+      familyId: FAMILY_ID,
+      kind: 'i_owe',
+      debtType: 'installment',
+      counterpartyName: 'Mediapark',
+      title: 'Washer',
+      totalAmountMinor: 50000000,
+      currency: 'UZS',
+      paidAmountMinor: 0,
+      installmentMonths: 5,
+      monthlyPaymentMinor: 10000000,
+      dueDate: '2027-02-01',
+      nextPaymentDate: '2026-12-20',
+      status: 'active',
+      note: null,
+      createdAt: '2026-12-01T08:00:00.000Z',
+      updatedAt: '2026-12-01T08:00:00.000Z',
+      deletedAt: null,
+    };
+    await db.debts.put(baseDebt);
+    await db.meta.put({
+      key: 'last_synced_at',
+      value: '2026-12-14T08:00:00.000Z',
+    });
+
+    const pushChunks: SyncPushRequest[] = [];
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/sync/push')) {
+        const body = JSON.parse(String(init?.body)) as SyncPushRequest;
+        pushChunks.push(body);
+        if (pushChunks.length === 1) {
+          return jsonResponse({
+            results: body.operations.map((op) => ({
+              opId: op.opId,
+              status: 'applied',
+            })),
+            serverCursor: '2026-12-14T12:00:00.000Z',
+            recomputedParents: {
+              debts: [
+                {
+                  ...baseDebt,
+                  paidAmountMinor: 10000000,
+                  status: 'active',
+                  serverUpdatedAt: '2026-12-14T12:00:00.000Z',
+                },
+              ],
+              savingsGoals: [],
+            },
+          } satisfies SyncPushResponse);
+        }
+        if (failSecondChunk) {
+          return jsonResponse({ error: 'Unauthorized' }, 401);
+        }
+        return jsonResponse({
+          results: body.operations.map((op) => ({
+            opId: op.opId,
+            status: 'applied',
+          })),
+          serverCursor: '2026-12-14T12:05:00.000Z',
+          recomputedParents: {
+            debts: [
+              {
+                ...baseDebt,
+                paidAmountMinor: 30000000,
+                status: 'active',
+                serverUpdatedAt: '2026-12-14T12:05:00.000Z',
+              },
+            ],
+            savingsGoals: [],
+          },
+        } satisfies SyncPushResponse);
+      }
+      if (url.startsWith('/api/sync/pull')) {
+        return jsonResponse(
+          makeEmptyPullResponse({
+            serverCursor: '2026-12-14T12:05:01.000Z',
+            fullBootstrap: false,
+          }),
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const manager = createManager(db, {
+      fetcher,
+      isOnline: () => online,
+    });
+
+    const ts = '2026-12-14T10:00:00.000Z';
+    const payment1: DebtPayment = {
+      id: 'pay-chunk-1',
+      familyId: FAMILY_ID,
+      debtId: baseDebt.id,
+      memberId: MEMBER_ID,
+      amountMinor: 10000000,
+      currency: 'UZS',
+      rateToUzs: 1,
+      appliedParentAmountMinor: 10000000,
+      paidOn: '2026-12-14',
+      linkedTransactionId: null,
+      note: 'First installment',
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+    };
+    await manager.writeLocalAndQueue({
+      entityType: 'debt_payment',
+      entityId: payment1.id,
+      action: 'upsert',
+      payload: payment1,
+    });
+
+    for (let i = 0; i < 24; i++) {
+      await manager.writeLocalAndQueue({
+        entityType: 'transaction',
+        entityId: `tx-pad-${i}`,
+        action: 'upsert',
+        payload: makeTx(`tx-pad-${i}`),
+      });
+    }
+
+    const payment2: DebtPayment = {
+      ...payment1,
+      id: 'pay-chunk-2',
+      amountMinor: 20000000,
+      appliedParentAmountMinor: 20000000,
+      note: 'Second installment',
+    };
+    await manager.writeLocalAndQueue({
+      entityType: 'debt_payment',
+      entityId: payment2.id,
+      action: 'upsert',
+      payload: payment2,
+    });
+
+    expect((await db.debts.get(baseDebt.id))?.paidAmountMinor).toBe(30000000);
+    expect(await db.syncOutbox.count()).toBe(26);
+
+    online = true;
+    const pausedSnap = await manager.syncNow();
+    expect(pausedSnap.status).toBe('needs_reauth');
+    expect(pausedSnap.pendingCount).toBe(1);
+
+    // Chunk 1's 10M recomputedParents MUST NOT clobber local 30M while pay-chunk-2 is still pending
+    const debtWhileChunk2Pending = await db.debts.get(baseDebt.id);
+    expect(debtWhileChunk2Pending?.paidAmountMinor).toBe(30000000);
+
+    // Re-auth and finish chunk 2
+    failSecondChunk = false;
+    const finalSnap = await manager.syncNow();
+    expect(finalSnap.status).toBe('synced');
+    expect(finalSnap.pendingCount).toBe(0);
+    expect((await db.debts.get(baseDebt.id))?.paidAmountMinor).toBe(30000000);
+  });
+
+  it('bootstrapPull coalesces concurrent callers waking after an active syncNow', async () => {
+    const db = createTestDb('bootstrap-concurrent');
+    let pullCalls = 0;
+    let resolveFirstPull!: (res: Response) => void;
+
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/sync/pull')) {
+        pullCalls++;
+        if (pullCalls === 1) {
+          return await new Promise<Response>((resolve) => {
+            resolveFirstPull = resolve;
+          });
+        }
+        return jsonResponse(
+          makeEmptyPullResponse({
+            fullBootstrap: true,
+            serverCursor: '2026-12-14T18:00:00.000Z',
+          }),
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const manager = createManager(db, {
+      fetcher,
+      isOnline: () => true,
+    });
+
+    const activeSync = manager.syncNow();
+    await vi.waitFor(() => expect(pullCalls).toBe(1));
+
+    // Launch two concurrent bootstrapPull calls while syncNow is active
+    const b1 = manager.bootstrapPull();
+    const b2 = manager.bootstrapPull();
+
+    // Neither bootstrapPull should start until activeSync completes
+    await Promise.resolve();
+    expect(pullCalls).toBe(1);
+
+    resolveFirstPull(
+      jsonResponse(
+        makeEmptyPullResponse({
+          fullBootstrap: false,
+          serverCursor: '2026-12-14T17:00:00.000Z',
+        }),
+      ),
+    );
+
+    const [syncSnap, bootSnap1, bootSnap2] = await Promise.all([
+      activeSync,
+      b1,
+      b2,
+    ]);
+    expect(syncSnap.status).toBe('synced');
+    expect(bootSnap1.status).toBe('synced');
+    expect(bootSnap2.status).toBe('synced');
+    expect(bootSnap1.lastSyncedAt).toBe('2026-12-14T18:00:00.000Z');
+    // Exactly 1 pull for activeSync + 1 shared pull for both coalesced bootstrapPull calls
+    expect(pullCalls).toBe(2);
+  });
+
+  it('TranslationKey stays strictly narrowed (not widened to string) with full uz/ru/en key parity', () => {
+    type IsStrictUnion = string extends TranslationKey ? false : true;
+    const isStrict: IsStrictUnion = true;
+    expect(isStrict).toBe(true);
+
+    const uzKeys = Object.keys(translations.uz).sort();
+    expect(Object.keys(translations.ru).sort()).toEqual(uzKeys);
+    expect(Object.keys(translations.en).sort()).toEqual(uzKeys);
   });
 });
