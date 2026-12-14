@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createApp } from '../../src/worker/index';
 import type { WorkerEnv } from '../../src/worker/env';
@@ -2346,5 +2346,281 @@ describe('server sync engine (/api/sync/push & /api/sync/pull)', () => {
       'rejected',
       'applied',
     ]);
+  });
+
+  it('keeps sync_processed_ops and parent totals strictly atomic on recompute failure and concurrent pushes', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    const app = createApp();
+
+    const fam = await setupFamily(app, env, 'atomic-owner', 'AtomicFam');
+    const member2 = await inviteAndJoin(app, env, fam.owner.cookie, fam.owner.familyId, {
+      displayName: 'Sabina',
+      role: 'member',
+      viewScope: 'family',
+    });
+    const ts1 = '2026-12-14T08:00:00.000Z';
+
+    await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'atomic-debt-create',
+            entityType: 'debt',
+            entityId: 'atomic-debt-1',
+            action: 'upsert',
+            clientUpdatedAt: ts1,
+            payload: {
+              id: 'atomic-debt-1',
+              kind: 'i_owe',
+              debtType: 'personal',
+              counterpartyName: 'Olim',
+              title: 'Atomic Debt',
+              totalAmountMinor: 10000,
+              currency: 'USD',
+              paidAmountMinor: 0,
+              status: 'active',
+              createdAt: ts1,
+              updatedAt: ts1,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+
+    // Install a SQLite trigger that aborts when parent recompute UPDATE runs
+    await d1.exec(
+      `CREATE TRIGGER fail_debt_recompute
+       BEFORE UPDATE OF paid_amount_minor ON debts
+       WHEN NEW.id = 'atomic-debt-1' AND NEW.paid_amount_minor = 3500
+       BEGIN
+         SELECT RAISE(ABORT, 'simulated parent recompute failure');
+       END;`,
+    );
+
+    const ts2 = '2026-12-14T09:00:00.000Z';
+    const failOp: SyncOperation = {
+      opId: 'atomic-pay-fail-1',
+      entityType: 'debt_payment',
+      entityId: 'atomic-dp-fail',
+      action: 'upsert',
+      clientUpdatedAt: ts2,
+      payload: {
+        id: 'atomic-dp-fail',
+        debtId: 'atomic-debt-1',
+        memberId: fam.owner.memberId,
+        amountMinor: 3500,
+        currency: 'USD',
+        rateToUzs: 12800,
+        appliedParentAmountMinor: 3500,
+        paidOn: '2026-12-14',
+        createdAt: ts2,
+        updatedAt: ts2,
+        deletedAt: null,
+      },
+    };
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failedRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      { ops: [failOp] },
+      env,
+      fam.owner.cookie,
+    );
+    expect(failedRes.status).toBe(500);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+
+    // Neither debt_payments nor sync_processed_ops may be committed after failed parent recompute!
+    const db = createDb(d1);
+    const paymentsAfterFail = await db
+      .select()
+      .from(debtPayments)
+      .where(eq(debtPayments.debtId, 'atomic-debt-1'));
+    expect(paymentsAfterFail).toHaveLength(0);
+
+    const processedAfterFail = await db
+      .select()
+      .from(syncProcessedOps)
+      .where(eq(syncProcessedOps.opId, 'atomic-pay-fail-1'));
+    expect(processedAfterFail).toHaveLength(0);
+
+    const [debtAfterFail] = await db
+      .select()
+      .from(debts)
+      .where(eq(debts.id, 'atomic-debt-1'));
+    expect(debtAfterFail.paidAmountMinor).toBe(0);
+    expect(debtAfterFail.status).toBe('active');
+
+    // Drop the trigger and retry the exact same opId -> succeeds as 'applied' (NOT 'duplicate')
+    await d1.exec('DROP TRIGGER fail_debt_recompute;');
+    const retryRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      { ops: [failOp] },
+      env,
+      fam.owner.cookie,
+    );
+    expect(retryRes.status).toBe(200);
+    const retryBody = (await retryRes.json()) as SyncPushResponse;
+    expect(retryBody.results).toEqual([{ opId: 'atomic-pay-fail-1', status: 'applied' }]);
+    expect(retryBody.recomputedParents?.debts[0].paidAmountMinor).toBe(3500);
+
+    // Concurrent pushes by 2 members both accumulate cleanly without clobbering
+    const ts3 = '2026-12-14T10:00:00.000Z';
+    const [conc1, conc2] = await Promise.all([
+      jsonRequest(
+        app,
+        'POST',
+        '/api/sync/push',
+        {
+          ops: [
+            {
+              opId: 'conc-pay-1',
+              entityType: 'debt_payment',
+              entityId: 'conc-dp-1',
+              action: 'upsert',
+              clientUpdatedAt: ts3,
+              payload: {
+                id: 'conc-dp-1',
+                debtId: 'atomic-debt-1',
+                memberId: fam.owner.memberId,
+                amountMinor: 2500,
+                currency: 'USD',
+                rateToUzs: 12800,
+                appliedParentAmountMinor: 2500,
+                paidOn: '2026-12-14',
+                createdAt: ts3,
+                updatedAt: ts3,
+                deletedAt: null,
+              },
+            },
+          ],
+        },
+        env,
+        fam.owner.cookie,
+      ),
+      jsonRequest(
+        app,
+        'POST',
+        '/api/sync/push',
+        {
+          ops: [
+            {
+              opId: 'conc-pay-2',
+              entityType: 'debt_payment',
+              entityId: 'conc-dp-2',
+              action: 'upsert',
+              clientUpdatedAt: ts3,
+              payload: {
+                id: 'conc-dp-2',
+                debtId: 'atomic-debt-1',
+                memberId: member2.memberId,
+                amountMinor: 4000,
+                currency: 'USD',
+                rateToUzs: 12800,
+                appliedParentAmountMinor: 4000,
+                paidOn: '2026-12-14',
+                createdAt: ts3,
+                updatedAt: ts3,
+                deletedAt: null,
+              },
+            },
+          ],
+        },
+        env,
+        member2.cookie,
+      ),
+    ]);
+    expect(conc1.status).toBe(200);
+    expect(conc2.status).toBe(200);
+
+    const [finalDebt] = await db
+      .select()
+      .from(debts)
+      .where(eq(debts.id, 'atomic-debt-1'));
+    expect(finalDebt.paidAmountMinor).toBe(10000);
+    expect(finalDebt.status).toBe('settled');
+  });
+
+  it('derives pull serverCursor from returned rows rather than wall-clock now so same-timestamp pushes are never skipped', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    let currentTimeMs = Date.parse('2026-12-14T11:59:59.000Z');
+    const app = createApp({ now: () => new Date(currentTimeMs) });
+
+    // Setup family at T - 1000ms (11:59:59.000Z)
+    const fam = await setupFamily(app, env, 'clock-owner', 'ClockFam');
+    const device2 = await inviteAndJoin(app, env, fam.owner.cookie, fam.owner.familyId, {
+      displayName: 'Device2',
+      role: 'member',
+      viewScope: 'family',
+    });
+    const expCat = fam.categories.find((c) => c.type === 'expense')!;
+
+    // Advance wall clock to T (12:00:00.000Z) and Device 2 runs initial pull
+    currentTimeMs = Date.parse('2026-12-14T12:00:00.000Z');
+    const pull0Res = await jsonRequest(app, 'GET', '/api/sync/pull', undefined, env, device2.cookie);
+    expect(pull0Res.status).toBe(200);
+    const pull0 = (await pull0Res.json()) as SyncPullResponse;
+    expect(pull0.serverCursor).toBe('2026-12-14T11:59:59.000Z');
+
+    // Device 1 pushes a new transaction at exact same timestamp T (12:00:00.000Z)
+    const pushRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'clock-tx-op',
+            entityType: 'transaction',
+            entityId: 'clock-tx-1',
+            action: 'upsert',
+            clientUpdatedAt: '2026-12-14T12:00:00.000Z',
+            payload: {
+              id: 'clock-tx-1',
+              memberId: fam.owner.memberId,
+              type: 'expense',
+              amountMinor: 15000,
+              currency: 'UZS',
+              rateToUzs: 1,
+              uzsEquivalentMinor: 15000,
+              categoryId: expCat.id,
+              occurredOn: '2026-12-14',
+              createdAt: '2026-12-14T12:00:00.000Z',
+              updatedAt: '2026-12-14T12:00:00.000Z',
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(pushRes.status).toBe(200);
+
+    // Device 2 incremental pull?since=pull0.serverCursor MUST receive Device 1's transaction
+    const pull1Res = await jsonRequest(
+      app,
+      'GET',
+      `/api/sync/pull?since=${encodeURIComponent(pull0.serverCursor)}`,
+      undefined,
+      env,
+      device2.cookie,
+    );
+    expect(pull1Res.status).toBe(200);
+    const pull1 = (await pull1Res.json()) as SyncPullResponse;
+    expect(pull1.transactions.map((t) => t.id)).toEqual(['clock-tx-1']);
+    expect(pull1.serverCursor).toBe('2026-12-14T12:00:00.000Z');
   });
 });

@@ -80,10 +80,9 @@ export function createSyncRoutes() {
     const since = c.req.query('since');
     const session = c.get('session');
     const db = c.get('db');
-    const now = getRequestNow(c);
 
     try {
-      const response = await processSyncPull(db, session, since, now);
+      const response = await processSyncPull(db, session, since);
 
       logInfo('sync_pull_processed', {
         requestId: c.get('requestId'),

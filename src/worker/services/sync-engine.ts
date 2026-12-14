@@ -1576,155 +1576,81 @@ const UPSERT_BUILDERS: Record<SyncEntityType, (ctx: MutationContext) => UpsertBu
   goal_contribution: upsertGoalContribution,
 };
 
-async function recomputeAffectedParents(
+function appendParentRecomputeStatements(
   db: DrizzleD1,
   familyId: string,
   affectedDebtIds: Set<string>,
   affectedGoalIds: Set<string>,
   goalIdsTouchedByContrib: Set<string>,
-  caches: PrefetchCaches,
   serverCursor: string,
-): Promise<{ debts: Debt[]; savingsGoals: SavingsGoal[] }> {
+  writeStatements: BatchStatement[],
+): { debtIds: string[]; goalIds: string[] } {
   const debtIds = [...affectedDebtIds];
   const goalIds = [...affectedGoalIds];
-  const recomputeStatements: BatchStatement[] = [];
-  const recomputedDebts: Debt[] = [];
-  const recomputedGoals: SavingsGoal[] = [];
-
-  const missingDebtIds = debtIds.filter((id) => !caches.debtsById.has(id));
-  const missingGoalIds = goalIds.filter((id) => !caches.savingsGoalsById.has(id));
-
-  const [debtSums, goalSums, missingDebts, missingGoals] = await Promise.all([
-    debtIds.length > 0
-      ? db
-          .select({
-            debtId: debtPayments.debtId,
-            paidSum: sql<number>`COALESCE(SUM(${debtPayments.appliedParentAmountMinor}), 0)`,
-          })
-          .from(debtPayments)
-          .where(
-            and(
-              eq(debtPayments.familyId, familyId),
-              inArray(debtPayments.debtId, debtIds),
-              isNull(debtPayments.deletedAt),
-            ),
-          )
-          .groupBy(debtPayments.debtId)
-      : Promise.resolve([]),
-    goalIds.length > 0
-      ? db
-          .select({
-            goalId: goalContributions.goalId,
-            netSum: sql<number>`COALESCE(SUM(CASE WHEN ${goalContributions.direction} = 'deposit' THEN ${goalContributions.appliedParentAmountMinor} ELSE -${goalContributions.appliedParentAmountMinor} END), 0)`,
-          })
-          .from(goalContributions)
-          .where(
-            and(
-              eq(goalContributions.familyId, familyId),
-              inArray(goalContributions.goalId, goalIds),
-              isNull(goalContributions.deletedAt),
-            ),
-          )
-          .groupBy(goalContributions.goalId)
-      : Promise.resolve([]),
-    missingDebtIds.length > 0
-      ? db
-          .select()
-          .from(debts)
-          .where(and(eq(debts.familyId, familyId), inArray(debts.id, missingDebtIds)))
-      : Promise.resolve([]),
-    missingGoalIds.length > 0
-      ? db
-          .select()
-          .from(savingsGoals)
-          .where(
-            and(
-              eq(savingsGoals.familyId, familyId),
-              inArray(savingsGoals.id, missingGoalIds),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-
-  for (const debt of missingDebts) {
-    caches.debtsById.set(debt.id, debt);
-  }
-  for (const goal of missingGoals) {
-    caches.savingsGoalsById.set(goal.id, goal);
-  }
-
-  const paidByDebtId = new Map<string, number>();
-  for (const row of debtSums) {
-    paidByDebtId.set(row.debtId, Number(row.paidSum ?? 0));
-  }
 
   for (const debtId of debtIds) {
-    const parent = caches.debtsById.get(debtId);
-    if (!parent || parent.familyId !== familyId) continue;
-
-    const paidAmountMinor = paidByDebtId.get(debtId) ?? 0;
-    const status: DebtStatus =
-      paidAmountMinor >= parent.totalAmountMinor ? 'settled' : 'active';
-
-    const updatedParent: DebtRow = {
-      ...parent,
-      paidAmountMinor,
-      status,
-      serverUpdatedAt: serverCursor,
-    };
-    recomputedDebts.push(updatedParent);
-    recomputeStatements.push(
+    const paidSubquery = sql<number>`COALESCE((SELECT SUM(${debtPayments.appliedParentAmountMinor}) FROM ${debtPayments} WHERE ${debtPayments.familyId} = ${familyId} AND ${debtPayments.debtId} = ${debts.id} AND ${debtPayments.deletedAt} IS NULL), 0)`;
+    writeStatements.push(
       db
         .update(debts)
         .set({
-          paidAmountMinor,
-          status,
+          paidAmountMinor: paidSubquery,
+          status: sql<DebtStatus>`CASE WHEN ${paidSubquery} >= ${debts.totalAmountMinor} THEN 'settled' ELSE 'active' END`,
           serverUpdatedAt: serverCursor,
         })
         .where(and(eq(debts.id, debtId), eq(debts.familyId, familyId))),
     );
   }
 
-  const netByGoalId = new Map<string, number>();
-  for (const row of goalSums) {
-    netByGoalId.set(row.goalId, Number(row.netSum ?? 0));
-  }
-
   for (const goalId of goalIds) {
-    const parent = caches.savingsGoalsById.get(goalId);
-    if (!parent || parent.familyId !== familyId) continue;
+    const netContribSubquery = sql<number>`COALESCE((SELECT SUM(CASE WHEN ${goalContributions.direction} = 'deposit' THEN ${goalContributions.appliedParentAmountMinor} ELSE -${goalContributions.appliedParentAmountMinor} END) FROM ${goalContributions} WHERE ${goalContributions.familyId} = ${familyId} AND ${goalContributions.goalId} = ${savingsGoals.id} AND ${goalContributions.deletedAt} IS NULL), 0)`;
+    const statusExpr = goalIdsTouchedByContrib.has(goalId)
+      ? sql<SavingsGoalStatus>`CASE WHEN ${netContribSubquery} >= ${savingsGoals.targetAmountMinor} THEN 'completed' WHEN ${savingsGoals.status} = 'archived' THEN 'archived' ELSE 'active' END`
+      : sql<SavingsGoalStatus>`CASE WHEN ${savingsGoals.status} = 'archived' THEN 'archived' WHEN ${netContribSubquery} >= ${savingsGoals.targetAmountMinor} THEN 'completed' ELSE 'active' END`;
 
-    const currentAmountMinor = netByGoalId.get(goalId) ?? 0;
-    const touchedByContrib = goalIdsTouchedByContrib.has(goalId);
-    const status: SavingsGoalStatus =
-      parent.status === 'archived' && !touchedByContrib
-        ? 'archived'
-        : currentAmountMinor >= parent.targetAmountMinor
-          ? 'completed'
-          : parent.status === 'archived'
-            ? 'archived'
-            : 'active';
-
-    const updatedParent: SavingsGoalRow = {
-      ...parent,
-      currentAmountMinor,
-      status,
-      serverUpdatedAt: serverCursor,
-    };
-    recomputedGoals.push(updatedParent);
-    recomputeStatements.push(
+    writeStatements.push(
       db
         .update(savingsGoals)
         .set({
-          currentAmountMinor,
-          status,
+          currentAmountMinor: netContribSubquery,
+          status: statusExpr,
           serverUpdatedAt: serverCursor,
         })
         .where(and(eq(savingsGoals.id, goalId), eq(savingsGoals.familyId, familyId))),
     );
   }
 
-  await executeBatch(db, recomputeStatements);
+  return { debtIds, goalIds };
+}
+
+async function fetchRecomputedParents(
+  db: DrizzleD1,
+  familyId: string,
+  debtIds: string[],
+  goalIds: string[],
+): Promise<{ debts: Debt[]; savingsGoals: SavingsGoal[] } | undefined> {
+  if (debtIds.length === 0 && goalIds.length === 0) {
+    return undefined;
+  }
+
+  const [recomputedDebts, recomputedGoals] = await Promise.all([
+    debtIds.length > 0
+      ? db
+          .select()
+          .from(debts)
+          .where(and(eq(debts.familyId, familyId), inArray(debts.id, debtIds)))
+      : Promise.resolve<Debt[]>([]),
+    goalIds.length > 0
+      ? db
+          .select()
+          .from(savingsGoals)
+          .where(and(eq(savingsGoals.familyId, familyId), inArray(savingsGoals.id, goalIds)))
+      : Promise.resolve<SavingsGoal[]>([]),
+  ]);
+
+  if (recomputedDebts.length === 0 && recomputedGoals.length === 0) {
+    return undefined;
+  }
 
   return { debts: recomputedDebts, savingsGoals: recomputedGoals };
 }
@@ -1956,29 +1882,24 @@ export async function processSyncPush(
     results.push({ opId, status: 'applied' });
   }
 
+  const { debtIds, goalIds } = appendParentRecomputeStatements(
+    db,
+    familyId,
+    affectedDebtIds,
+    affectedGoalIds,
+    goalIdsTouchedByContrib,
+    batchCursor,
+    writeStatements,
+  );
+
   await executeBatch(db, writeStatements);
 
-  const recomputedParents =
-    affectedDebtIds.size > 0 || affectedGoalIds.size > 0
-      ? await recomputeAffectedParents(
-          db,
-          familyId,
-          affectedDebtIds,
-          affectedGoalIds,
-          goalIdsTouchedByContrib,
-          caches,
-          batchCursor,
-        )
-      : undefined;
+  const recomputedParents = await fetchRecomputedParents(db, familyId, debtIds, goalIds);
 
   return {
     serverCursor: batchCursor,
     results,
-    ...(recomputedParents &&
-    (recomputedParents.debts.length > 0 ||
-      recomputedParents.savingsGoals.length > 0)
-      ? { recomputedParents }
-      : {}),
+    ...(recomputedParents ? { recomputedParents } : {}),
   };
 }
 
@@ -1991,7 +1912,6 @@ export async function processSyncPull(
   db: DrizzleD1,
   session: SessionContextData,
   since?: string,
-  now: Date = new Date(),
 ): Promise<SyncPullResponse> {
   let normalizedSince: string | undefined;
   if (since !== undefined && since !== '') {
@@ -2106,10 +2026,7 @@ export async function processSyncPull(
           .orderBy(asc(goalContributions.serverUpdatedAt)),
   ]);
 
-  let cursorMs = now.getTime();
-  if (normalizedSince !== undefined) {
-    cursorMs = Math.max(cursorMs, Date.parse(normalizedSince));
-  }
+  let cursorMs = normalizedSince !== undefined ? Date.parse(normalizedSince) : 0;
   const allRows: Array<{ serverUpdatedAt?: string }> = [
     ...memberRows,
     ...categoryRows,
