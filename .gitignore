@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.superpowers/
+.worktrees/
+.dev.vars
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
