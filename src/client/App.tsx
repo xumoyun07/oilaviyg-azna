@@ -12,6 +12,7 @@ import { I18nProvider, useI18n } from './i18n/use-i18n';
 import { AuthPage } from './pages/AuthPage';
 import { FeedPage } from './pages/FeedPage';
 import { JoinPage } from './pages/JoinPage';
+import { PlanningPage } from './pages/PlanningPage';
 import { type createAuthApi } from './sync/api-client';
 import { type SyncManager } from './sync/sync-manager';
 import type { Transaction } from '../shared/types';
@@ -72,18 +73,11 @@ function AppRoutes({
   workspaceFallback?: React.ReactNode;
 }): React.ReactElement {
   const { user, isHydrating } = useSession();
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(
     null,
   );
-
-  const planningTitle =
-    locale === 'ru'
-      ? 'Планирование'
-      : locale === 'en'
-        ? 'Planning'
-        : 'Rejalashtirish';
 
   const openQuickAdd = () => {
     setEditingTransaction(null);
@@ -172,10 +166,7 @@ function AppRoutes({
                     </Route>
                     <Route path="/planning">
                       {() => (
-                        <WorkspaceStub
-                          title={planningTitle}
-                          onQuickAdd={openQuickAdd}
-                        />
+                        <PlanningPage db={db} sync={syncManagerInstance} />
                       )}
                     </Route>
                     <Route path="/analytics">

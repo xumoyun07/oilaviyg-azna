@@ -1,0 +1,941 @@
+import React, { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  CalendarClock,
+  Check,
+  Pencil,
+  Plus,
+  RotateCcw,
+  SkipForward,
+  Trash2,
+} from 'lucide-react';
+import { getDaysInMonth } from '../../../shared/analytics';
+import { convertMinorToUzs, formatMoney, fromMinor } from '../../../shared/money';
+import type {
+  Category,
+  CurrencyCode,
+  EffectiveRateRow,
+  RecurringFrequency,
+  RecurringInstance,
+  RecurringPayment,
+  Transaction,
+} from '../../../shared/types';
+import { useSession } from '../../context/SessionContext';
+import { localDb, type OilaviyLocalDb } from '../../db/local-db';
+import { useI18n } from '../../i18n/use-i18n';
+import {
+  syncManager,
+  type LocalMutation,
+  type SyncManager,
+} from '../../sync/sync-manager';
+import {
+  Badge,
+  Button,
+  Card,
+  CategoryIcon,
+  EmptyState,
+  Input,
+  Modal,
+  Select,
+  useToast,
+  type BadgeTone,
+} from '../ui';
+import {
+  CurrencyPickerPills,
+  RestrictedPlanningEmptyState,
+  buildRatesMap,
+  canModifyChildRecord,
+  getPositiveRate,
+  getTodayLocalIso,
+  isRestrictedOwnMember,
+  isValidIsoDate,
+  parsePositiveMinorFromExpr,
+  resolveLinkedCategoryId,
+} from './planning-helpers';
+
+export interface RecurringTabProps {
+  monthKey: string;
+  db?: OilaviyLocalDb;
+  sync?: SyncManager;
+}
+
+type ComputedRecurringStatus = 'paid' | 'skipped' | 'overdue' | 'due_soon' | 'upcoming';
+
+function computeMonthlyStatus(
+  template: RecurringPayment,
+  instance: RecurringInstance | undefined,
+  monthKey: string,
+  todayIso: string,
+): ComputedRecurringStatus {
+  if (instance?.status === 'paid') return 'paid';
+  if (instance?.status === 'skipped') return 'skipped';
+
+  const currentMonthKey = todayIso.slice(0, 7);
+  if (monthKey < currentMonthKey) return 'overdue';
+  if (monthKey > currentMonthKey) return 'upcoming';
+
+  const todayDay = Number(todayIso.slice(8, 10));
+  const daysInMonth = getDaysInMonth(monthKey);
+  const dueDay = Math.min(template.dayOfMonth, daysInMonth);
+  const diffDays = dueDay - todayDay;
+
+  if (diffDays < 0) return 'overdue';
+  if (diffDays <= 5) return 'due_soon';
+  return 'upcoming';
+}
+
+function getStatusBadgeMeta(status: ComputedRecurringStatus): {
+  tone: BadgeTone;
+  labelKey:
+    | 'recurring.paid'
+    | 'recurring.skipped'
+    | 'recurring.overdue'
+    | 'recurring.dueSoon'
+    | 'recurring.upcoming';
+} {
+  switch (status) {
+    case 'paid':
+      return { tone: 'positive', labelKey: 'recurring.paid' };
+    case 'skipped':
+      return { tone: 'neutral', labelKey: 'recurring.skipped' };
+    case 'overdue':
+      return { tone: 'danger', labelKey: 'recurring.overdue' };
+    case 'due_soon':
+      return { tone: 'warning', labelKey: 'recurring.dueSoon' };
+    default:
+      return { tone: 'neutral', labelKey: 'recurring.upcoming' };
+  }
+}
+
+function getFrequencyLabelKey(
+  frequency: RecurringFrequency,
+): 'recurring.monthly' | 'recurring.weekly' | 'recurring.yearly' {
+  if (frequency === 'weekly') return 'recurring.weekly';
+  if (frequency === 'yearly') return 'recurring.yearly';
+  return 'recurring.monthly';
+}
+
+export function RecurringTab({
+  monthKey,
+  db = localDb,
+  sync = syncManager,
+}: RecurringTabProps): React.ReactElement {
+  const { user } = useSession();
+  const { locale, t, formatDate, formatMonth, getCategoryLabel } = useI18n();
+  const { showToast } = useToast();
+
+  // Create/Edit Template Modal state
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<RecurringPayment | null>(null);
+  const [title, setTitle] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [expectedAmountInput, setExpectedAmountInput] = useState('');
+  const [currency, setCurrency] = useState<CurrencyCode>('UZS');
+  const [frequency, setFrequency] = useState<RecurringFrequency>('monthly');
+  const [dayOfMonthInput, setDayOfMonthInput] = useState('1');
+  const [isActive, setIsActive] = useState(true);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+
+  // Confirm Paid Modal state
+  const [confirmTemplateId, setConfirmTemplateId] = useState<string | null>(null);
+  const [actualAmountInput, setActualAmountInput] = useState('');
+  const [paidOn, setPaidOn] = useState(getTodayLocalIso);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  const restricted = isRestrictedOwnMember(user);
+  const canManage = user?.role === 'owner' || user?.role === 'admin';
+  const canRecordInstance = Boolean(user && !restricted);
+  const todayIso = getTodayLocalIso();
+
+  const liveData = useLiveQuery(
+    async () => {
+      if (restricted) {
+        return {
+          templates: [] as RecurringPayment[],
+          instances: [] as RecurringInstance[],
+          categories: [] as Category[],
+          rates: [] as EffectiveRateRow[],
+        };
+      }
+      const [templates, instances, categories, rates] = await Promise.all([
+        db.recurringPayments.filter((r) => r.deletedAt === null).toArray(),
+        db.recurringInstances.filter((i) => i.deletedAt === null).toArray(),
+        db.categories.filter((c) => c.deletedAt === null).toArray(),
+        db.rates.toArray(),
+      ]);
+      return { templates, instances, categories, rates };
+    },
+    [db, restricted],
+  );
+
+  const templates = liveData?.templates ?? ([] as RecurringPayment[]);
+  const instances = liveData?.instances ?? ([] as RecurringInstance[]);
+  const categories = liveData?.categories ?? ([] as Category[]);
+  const ratesMap = useMemo(
+    () => buildRatesMap(liveData?.rates ?? []),
+    [liveData?.rates],
+  );
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const cat of categories) map.set(cat.id, cat);
+    return map;
+  }, [categories]);
+
+  const confirmTemplate = useMemo(
+    () => templates.find((tpl) => tpl.id === confirmTemplateId) ?? null,
+    [confirmTemplateId, templates],
+  );
+
+  const expenseCategories = useMemo(
+    () =>
+      [...categories]
+        .filter((c) => c.type === 'expense' && !c.isArchived)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories],
+  );
+
+  const instanceByRecurringId = useMemo(() => {
+    const map = new Map<string, RecurringInstance>();
+    for (const inst of instances) {
+      if (inst.periodKey !== monthKey) continue;
+      const prev = map.get(inst.recurringId);
+      if (!prev || inst.updatedAt > prev.updatedAt) {
+        map.set(inst.recurringId, inst);
+      }
+    }
+    return map;
+  }, [instances, monthKey]);
+
+  const checklistItems = useMemo(() => {
+    const statusOrder: Record<ComputedRecurringStatus, number> = {
+      overdue: 0,
+      due_soon: 1,
+      upcoming: 2,
+      paid: 3,
+      skipped: 4,
+    };
+
+    return templates
+      .filter((tpl) => tpl.isActive)
+      .map((tpl) => {
+        const instance = instanceByRecurringId.get(tpl.id);
+        const status = computeMonthlyStatus(tpl, instance, monthKey, todayIso);
+        return { template: tpl, instance, status };
+      })
+      .sort((a, b) => {
+        if (statusOrder[a.status] !== statusOrder[b.status]) {
+          return statusOrder[a.status] - statusOrder[b.status];
+        }
+        return a.template.dayOfMonth - b.template.dayOfMonth;
+      });
+  }, [instanceByRecurringId, monthKey, templates, todayIso]);
+
+  const inactiveTemplates = useMemo(
+    () => (canManage ? templates.filter((t) => !t.isActive) : []),
+    [canManage, templates],
+  );
+
+  const openCreateModal = () => {
+    setEditingTemplate(null);
+    setTitle('');
+    setCategoryId(
+      expenseCategories.find((c) => c.i18nKey === 'cat_utilities')?.id ??
+        expenseCategories[0]?.id ??
+        '',
+    );
+    setExpectedAmountInput('');
+    setCurrency('UZS');
+    setFrequency('monthly');
+    setDayOfMonthInput(String(Number(todayIso.slice(8, 10)) || 1));
+    setIsActive(true);
+    setTemplateError(null);
+    setTemplateModalOpen(true);
+  };
+
+  const openEditModal = (tpl: RecurringPayment) => {
+    setEditingTemplate(tpl);
+    setTitle(tpl.title);
+    setCategoryId(tpl.categoryId);
+    setExpectedAmountInput(String(fromMinor(tpl.expectedAmountMinor)));
+    setCurrency(tpl.currency);
+    setFrequency(tpl.frequency);
+    setDayOfMonthInput(String(tpl.dayOfMonth));
+    setIsActive(tpl.isActive);
+    setTemplateError(null);
+    setTemplateModalOpen(true);
+  };
+
+  const openConfirmModal = (tpl: RecurringPayment) => {
+    setConfirmTemplateId(tpl.id);
+    setActualAmountInput(String(fromMinor(tpl.expectedAmountMinor)));
+    setPaidOn(getTodayLocalIso());
+    setConfirmError(null);
+  };
+
+  const handleSaveTemplate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || !canManage || isSavingTemplate) return;
+
+    const trimmedTitle = title.trim();
+    const expectedMinor = parsePositiveMinorFromExpr(expectedAmountInput);
+    const parsedDay = Number(dayOfMonthInput.trim());
+
+    if (!trimmedTitle || !categoryId) {
+      setTemplateError(t('errors.requiredField'));
+      return;
+    }
+    if (expectedMinor === null) {
+      setTemplateError(t('errors.invalidAmount'));
+      return;
+    }
+    if (!Number.isSafeInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+      setTemplateError(t('errors.validation'));
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const record: RecurringPayment = {
+      id: editingTemplate?.id ?? crypto.randomUUID(),
+      familyId: user.familyId,
+      title: trimmedTitle,
+      categoryId,
+      expectedAmountMinor: expectedMinor,
+      currency,
+      frequency,
+      dayOfMonth: parsedDay,
+      isActive,
+      createdAt: editingTemplate?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    setIsSavingTemplate(true);
+    setTemplateError(null);
+    try {
+      await sync.writeLocalAndQueue({
+        entityType: 'recurring_payment',
+        entityId: record.id,
+        action: 'upsert',
+        payload: record,
+        clientUpdatedAt: nowIso,
+      });
+      showToast({ message: t('recurring.saved') });
+      setTemplateModalOpen(false);
+      setEditingTemplate(null);
+    } catch {
+      setTemplateError(t('errors.generic'));
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (tpl: RecurringPayment) => {
+    if (!user || !canManage) return;
+    const nowIso = new Date().toISOString();
+    await sync.writeLocalAndQueue({
+      entityType: 'recurring_payment',
+      entityId: tpl.id,
+      action: 'delete',
+      payload: { deletedAt: nowIso },
+      clientUpdatedAt: nowIso,
+    });
+    showToast({ message: t('recurring.deleted') });
+  };
+
+  const handleConfirmPaid = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || !confirmTemplate || !canRecordInstance || isConfirming) return;
+
+    const actualMinor = parsePositiveMinorFromExpr(actualAmountInput);
+    if (actualMinor === null) {
+      setConfirmError(t('errors.invalidAmount'));
+      return;
+    }
+    if (!isValidIsoDate(paidOn)) {
+      setConfirmError(t('errors.validation'));
+      return;
+    }
+
+    const resolvedCategoryId =
+      (categoryMap.has(confirmTemplate.categoryId)
+        ? confirmTemplate.categoryId
+        : null) ??
+      resolveLinkedCategoryId(categories, 'expense', ['cat_utilities', 'cat_other_expense']);
+
+    if (!resolvedCategoryId) {
+      setConfirmError(t('errors.notFound'));
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const existingInstance = instanceByRecurringId.get(confirmTemplate.id);
+    const instanceId = existingInstance?.id ?? crypto.randomUUID();
+    const txId = crypto.randomUUID();
+    const rateToUzs = getPositiveRate(confirmTemplate.currency, ratesMap);
+
+    const instanceRecord: RecurringInstance = {
+      id: instanceId,
+      familyId: user.familyId,
+      recurringId: confirmTemplate.id,
+      periodKey: monthKey,
+      status: 'paid',
+      actualAmountMinor: actualMinor,
+      paidOn,
+      paidByMemberId: user.memberId,
+      linkedTransactionId: txId,
+      createdAt: existingInstance?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    const linkedTx: Transaction = {
+      id: txId,
+      familyId: user.familyId,
+      memberId: user.memberId,
+      type: 'expense',
+      amountMinor: actualMinor,
+      currency: confirmTemplate.currency,
+      rateToUzs,
+      uzsEquivalentMinor:
+        confirmTemplate.currency === 'UZS'
+          ? actualMinor
+          : convertMinorToUzs(actualMinor, rateToUzs),
+      categoryId: resolvedCategoryId,
+      occurredOn: paidOn,
+      note: confirmTemplate.title,
+      paymentMethod: null,
+      sourceType: 'recurring',
+      sourceId: instanceId,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    const mutations: LocalMutation[] = [
+      {
+        entityType: 'recurring_instance',
+        entityId: instanceRecord.id,
+        action: 'upsert',
+        payload: instanceRecord,
+        clientUpdatedAt: nowIso,
+      },
+      {
+        entityType: 'transaction',
+        entityId: linkedTx.id,
+        action: 'upsert',
+        payload: linkedTx,
+        clientUpdatedAt: nowIso,
+      },
+    ];
+
+    setIsConfirming(true);
+    setConfirmError(null);
+    try {
+      await sync.writeBatchAndQueue(mutations);
+      showToast({ message: t('recurring.paidSaved') });
+      setConfirmTemplateId(null);
+    } catch {
+      setConfirmError(t('errors.generic'));
+    } finally {
+      setIsConfirming(false);
+    }
+  };
+
+  const handleSkipMonth = async (tpl: RecurringPayment) => {
+    if (!user || !canRecordInstance) return;
+    const nowIso = new Date().toISOString();
+    const existingInstance = instanceByRecurringId.get(tpl.id);
+    const record: RecurringInstance = {
+      id: existingInstance?.id ?? crypto.randomUUID(),
+      familyId: user.familyId,
+      recurringId: tpl.id,
+      periodKey: monthKey,
+      status: 'skipped',
+      actualAmountMinor: null,
+      paidOn: null,
+      paidByMemberId: user.memberId,
+      linkedTransactionId: null,
+      createdAt: existingInstance?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+
+    await sync.writeLocalAndQueue({
+      entityType: 'recurring_instance',
+      entityId: record.id,
+      action: 'upsert',
+      payload: record,
+      clientUpdatedAt: nowIso,
+    });
+    showToast({ message: t('recurring.skippedSaved') });
+  };
+
+  const handleUndoInstance = async (instance: RecurringInstance) => {
+    if (!canModifyChildRecord(user, instance.paidByMemberId)) return;
+    const nowIso = new Date().toISOString();
+    const mutations: LocalMutation[] = [
+      {
+        entityType: 'recurring_instance',
+        entityId: instance.id,
+        action: 'delete',
+        payload: { deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      },
+    ];
+
+    if (instance.linkedTransactionId) {
+      const linkedTx = await db.transactions.get(instance.linkedTransactionId);
+      if (!linkedTx || linkedTx.deletedAt === null) {
+        mutations.push({
+          entityType: 'transaction',
+          entityId: instance.linkedTransactionId,
+          action: 'delete',
+          payload: { deletedAt: nowIso },
+          clientUpdatedAt: nowIso,
+        });
+      }
+    }
+
+    await sync.writeBatchAndQueue(mutations);
+  };
+
+  if (restricted) {
+    return <RestrictedPlanningEmptyState />;
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Header & Add CTA */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <h2 className="og-subheading">{t('recurring.title')}</h2>
+          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            {formatMonth(monthKey)}
+          </span>
+        </div>
+
+        {canManage ? (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!liveData}
+            onClick={openCreateModal}
+            icon={<Plus size={15} strokeWidth={2} />}
+          >
+            {t('recurring.addRecurring')}
+          </Button>
+        ) : null}
+      </div>
+
+      {/* Checklist */}
+      {checklistItems.length === 0 ? (
+        <Card padding="lg">
+          <EmptyState
+            icon={<CalendarClock size={20} strokeWidth={1.75} />}
+            title={t('recurring.noRecurring')}
+            description={t('recurring.noRecurringDescription')}
+            action={
+              canManage ? (
+                <Button
+                  variant="primary"
+                  disabled={!liveData}
+                  onClick={openCreateModal}
+                  icon={<Plus size={16} strokeWidth={2} />}
+                >
+                  {t('recurring.addRecurring')}
+                </Button>
+              ) : undefined
+            }
+          />
+        </Card>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {checklistItems.map(({ template, instance, status }) => {
+            const cat = categoryMap.get(template.categoryId);
+            const badgeMeta = getStatusBadgeMeta(status);
+            const isResolved = status === 'paid' || status === 'skipped';
+            const displayAmount =
+              status === 'paid' && instance?.actualAmountMinor !== null && instance?.actualAmountMinor !== undefined
+                ? instance.actualAmountMinor
+                : template.expectedAmountMinor;
+
+            return (
+              <Card
+                key={template.id}
+                variant="bordered"
+                padding="md"
+                data-testid={`recurring-card-${template.id}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  opacity: status === 'skipped' ? 0.68 : 1,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-hairline)',
+                        backgroundColor: 'var(--bg-page)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'var(--text-heading)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <CategoryIcon name={cat?.icon} size={18} />
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-heading)' }}>
+                          {template.title}
+                        </span>
+                        <Badge tone={badgeMeta.tone} size="sm" dot>
+                          {t(badgeMeta.labelKey)}
+                        </Badge>
+                        <Badge tone="neutral" size="sm">
+                          {template.currency}
+                        </Badge>
+                      </div>
+
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                        {cat ? <span>{getCategoryLabel(cat)}</span> : null}
+                        <span>{t(getFrequencyLabelKey(template.frequency))}</span>
+                        <span className="tabular-nums">
+                          {t('recurring.dayBadge', { day: template.dayOfMonth })}
+                        </span>
+                        {status === 'paid' && instance?.paidOn ? (
+                          <span className="tabular-nums">{formatDate(instance.paidOn)}</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      className="tabular-nums"
+                      style={{
+                        fontSize: '16px',
+                        fontWeight: 700,
+                        color: 'var(--text-heading)',
+                      }}
+                    >
+                      {formatMoney(displayAmount, template.currency, locale)}
+                    </span>
+
+                    {canManage ? (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className="og-icon-btn"
+                          onClick={() => openEditModal(template)}
+                          aria-label={`${t('app.edit')}: ${template.title}`}
+                          title={t('app.edit')}
+                        >
+                          <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="og-icon-btn"
+                          onClick={() => void handleDeleteTemplate(template)}
+                          aria-label={`${t('app.delete')}: ${template.title}`}
+                          title={t('app.delete')}
+                        >
+                          <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                {canRecordInstance ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {!isResolved ? (
+                      <>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => openConfirmModal(template)}
+                          icon={<Check size={14} strokeWidth={2} />}
+                        >
+                          {t('recurring.markPaid')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleSkipMonth(template)}
+                          icon={<SkipForward size={14} strokeWidth={1.75} />}
+                        >
+                          {t('recurring.skip')}
+                        </Button>
+                      </>
+                    ) : instance && canModifyChildRecord(user, instance.paidByMemberId) ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleUndoInstance(instance)}
+                        icon={<RotateCcw size={14} strokeWidth={1.75} />}
+                      >
+                        {t('recurring.undoInstance')}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {inactiveTemplates.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', opacity: 0.72 }}>
+          <span className="og-eyebrow">{t('app.none')}</span>
+          {inactiveTemplates.map((tpl) => (
+            <Card key={tpl.id} variant="bordered" padding="sm">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <span style={{ fontSize: '14px', fontWeight: 500 }}>{tpl.title}</span>
+                <div style={{ display: 'inline-flex', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="og-icon-btn"
+                    onClick={() => openEditModal(tpl)}
+                    aria-label={`${t('app.edit')}: ${tpl.title}`}
+                  >
+                    <Pencil size={14} strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    className="og-icon-btn"
+                    onClick={() => void handleDeleteTemplate(tpl)}
+                    aria-label={`${t('app.delete')}: ${tpl.title}`}
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} />
+                  </button>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Create / Edit Template Modal */}
+      <Modal
+        open={templateModalOpen}
+        onClose={() => setTemplateModalOpen(false)}
+        title={
+          editingTemplate
+            ? t('recurring.editRecurring')
+            : t('recurring.addRecurring')
+        }
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setTemplateModalOpen(false)}>
+              {t('app.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="og-recurring-form"
+              variant="primary"
+              loading={isSavingTemplate}
+            >
+              {t('app.save')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="og-recurring-form"
+          onSubmit={(e) => void handleSaveTemplate(e)}
+          style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        >
+          <Input
+            label={t('debts.debtTitle')}
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (templateError) setTemplateError(null);
+            }}
+            maxLength={160}
+            boxRadius
+          />
+
+          <Select
+            label={t('tx.category')}
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+          >
+            {expenseCategories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {getCategoryLabel(cat)}
+              </option>
+            ))}
+          </Select>
+
+          <CurrencyPickerPills value={currency} onChange={setCurrency} />
+
+          <Input
+            label={t('recurring.expectedAmount')}
+            value={expectedAmountInput}
+            onChange={(e) => {
+              setExpectedAmountInput(e.target.value);
+              if (templateError) setTemplateError(null);
+            }}
+            inputMode="decimal"
+            tabular
+            boxRadius
+          />
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gap: '12px',
+            }}
+          >
+            <Select
+              label={t('recurring.frequency')}
+              value={frequency}
+              onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
+            >
+              <option value="monthly">{t('recurring.monthly')}</option>
+              <option value="weekly">{t('recurring.weekly')}</option>
+              <option value="yearly">{t('recurring.yearly')}</option>
+            </Select>
+
+            <Input
+              type="number"
+              min={1}
+              max={31}
+              label={t('recurring.dayOfMonth')}
+              value={dayOfMonthInput}
+              onChange={(e) => setDayOfMonthInput(e.target.value)}
+              tabular
+              boxRadius
+            />
+          </div>
+
+          {editingTemplate ? (
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '13px',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+              />
+              <span>{t('recurring.activeToggle')}</span>
+            </label>
+          ) : null}
+
+          {templateError ? (
+            <p className="og-field__error" role="alert">
+              {templateError}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
+
+      {/* Confirm Paid Modal */}
+      <Modal
+        open={confirmTemplate !== null}
+        onClose={() => setConfirmTemplateId(null)}
+        title={t('recurring.confirmPaymentTitle')}
+        subtitle={
+          confirmTemplate
+            ? `${confirmTemplate.title} · ${formatMonth(monthKey)}`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmTemplateId(null)}>
+              {t('app.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="og-recurring-confirm-form"
+              variant="primary"
+              loading={isConfirming}
+            >
+              {t('app.confirm')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="og-recurring-confirm-form"
+          onSubmit={(e) => void handleConfirmPaid(e)}
+          style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        >
+          <Input
+            label={t('recurring.actualAmount')}
+            value={actualAmountInput}
+            onChange={(e) => {
+              setActualAmountInput(e.target.value);
+              if (confirmError) setConfirmError(null);
+            }}
+            inputMode="decimal"
+            tabular
+            boxRadius
+            hint={
+              confirmTemplate && parsePositiveMinorFromExpr(actualAmountInput) !== null
+                ? `= ${formatMoney(
+                    parsePositiveMinorFromExpr(actualAmountInput)!,
+                    confirmTemplate.currency,
+                    locale,
+                  )}`
+                : undefined
+            }
+          />
+
+          <Input
+            type="date"
+            label={t('tx.date')}
+            value={paidOn}
+            onChange={(e) => setPaidOn(e.target.value)}
+            tabular
+            boxRadius
+          />
+
+          {confirmError ? (
+            <p className="og-field__error" role="alert">
+              {confirmError}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
+    </div>
+  );
+}
