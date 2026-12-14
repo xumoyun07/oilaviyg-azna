@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { eq } from 'drizzle-orm';
-import type { SessionUser } from '../../shared/types';
+import type { Member, SessionUser } from '../../shared/types';
 import type { AppVariables, SessionContextData, WorkerEnv } from '../env';
 import { families, members, sessions } from '../db/schema';
 import { generateOpaqueToken, sha256Hex } from '../lib/crypto';
@@ -80,6 +80,24 @@ export async function buildNewSessionRecord(
       createdAt: nowIso,
       revokedAt: null,
     },
+  };
+}
+
+export function serializeMember(row: typeof members.$inferSelect): Member {
+  return {
+    id: row.id,
+    familyId: row.familyId,
+    displayName: row.displayName,
+    login: row.login,
+    role: row.role,
+    viewScope: row.viewScope,
+    locale: row.language,
+    hasPin: Boolean(row.pinHash),
+    isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    serverUpdatedAt: row.serverUpdatedAt,
+    deletedAt: row.deletedAt,
   };
 }
 

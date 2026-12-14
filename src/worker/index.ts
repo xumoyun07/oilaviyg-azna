@@ -6,6 +6,7 @@ import { logError } from './lib/logger';
 import { type AppEnv } from './middleware/auth';
 import { createAuthRoutes } from './routes/auth';
 import { createFamilyRoutes } from './routes/family';
+import { createSyncRoutes } from './routes/sync';
 import { refreshCbuRates } from './services/rates';
 
 export interface AppDeps {
@@ -38,6 +39,7 @@ export function createApp(deps: AppDeps = {}) {
 
   app.route('/api/auth', createAuthRoutes({ turnstileFetcher: deps.turnstileFetcher }));
   app.route('/api/family', createFamilyRoutes());
+  app.route('/api/sync', createSyncRoutes());
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 

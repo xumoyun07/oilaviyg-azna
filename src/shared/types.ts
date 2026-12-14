@@ -251,7 +251,7 @@ export interface SyncOperation {
 
 export interface SyncOpResult {
   opId: string;
-  status: 'applied' | 'duplicate' | 'rejected';
+  status: 'applied' | 'duplicate' | 'skipped_stale' | 'rejected';
   reason?: string;
 }
 

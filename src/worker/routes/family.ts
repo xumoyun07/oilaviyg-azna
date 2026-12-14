@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import type { Locale, Member, Role, ThemePreference, ViewScope } from '../../shared/types';
+import type { Locale, Role, ThemePreference, ViewScope } from '../../shared/types';
 import {
   familyExchangeRateOverrides,
   inviteTokens,
@@ -29,29 +29,12 @@ import {
   getRequestNow,
   requireAdminOrOwner,
   requireOwner,
+  serializeMember,
   toSessionUser,
 } from '../middleware/auth';
 import { getEffectiveFamilyRates } from '../services/rates';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-function serializeMember(row: typeof members.$inferSelect): Member {
-  return {
-    id: row.id,
-    familyId: row.familyId,
-    displayName: row.displayName,
-    login: row.login,
-    role: row.role,
-    viewScope: row.viewScope,
-    locale: row.language,
-    hasPin: Boolean(row.pinHash),
-    isActive: row.isActive,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    serverUpdatedAt: row.serverUpdatedAt,
-    deletedAt: row.deletedAt,
-  };
-}
 
 export function createFamilyRoutes() {
   const router = new Hono<AppEnv>();
