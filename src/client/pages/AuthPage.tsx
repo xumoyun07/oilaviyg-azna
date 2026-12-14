@@ -1,0 +1,785 @@
+import React, { useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  KeyRound,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Users,
+  WifiOff,
+} from 'lucide-react';
+import type { Locale, SessionUser } from '../../shared/types';
+import { useSession } from '../context/SessionContext';
+import { useTheme } from '../context/ThemeContext';
+import { useI18n } from '../i18n/use-i18n';
+import { ApiError } from '../sync/api-client';
+import { BrandMark } from '../components/layout/AppShell';
+import {
+  getTurnstileSiteKey,
+  TURNSTILE_DEV_BYPASS_TOKEN,
+  TurnstileWidget,
+} from '../components/layout/TurnstileWidget';
+import { Badge, Button, Card, Input, Select, Tabs } from '../components/ui';
+
+type AuthTab = 'signin' | 'register' | 'recover';
+type SignInMethod = 'password' | 'pin';
+
+const AUTH_COPY: Record<
+  Locale,
+  {
+    downloadTxt: string;
+    pillars: Array<{ title: string; detail: string }>;
+    passwordHint: string;
+    pinHint: string;
+    loginHint: string;
+  }
+> = {
+  uz: {
+    downloadTxt: 'Yuklab olish (.txt)',
+    passwordHint: 'Kamida 8 ta belgi',
+    pinHint: '4–6 ta raqam',
+    loginHint: "Bo'sh joylarsiz kamida 2 ta belgi",
+    pillars: [
+      {
+        title: 'Oflayn-birinchi',
+        detail: "Bozorda va yo'lda ham darhol ishlaydi; tarmoq qaytishi bilan sinxronlanadi.",
+      },
+      {
+        title: "4 valyuta bog'lanishi",
+        detail: "UZS, USD, RUB va EUR bo'yicha Markaziy bank hamda shaxsiy kurslar.",
+      },
+      {
+        title: "Oila uchun qulay kirish",
+        detail: "Taklifnoma havolasi va 4–6 raqamli PIN orqali xavfsiz qo'shilish.",
+      },
+    ],
+  },
+  ru: {
+    downloadTxt: 'Скачать (.txt)',
+    passwordHint: 'Минимум 8 символов',
+    pinHint: '4–6 цифр',
+    loginHint: 'Минимум 2 символа без пробелов',
+    pillars: [
+      {
+        title: 'Сначала офлайн',
+        detail: 'Записи работают без интернета и автоматически синхронизируются при подключении.',
+      },
+      {
+        title: 'Связка 4 валют',
+        detail: 'UZS, USD, RUB и EUR с курсами ЦБ РУз и семейными переопределениями.',
+      },
+      {
+        title: 'Удобно для всей семьи',
+        detail: 'Приглашение по одноразовой ссылке и быстрый вход по 4–6 значному PIN.',
+      },
+    ],
+  },
+  en: {
+    downloadTxt: 'Download (.txt)',
+    passwordHint: 'At least 8 characters',
+    pinHint: '4–6 digits',
+    loginHint: 'At least 2 characters, no spaces',
+    pillars: [
+      {
+        title: 'Offline-first ledger',
+        detail: 'Log expenses anywhere with instant IndexedDB persistence and automatic sync.',
+      },
+      {
+        title: 'Four-currency engine',
+        detail: 'Native UZS, USD, RUB, and EUR tracking with CBU rates and custom overrides.',
+      },
+      {
+        title: 'Zero-friction family access',
+        detail: 'Invite family members with a single-use link and a 4–6 digit PIN.',
+      },
+    ],
+  },
+};
+
+function mapAuthError(
+  err: unknown,
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  if (err instanceof ApiError) {
+    if (err.status === 429) {
+      return t('errors.rateLimited', { seconds: err.retryAfter ?? 60 });
+    }
+    if (err.status === 401) {
+      return t('auth.invalidCredentials');
+    }
+    if (err.status === 403) {
+      return t('auth.turnstileRequired');
+    }
+    return err.message;
+  }
+  return t('errors.generic');
+}
+
+export function AuthPage(): React.ReactElement {
+  const { registerOwner, activatePendingRegistration, login, loginPin, recoverOwner } =
+    useSession();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { locale, setLocale, t } = useI18n();
+  const copy = AUTH_COPY[locale] ?? AUTH_COPY.uz;
+
+  const [activeTab, setActiveTab] = useState<AuthTab>('signin');
+  const [signInMethod, setSignInMethod] = useState<SignInMethod>('password');
+
+  // Sign In fields
+  const [signInLogin, setSignInLogin] = useState('');
+  const [signInPassword, setSignInPassword] = useState('');
+  const [pinFamilyCode, setPinFamilyCode] = useState('');
+  const [pinDisplayName, setPinDisplayName] = useState('');
+  const [pinCode, setPinCode] = useState('');
+
+  // Register Owner fields
+  const [familyName, setFamilyName] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [ownerLogin, setOwnerLogin] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
+
+  // Recovery fields
+  const [recoverLogin, setRecoverLogin] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoverNewPassword, setRecoverNewPassword] = useState('');
+
+  // Turnstile & UI status
+  const [turnstileToken, setTurnstileToken] = useState(() =>
+    getTurnstileSiteKey() ? '' : TURNSTILE_DEV_BYPASS_TOKEN,
+  );
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Recovery codes confirmation gate
+  const [pendingRegistration, setPendingRegistration] = useState<{
+    user: SessionUser;
+    recoveryCodes: string[];
+  } | null>(null);
+  const [copiedCodes, setCopiedCodes] = useState(false);
+
+  const switchTab = (next: AuthTab) => {
+    setActiveTab(next);
+    setError(null);
+    setTurnstileResetKey((k) => k + 1);
+  };
+
+  const resolveTurnstileToken = (): string | null => {
+    if (getTurnstileSiteKey() && !turnstileToken) {
+      setError(t('auth.turnstileRequired'));
+      return null;
+    }
+    return turnstileToken || TURNSTILE_DEV_BYPASS_TOKEN;
+  };
+
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const token = resolveTurnstileToken();
+    if (!token) return;
+
+    setSubmitting(true);
+    try {
+      if (signInMethod === 'password') {
+        await login({
+          login: signInLogin.trim(),
+          password: signInPassword,
+          turnstileToken: token,
+        });
+      } else {
+        await loginPin({
+          familyCode: pinFamilyCode.trim().toUpperCase(),
+          displayName: pinDisplayName.trim(),
+          pin: pinCode.trim(),
+          turnstileToken: token,
+        });
+      }
+    } catch (err) {
+      setTurnstileResetKey((k) => k + 1);
+      setError(mapAuthError(err, t));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const trimmedFamily = familyName.trim();
+    const trimmedName = ownerName.trim();
+    const trimmedLogin = ownerLogin.trim().toLowerCase();
+
+    if (!trimmedFamily || !trimmedName || trimmedLogin.length < 2 || /\s/.test(trimmedLogin)) {
+      setError(t('errors.validation'));
+      return;
+    }
+    if (ownerPassword.length < 8) {
+      setError(t('errors.validation'));
+      return;
+    }
+
+    const token = resolveTurnstileToken();
+    if (!token) return;
+
+    setSubmitting(true);
+    try {
+      const result = await registerOwner(
+        {
+          familyName: trimmedFamily,
+          displayName: trimmedName,
+          login: trimmedLogin,
+          password: ownerPassword,
+          language: locale,
+          turnstileToken: token,
+        },
+        { deferSessionActivation: true },
+      );
+      setPendingRegistration(result);
+    } catch (err) {
+      setTurnstileResetKey((k) => k + 1);
+      setError(mapAuthError(err, t));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRecoverSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (recoverNewPassword.length < 8) {
+      setError(t('errors.validation'));
+      return;
+    }
+    const token = resolveTurnstileToken();
+    if (!token) return;
+
+    setSubmitting(true);
+    try {
+      await recoverOwner({
+        login: recoverLogin.trim(),
+        recoveryCode: recoveryCode.trim(),
+        newPassword: recoverNewPassword,
+        turnstileToken: token,
+      });
+    } catch (err) {
+      setTurnstileResetKey((k) => k + 1);
+      setError(mapAuthError(err, t));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopyRecoveryCodes = async () => {
+    if (!pendingRegistration) return;
+    const text = pendingRegistration.recoveryCodes.join('\n');
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(text);
+      setCopiedCodes(true);
+      setTimeout(() => setCopiedCodes(false), 2000);
+    } catch {
+      setCopiedCodes(false);
+    }
+  };
+
+  const handleDownloadRecoveryCodes = () => {
+    if (!pendingRegistration) return;
+    const lines = [
+      `Oilaviy G'azna — ${pendingRegistration.user.familyName}`,
+      `${t('family.familyCode')}: ${pendingRegistration.user.familyCode}`,
+      `${t('auth.displayName')}: ${pendingRegistration.user.displayName}`,
+      '',
+      `${t('auth.recoveryCodesTitle')}:`,
+      ...pendingRegistration.recoveryCodes.map((code, idx) => `${idx + 1}. ${code}`),
+      '',
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `oilaviy-gazna-recovery-${pendingRegistration.user.familyCode}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleConfirmSavedCodes = async () => {
+    if (!pendingRegistration) return;
+    setSubmitting(true);
+    try {
+      await activatePendingRegistration(pendingRegistration.user);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const pillarIcons = [WifiOff, ShieldCheck, Users];
+
+  return (
+    <div className="og-shell">
+      <header className="og-header">
+        <div className="og-header__inner">
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+            <BrandMark />
+            <span
+              style={{
+                fontWeight: 700,
+                fontSize: '15px',
+                letterSpacing: '-0.01em',
+                color: 'var(--text-heading)',
+              }}
+            >
+              {t('app.name')}
+            </span>
+          </div>
+
+          <div className="og-header-controls">
+            <select
+              aria-label={t('family.language')}
+              className="og-select-compact"
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as Locale)}
+            >
+              <option value="uz">UZ</option>
+              <option value="ru">RU</option>
+              <option value="en">EN</option>
+            </select>
+
+            <button
+              type="button"
+              className="og-icon-btn"
+              data-testid="theme-toggle"
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+              aria-label={t('family.theme')}
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun size={16} strokeWidth={1.75} />
+              ) : (
+                <Moon size={16} strokeWidth={1.75} />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main
+        style={{
+          flex: 1,
+          width: '100%',
+          maxWidth: '1120px',
+          margin: '0 auto',
+          padding: '48px 24px 64px',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))',
+          gap: '48px',
+          alignItems: 'center',
+        }}
+      >
+        {/* Editorial Left Column */}
+        <section style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <span className="og-eyebrow">{t('app.name')}</span>
+            <h1 className="og-display-hero">{t('app.tagline')}</h1>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '18px',
+              paddingTop: '8px',
+            }}
+          >
+            {copy.pillars.map((pillar, idx) => {
+              const Icon = pillarIcons[idx] ?? ShieldCheck;
+              return (
+                <div
+                  key={pillar.title}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '9999px',
+                      border: '1px solid var(--border-hairline)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--accent-editorial)',
+                      flexShrink: 0,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <Icon size={16} strokeWidth={1.75} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span
+                      style={{
+                        fontSize: '15px',
+                        fontWeight: 600,
+                        color: 'var(--text-heading)',
+                      }}
+                    >
+                      {pillar.title}
+                    </span>
+                    <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                      {pillar.detail}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Auth Card */}
+        <section>
+          <Card padding="lg">
+            {pendingRegistration ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                    <span className="og-eyebrow">{pendingRegistration.user.familyName}</span>
+                    <Badge tone="accent" size="md">
+                      {t('family.familyCode')}: {pendingRegistration.user.familyCode}
+                    </Badge>
+                  </div>
+                  <h2 className="og-heading">{t('auth.recoveryCodesTitle')}</h2>
+                  <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                    {t('auth.recoveryCodesWarning')}
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  {pendingRegistration.recoveryCodes.map((code) => (
+                    <div
+                      key={code}
+                      className="tabular-nums"
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-input-box)',
+                        border: '1px solid var(--border-hairline)',
+                        backgroundColor: 'var(--bg-page)',
+                        fontFamily:
+                          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        textAlign: 'center',
+                        color: 'var(--text-heading)',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      {code}
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleCopyRecoveryCodes()}
+                    icon={
+                      copiedCodes ? (
+                        <Check size={14} strokeWidth={1.75} />
+                      ) : (
+                        <Copy size={14} strokeWidth={1.75} />
+                      )
+                    }
+                  >
+                    {copiedCodes ? t('app.copied') : t('app.copy')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleDownloadRecoveryCodes}
+                    icon={<Download size={14} strokeWidth={1.75} />}
+                  >
+                    {copy.downloadTxt}
+                  </Button>
+                </div>
+
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={submitting}
+                  onClick={() => void handleConfirmSavedCodes()}
+                >
+                  {t('auth.recoveryCodesSaved')}
+                </Button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <Tabs
+                  fullWidth
+                  variant="pill"
+                  activeTab={activeTab}
+                  onChange={(id) => switchTab(id as AuthTab)}
+                  tabs={[
+                    { id: 'signin', label: t('auth.login') },
+                    { id: 'register', label: t('auth.register') },
+                    { id: 'recover', label: t('auth.recoverOwner') },
+                  ]}
+                />
+
+                {activeTab === 'signin' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <Tabs
+                      fullWidth
+                      variant="underline"
+                      activeTab={signInMethod}
+                      onChange={(id) => {
+                        setSignInMethod(id as SignInMethod);
+                        setError(null);
+                      }}
+                      tabs={[
+                        { id: 'password', label: t('auth.loginWithPassword') },
+                        { id: 'pin', label: t('auth.loginWithPin') },
+                      ]}
+                    />
+
+                    <form
+                      onSubmit={handleSignInSubmit}
+                      style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+                    >
+                      {signInMethod === 'password' ? (
+                        <>
+                          <Input
+                            label={t('auth.username')}
+                            value={signInLogin}
+                            onChange={(e) => setSignInLogin(e.target.value)}
+                            autoComplete="username"
+                            required
+                          />
+                          <Input
+                            label={t('auth.password')}
+                            type="password"
+                            value={signInPassword}
+                            onChange={(e) => setSignInPassword(e.target.value)}
+                            autoComplete="current-password"
+                            required
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <Input
+                            label={t('auth.familyCode')}
+                            value={pinFamilyCode}
+                            onChange={(e) =>
+                              setPinFamilyCode(e.target.value.toUpperCase())
+                            }
+                            monospace
+                            placeholder="ABC123"
+                            required
+                          />
+                          <Input
+                            label={t('auth.displayName')}
+                            value={pinDisplayName}
+                            onChange={(e) => setPinDisplayName(e.target.value)}
+                            required
+                          />
+                          <Input
+                            label={t('auth.pin')}
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={pinCode}
+                            onChange={(e) =>
+                              setPinCode(e.target.value.replace(/\D/g, ''))
+                            }
+                            monospace
+                            hint={copy.pinHint}
+                            required
+                          />
+                        </>
+                      )}
+
+                      <TurnstileWidget
+                        onToken={setTurnstileToken}
+                        resetKey={turnstileResetKey}
+                      />
+
+                      {error ? (
+                        <p
+                          role="alert"
+                          style={{ fontSize: '13px', color: 'var(--sem-danger)' }}
+                        >
+                          {error}
+                        </p>
+                      ) : null}
+
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="lg"
+                        fullWidth
+                        loading={submitting}
+                      >
+                        {t('auth.login')}
+                      </Button>
+
+                      {signInMethod === 'password' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => switchTab('recover')}
+                          icon={<KeyRound size={14} strokeWidth={1.75} />}
+                        >
+                          {t('auth.recoverOwner')}
+                        </Button>
+                      ) : null}
+                    </form>
+                  </div>
+                ) : null}
+
+                {activeTab === 'register' ? (
+                  <form
+                    onSubmit={handleRegisterSubmit}
+                    style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+                  >
+                    <Input
+                      label={t('auth.familyName')}
+                      value={familyName}
+                      onChange={(e) => setFamilyName(e.target.value)}
+                      required
+                    />
+                    <Input
+                      label={t('auth.displayName')}
+                      value={ownerName}
+                      onChange={(e) => setOwnerName(e.target.value)}
+                      required
+                    />
+                    <Input
+                      label={t('auth.username')}
+                      value={ownerLogin}
+                      onChange={(e) => setOwnerLogin(e.target.value)}
+                      hint={copy.loginHint}
+                      autoComplete="username"
+                      required
+                    />
+                    <Input
+                      label={t('auth.password')}
+                      type="password"
+                      value={ownerPassword}
+                      onChange={(e) => setOwnerPassword(e.target.value)}
+                      hint={copy.passwordHint}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+                    <Select
+                      label={t('family.language')}
+                      value={locale}
+                      onChange={(e) => setLocale(e.target.value as Locale)}
+                    >
+                      <option value="uz">O&apos;zbek (Lotin)</option>
+                      <option value="ru">Русский</option>
+                      <option value="en">English</option>
+                    </Select>
+
+                    <TurnstileWidget
+                      onToken={setTurnstileToken}
+                      resetKey={turnstileResetKey}
+                    />
+
+                    {error ? (
+                      <p
+                        role="alert"
+                        style={{ fontSize: '13px', color: 'var(--sem-danger)' }}
+                      >
+                        {error}
+                      </p>
+                    ) : null}
+
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      loading={submitting}
+                    >
+                      {t('auth.registerOwner')}
+                    </Button>
+                  </form>
+                ) : null}
+
+                {activeTab === 'recover' ? (
+                  <form
+                    onSubmit={handleRecoverSubmit}
+                    style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+                  >
+                    <Input
+                      label={t('auth.username')}
+                      value={recoverLogin}
+                      onChange={(e) => setRecoverLogin(e.target.value)}
+                      autoComplete="username"
+                      required
+                    />
+                    <Input
+                      label={t('auth.recoveryCode')}
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
+                      placeholder="XXXX-XXXX-XXXX-XXXX"
+                      monospace
+                      required
+                    />
+                    <Input
+                      label={t('auth.newPassword')}
+                      type="password"
+                      value={recoverNewPassword}
+                      onChange={(e) => setRecoverNewPassword(e.target.value)}
+                      hint={copy.passwordHint}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+
+                    <TurnstileWidget
+                      onToken={setTurnstileToken}
+                      resetKey={turnstileResetKey}
+                    />
+
+                    {error ? (
+                      <p
+                        role="alert"
+                        style={{ fontSize: '13px', color: 'var(--sem-danger)' }}
+                      >
+                        {error}
+                      </p>
+                    ) : null}
+
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      loading={submitting}
+                    >
+                      {t('auth.recoverOwner')}
+                    </Button>
+                  </form>
+                ) : null}
+              </div>
+            )}
+          </Card>
+        </section>
+      </main>
+    </div>
+  );
+}
