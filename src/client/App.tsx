@@ -9,7 +9,9 @@ import { SessionProvider, useSession } from './context/SessionContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { type OilaviyLocalDb } from './db/local-db';
 import { I18nProvider, useI18n } from './i18n/use-i18n';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AuthPage } from './pages/AuthPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { FeedPage } from './pages/FeedPage';
 import { JoinPage } from './pages/JoinPage';
 import { PlanningPage } from './pages/PlanningPage';
@@ -149,9 +151,10 @@ function AppRoutes({
                   <Switch>
                     <Route path="/">
                       {() => (
-                        <WorkspaceStub
-                          title={t('nav.dashboard')}
+                        <DashboardPage
                           onQuickAdd={openQuickAdd}
+                          onEditTransaction={openEditTransaction}
+                          db={db}
                         />
                       )}
                     </Route>
@@ -170,12 +173,7 @@ function AppRoutes({
                       )}
                     </Route>
                     <Route path="/analytics">
-                      {() => (
-                        <WorkspaceStub
-                          title={t('nav.analytics')}
-                          onQuickAdd={openQuickAdd}
-                        />
-                      )}
+                      {() => <AnalyticsPage db={db} />}
                     </Route>
                     <Route path="/family">
                       {() => (
@@ -187,9 +185,10 @@ function AppRoutes({
                     </Route>
                     <Route>
                       {() => (
-                        <WorkspaceStub
-                          title={t('nav.dashboard')}
+                        <DashboardPage
                           onQuickAdd={openQuickAdd}
+                          onEditTransaction={openEditTransaction}
+                          db={db}
                         />
                       )}
                     </Route>
