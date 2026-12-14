@@ -6,3 +6,4 @@ export { Modal, type ModalProps, type ModalSize } from './Modal';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';
 export { ToastProvider, useToast, type ToastContextValue, type ToastOptions } from './Toast';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
+export { CategoryIcon, type CategoryIconProps } from './CategoryIcon';

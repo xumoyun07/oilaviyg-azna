@@ -130,6 +130,14 @@ const UZ_TRANSLATIONS = {
   'tx.sourceRecurring': 'Doimiy',
   'tx.sourceDebt': 'Qarz',
   'tx.sourceGoal': 'Maqsad',
+  'tx.saved': 'Amal saqlandi',
+  'tx.updated': 'Amal yangilandi',
+  'tx.deleted': "Amal o'chirildi",
+  'tx.undo': 'Bekor qilish',
+  'tx.changeRate': "Kursni o'zgartirish",
+  'tx.customRate': 'Maxsus kurs (1 {{currency}} = soʻm)',
+  'tx.linkedDeleteWarning':
+    "Bu amal {{source}} yozuviga bog'langan. O'chirish faqat amallar lentasidan olib tashlaydi.",
 
   // Feed
   'feed.title': 'Amallar tarixi',
@@ -141,6 +149,9 @@ const UZ_TRANSLATIONS = {
   'feed.searchPlaceholder': "Izoh yoki kategoriya bo'yicha qidirish...",
   'feed.today': 'Bugun',
   'feed.yesterday': 'Kecha',
+  'feed.prevMonth': 'Oldingi oy',
+  'feed.nextMonth': 'Keyingi oy',
+  'feed.clearFilters': 'Filtrlarni tozalash',
 
   // Budgets & pacing
   'budgets.title': 'Oylik byudjetlar',
@@ -385,6 +396,14 @@ const RU_TRANSLATIONS: TranslationDict = {
   'tx.sourceRecurring': 'Регулярный',
   'tx.sourceDebt': 'Долг',
   'tx.sourceGoal': 'Цель',
+  'tx.saved': 'Операция сохранена',
+  'tx.updated': 'Операция обновлена',
+  'tx.deleted': 'Операция удалена',
+  'tx.undo': 'Отменить',
+  'tx.changeRate': 'Изменить курс',
+  'tx.customRate': 'Свой курс (1 {{currency}} = сум)',
+  'tx.linkedDeleteWarning':
+    'Эта операция связана с разделом «{{source}}». Удаление уберёт её только из ленты.',
 
   'feed.title': 'Лента операций',
   'feed.empty': 'Нет операций по выбранным фильтрам',
@@ -395,6 +414,9 @@ const RU_TRANSLATIONS: TranslationDict = {
   'feed.searchPlaceholder': 'Поиск по заметке или категории...',
   'feed.today': 'Сегодня',
   'feed.yesterday': 'Вчера',
+  'feed.prevMonth': 'Предыдущий месяц',
+  'feed.nextMonth': 'Следующий месяц',
+  'feed.clearFilters': 'Сбросить фильтры',
 
   'budgets.title': 'Месячные бюджеты',
   'budgets.overallBudget': 'Общий бюджет месяца',
@@ -628,6 +650,14 @@ const EN_TRANSLATIONS: TranslationDict = {
   'tx.sourceRecurring': 'Recurring',
   'tx.sourceDebt': 'Debt',
   'tx.sourceGoal': 'Goal',
+  'tx.saved': 'Transaction saved',
+  'tx.updated': 'Transaction updated',
+  'tx.deleted': 'Transaction deleted',
+  'tx.undo': 'Undo',
+  'tx.changeRate': 'Change rate',
+  'tx.customRate': 'Custom rate (1 {{currency}} = UZS)',
+  'tx.linkedDeleteWarning':
+    'This transaction is linked to {{source}}. Deleting it only removes the feed entry.',
 
   'feed.title': 'Transaction Feed',
   'feed.empty': 'No transactions match the selected filters',
@@ -638,6 +668,9 @@ const EN_TRANSLATIONS: TranslationDict = {
   'feed.searchPlaceholder': 'Search notes or categories...',
   'feed.today': 'Today',
   'feed.yesterday': 'Yesterday',
+  'feed.prevMonth': 'Previous month',
+  'feed.nextMonth': 'Next month',
+  'feed.clearFilters': 'Clear filters',
 
   'budgets.title': 'Monthly Budgets',
   'budgets.overallBudget': 'Overall Monthly Budget',

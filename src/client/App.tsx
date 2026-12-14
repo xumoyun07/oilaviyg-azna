@@ -2,16 +2,19 @@ import React, { useState } from 'react';
 import { Route, Switch } from 'wouter';
 import { Loader2, Plus } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
-import { Button, Card, EmptyState, Modal, ToastProvider } from './components/ui';
+import { QuickEntryModal } from './components/transactions/QuickEntryModal';
+import { Button, Card, EmptyState, ToastProvider } from './components/ui';
 import { DisplayCurrencyProvider } from './context/DisplayCurrencyContext';
 import { SessionProvider, useSession } from './context/SessionContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { type OilaviyLocalDb } from './db/local-db';
 import { I18nProvider, useI18n } from './i18n/use-i18n';
 import { AuthPage } from './pages/AuthPage';
+import { FeedPage } from './pages/FeedPage';
 import { JoinPage } from './pages/JoinPage';
 import { type createAuthApi } from './sync/api-client';
 import { type SyncManager } from './sync/sync-manager';
+import type { Transaction } from '../shared/types';
 
 export interface AppProps {
   db?: OilaviyLocalDb;
@@ -58,15 +61,22 @@ function WorkspaceStub({
 }
 
 function AppRoutes({
+  db,
+  syncManagerInstance,
   authApiInstance,
   workspaceFallback,
 }: {
+  db?: OilaviyLocalDb;
+  syncManagerInstance?: SyncManager;
   authApiInstance?: ReturnType<typeof createAuthApi>;
   workspaceFallback?: React.ReactNode;
 }): React.ReactElement {
   const { user, isHydrating } = useSession();
   const { locale, t } = useI18n();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(
+    null,
+  );
 
   const planningTitle =
     locale === 'ru'
@@ -75,7 +85,20 @@ function AppRoutes({
         ? 'Planning'
         : 'Rejalashtirish';
 
-  const openQuickAdd = () => setQuickAddOpen(true);
+  const openQuickAdd = () => {
+    setEditingTransaction(null);
+    setQuickAddOpen(true);
+  };
+
+  const openEditTransaction = (tx: Transaction) => {
+    setEditingTransaction(tx);
+    setQuickAddOpen(true);
+  };
+
+  const closeQuickEntry = () => {
+    setQuickAddOpen(false);
+    setEditingTransaction(null);
+  };
 
   return (
     <>
@@ -140,9 +163,10 @@ function AppRoutes({
                     </Route>
                     <Route path="/feed">
                       {() => (
-                        <WorkspaceStub
-                          title={t('nav.feed')}
-                          onQuickAdd={openQuickAdd}
+                        <FeedPage
+                          onEditTransaction={openEditTransaction}
+                          db={db}
+                          sync={syncManagerInstance}
                         />
                       )}
                     </Route>
@@ -181,16 +205,13 @@ function AppRoutes({
                   </Switch>
                 )}
 
-                <Modal
+                <QuickEntryModal
                   open={quickAddOpen}
-                  onClose={() => setQuickAddOpen(false)}
-                  title={t('tx.quickEntry')}
-                  size="sm"
-                >
-                  <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                    {t('tx.addTransaction')}
-                  </p>
-                </Modal>
+                  onClose={closeQuickEntry}
+                  initialTransaction={editingTransaction}
+                  db={db}
+                  sync={syncManagerInstance}
+                />
               </AppShell>
             );
           }}
@@ -217,6 +238,8 @@ export function App({
               authApiInstance={authApiInstance}
             >
               <AppRoutes
+                db={db}
+                syncManagerInstance={syncManagerInstance}
                 authApiInstance={authApiInstance}
                 workspaceFallback={workspaceFallback}
               />
