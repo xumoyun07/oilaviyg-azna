@@ -47,6 +47,7 @@ import {
   Card,
   CategoryIcon,
   Modal,
+  useToast,
   type BadgeTone,
 } from '../components/ui';
 import { useDisplayCurrency } from '../context/DisplayCurrencyContext';
@@ -69,8 +70,8 @@ export interface MonthlyExportContext {
 }
 
 export interface AnalyticsPageProps {
-  onExportExcel?: (ctx: MonthlyExportContext) => void;
-  onExportPdf?: (ctx: MonthlyExportContext) => void;
+  onExportExcel?: (ctx: MonthlyExportContext) => void | Promise<void>;
+  onExportPdf?: (ctx: MonthlyExportContext) => void | Promise<void>;
   db?: OilaviyLocalDb;
 }
 
@@ -91,6 +92,7 @@ export function AnalyticsPage({
   const { user } = useSession();
   const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
   const { locale, t, formatDate, formatMonth, getCategoryLabel } = useI18n();
+  const { showToast } = useToast();
 
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
   const [memberFilterId, setMemberFilterId] = useState<string | null>(null);
@@ -98,6 +100,8 @@ export function AnalyticsPage({
   const [drilldownCategoryId, setDrilldownCategoryId] = useState<string | null>(
     null,
   );
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const isOwnRestricted = isRestrictedOwnMember(user);
   const todayIso = getTodayLocalIso();
@@ -270,6 +274,50 @@ export function AnalyticsPage({
     setDrilldownCategoryId(null);
   };
 
+  const runExportAction = async (
+    setBusy: React.Dispatch<React.SetStateAction<boolean>>,
+    action: () => void | Promise<void>,
+  ) => {
+    setBusy(true);
+    try {
+      await action();
+      showToast({ message: t('export.downloadReady') });
+    } catch {
+      showToast({ message: t('errors.generic') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const triggerExport = (
+    overrideHandler: AnalyticsPageProps['onExportExcel'],
+    busy: boolean,
+    setBusy: React.Dispatch<React.SetStateAction<boolean>>,
+    defaultAction: () => void | Promise<void>,
+  ) => {
+    if (!liveData || busy) return;
+    if (overrideHandler) {
+      const result = overrideHandler(exportContext);
+      if (result && typeof (result as Promise<void>).then === 'function') {
+        void runExportAction(setBusy, () => result);
+      }
+      return;
+    }
+    void runExportAction(setBusy, defaultAction);
+  };
+
+  const handleExportExcel = () =>
+    triggerExport(onExportExcel, exportingExcel, setExportingExcel, async () => {
+      const { downloadMonthlyExcel } = await import('../export/excel-export');
+      downloadMonthlyExcel(exportContext);
+    });
+
+  const handleExportPdf = () =>
+    triggerExport(onExportPdf, exportingPdf, setExportingPdf, async () => {
+      const { downloadMonthlyPdf } = await import('../export/pdf-export');
+      await downloadMonthlyPdf(exportContext);
+    });
+
   const incomeDisplayMinor = convertUzsMinorForDisplay(
     summary.totalIncomeUzsMinor,
     effectiveCurrency,
@@ -379,20 +427,22 @@ export function AnalyticsPage({
           <Button
             variant="secondary"
             size="sm"
-            disabled={!liveData || !onExportExcel}
-            onClick={() => onExportExcel?.(exportContext)}
+            disabled={!liveData || exportingExcel}
+            loading={exportingExcel}
+            onClick={handleExportExcel}
             icon={<FileSpreadsheet size={15} strokeWidth={1.75} />}
           >
-            {t('export.exportXlsx')}
+            {exportingExcel ? t('export.generating') : t('export.exportXlsx')}
           </Button>
           <Button
             variant="secondary"
             size="sm"
-            disabled={!liveData || !onExportPdf}
-            onClick={() => onExportPdf?.(exportContext)}
+            disabled={!liveData || exportingPdf}
+            loading={exportingPdf}
+            onClick={handleExportPdf}
             icon={<FileText size={15} strokeWidth={1.75} />}
           >
-            {t('export.exportPdf')}
+            {exportingPdf ? t('export.generating') : t('export.exportPdf')}
           </Button>
         </div>
       </div>
