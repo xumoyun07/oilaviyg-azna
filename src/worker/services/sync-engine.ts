@@ -517,6 +517,7 @@ async function prefetchBatchState(
             and(
               eq(debtPayments.familyId, familyId),
               inArray(debtPayments.debtId, [...entityIdsByType.debt]),
+              isNull(debtPayments.deletedAt),
             ),
           )
       : Promise.resolve([]),
@@ -528,6 +529,7 @@ async function prefetchBatchState(
             and(
               eq(goalContributions.familyId, familyId),
               inArray(goalContributions.goalId, [...entityIdsByType.savings_goal]),
+              isNull(goalContributions.deletedAt),
             ),
           )
       : Promise.resolve([]),
@@ -1048,6 +1050,12 @@ function upsertDebt(ctx: MutationContext): UpsertBuildResult {
 
   // Preserve child-driven paidAmountMinor & status when child debt_payments exist
   const hasChildPayments = caches.debtsWithChildPayments.has(entityId);
+  if (existing && hasChildPayments && payload.currency !== existing.currency) {
+    return {
+      ok: false,
+      reason: 'Cannot change currency after payments or contributions exist',
+    };
+  }
   const paidAmountMinor = hasChildPayments
     ? (existing?.paidAmountMinor ?? 0)
     : (payload.paidAmountMinor ?? existing?.paidAmountMinor ?? 0);
@@ -1403,6 +1411,12 @@ function upsertSavingsGoal(ctx: MutationContext): UpsertBuildResult {
   }
 
   const hasChildContribs = caches.goalsWithChildContribs.has(entityId);
+  if (existing && hasChildContribs && payload.currency !== existing.currency) {
+    return {
+      ok: false,
+      reason: 'Cannot change currency after payments or contributions exist',
+    };
+  }
   const currentAmountMinor = hasChildContribs
     ? (existing?.currentAmountMinor ?? 0)
     : (payload.currentAmountMinor ?? existing?.currentAmountMinor ?? 0);

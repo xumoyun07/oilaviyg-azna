@@ -96,6 +96,7 @@ function parseSessionCache(raw: string | null | undefined): SessionUser | null {
 const defaultSyncSnapshot: SyncSnapshot = {
   status: 'synced',
   pendingCount: 0,
+  failedCount: 0,
   lastSyncedAt: null,
   lastError: null,
 };
@@ -150,6 +151,43 @@ export function SessionProvider({
   const userRef = useRef<SessionUser | null>(null);
   userRef.current = user;
 
+  const isEffectivelyOnline = useCallback(() => {
+    const navOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+    return navOnline && syncManagerInstance.isOnline();
+  }, [syncManagerInstance]);
+
+  const refreshMe = useCallback(async (): Promise<SessionUser | null> => {
+    if (!isEffectivelyOnline()) {
+      return userRef.current;
+    }
+    try {
+      const prevUser = userRef.current;
+      const res = await authApiInstance.me();
+      await db.meta.put({
+        key: SESSION_META_KEY,
+        value: JSON.stringify(res.user),
+      });
+      userRef.current = res.user;
+      setUser(res.user);
+      if (
+        prevUser &&
+        (prevUser.viewScope !== res.user.viewScope || prevUser.role !== res.user.role)
+      ) {
+        await syncManagerInstance.bootstrapPull().catch(() => undefined);
+      }
+      return res.user;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        if (userRef.current) {
+          void syncManagerInstance.syncNow().catch(() => undefined);
+          return userRef.current;
+        }
+        setUser(null);
+      }
+      return null;
+    }
+  }, [authApiInstance, db, isEffectivelyOnline, syncManagerInstance]);
+
   // Keep sync snapshot reactive and manage auto-sync listeners
   useEffect(() => {
     setSyncSnapshot(syncManagerInstance.getSnapshot());
@@ -162,6 +200,24 @@ export function SessionProvider({
       stopAutoSync();
     };
   }, [syncManagerInstance]);
+
+  // Refresh server session on foreground resume when online
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        userRef.current &&
+        isEffectivelyOnline()
+      ) {
+        void refreshMe();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isEffectivelyOnline, refreshMe]);
 
   // Offline-first startup hydration from IndexedDB session_cache
   useEffect(() => {
@@ -176,6 +232,7 @@ export function SessionProvider({
 
         if (cachedUser) {
           // Immediately land inside AppShell without blocking on /api/auth/me
+          userRef.current = cachedUser;
           setUser(cachedUser);
           setIsHydrating(false);
           if (
@@ -184,14 +241,15 @@ export function SessionProvider({
           ) {
             setLocale(cachedUser.locale);
           }
-          if (typeof navigator === 'undefined' || navigator.onLine) {
+          if (isEffectivelyOnline()) {
+            void refreshMe();
             void syncManagerInstance.syncNow().catch(() => undefined);
           }
           return;
         }
 
         // No local session cached — check server only when online
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (!isEffectivelyOnline()) {
           setUser(null);
           setIsHydrating(false);
           return;
@@ -224,7 +282,14 @@ export function SessionProvider({
     return () => {
       active = false;
     };
-  }, [authApiInstance, db, setLocale, syncManagerInstance]);
+  }, [
+    authApiInstance,
+    db,
+    isEffectivelyOnline,
+    refreshMe,
+    setLocale,
+    syncManagerInstance,
+  ]);
 
   const persistAndActivateSession = useCallback(
     async (nextUser: SessionUser, mode: 'sync' | 'bootstrap') => {
@@ -317,27 +382,6 @@ export function SessionProvider({
     await clearFamilyDataOnLogout(db);
     setUser(null);
     await syncManagerInstance.init().catch(() => undefined);
-  }, [authApiInstance, db, syncManagerInstance]);
-
-  const refreshMe = useCallback(async (): Promise<SessionUser | null> => {
-    try {
-      const res = await authApiInstance.me();
-      await db.meta.put({
-        key: SESSION_META_KEY,
-        value: JSON.stringify(res.user),
-      });
-      setUser(res.user);
-      return res.user;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        if (userRef.current) {
-          void syncManagerInstance.syncNow().catch(() => undefined);
-          return userRef.current;
-        }
-        setUser(null);
-      }
-      return null;
-    }
   }, [authApiInstance, db, syncManagerInstance]);
 
   const updateLocalPreferences = useCallback(

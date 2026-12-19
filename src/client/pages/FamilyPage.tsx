@@ -808,7 +808,7 @@ export function FamilyPage({
                 ) : null}
               </div>
 
-              <div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -818,6 +818,15 @@ export function FamilyPage({
                 >
                   {t('sync.syncNow')}
                 </Button>
+                {syncSnapshot.failedCount > 0 || syncSnapshot.lastError ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void sync.clearFailedOutboxItems()}
+                  >
+                    {t('sync.clearFailed')}
+                  </Button>
+                ) : null}
               </div>
             </div>
 

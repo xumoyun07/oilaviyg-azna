@@ -644,6 +644,8 @@ export function DebtsTab({
 
     const nowIso = new Date().toISOString();
     const paidAmountMinor = editingDebt?.paidAmountMinor ?? 0;
+    const editingHasPayments =
+      editingDebt !== null && (paymentsByDebt.get(editingDebt.id)?.length ?? 0) > 0;
     const record: Debt = {
       id: editingDebt?.id ?? crypto.randomUUID(),
       familyId: user.familyId,
@@ -652,7 +654,7 @@ export function DebtsTab({
       counterpartyName: trimmedCounterparty,
       title: trimmedTitle,
       totalAmountMinor: totalMinor,
-      currency: debtCurrency,
+      currency: editingHasPayments ? editingDebt.currency : debtCurrency,
       paidAmountMinor,
       installmentMonths,
       monthlyPaymentMinor,
@@ -1067,7 +1069,14 @@ export function DebtsTab({
             boxRadius
           />
 
-          <CurrencyPickerPills value={debtCurrency} onChange={setDebtCurrency} />
+          <CurrencyPickerPills
+            value={debtCurrency}
+            onChange={setDebtCurrency}
+            disabled={
+              editingDebt !== null &&
+              (paymentsByDebt.get(editingDebt.id)?.length ?? 0) > 0
+            }
+          />
 
           <Input
             label={t('debts.totalAmount')}

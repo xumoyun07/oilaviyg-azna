@@ -20,6 +20,7 @@ import { useDisplayCurrency } from '../../context/DisplayCurrencyContext';
 import { useSession } from '../../context/SessionContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useI18n } from '../../i18n/use-i18n';
+import { familyApi } from '../../sync/api-client';
 import { Button } from '../ui';
 import { ReauthModal } from './ReauthModal';
 
@@ -110,6 +111,13 @@ export function AppShell({
   const handleLocaleChange = (nextLocale: Locale) => {
     setLocale(nextLocale);
     void updateLocalPreferences({ locale: nextLocale });
+    if (
+      user &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      syncSnapshot.status !== 'offline'
+    ) {
+      void familyApi.updatePreferences({ language: nextLocale }).catch(() => undefined);
+    }
   };
 
   const renderSyncPill = () => {

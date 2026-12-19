@@ -31,6 +31,7 @@ export type SyncStatus =
 export interface SyncSnapshot {
   status: SyncStatus;
   pendingCount: number;
+  failedCount: number;
   lastSyncedAt: string | null;
   lastError: string | null;
 }
@@ -138,6 +139,7 @@ function isSnapshotEqual(a: SyncSnapshot, b: SyncSnapshot): boolean {
   return (
     a.status === b.status &&
     a.pendingCount === b.pendingCount &&
+    a.failedCount === b.failedCount &&
     a.lastSyncedAt === b.lastSyncedAt &&
     a.lastError === b.lastError
   );
@@ -168,9 +170,14 @@ export class SyncManager {
     this.snapshot = {
       status: this.isOnlineFn() ? 'synced' : 'offline',
       pendingCount: 0,
+      failedCount: 0,
       lastSyncedAt: null,
       lastError: null,
     };
+  }
+
+  isOnline(): boolean {
+    return this.isOnlineFn();
   }
 
   getSnapshot(): SyncSnapshot {
@@ -517,22 +524,55 @@ export class SyncManager {
     return this.snapshot;
   }
 
+  async clearFailedOutboxItems(): Promise<SyncSnapshot> {
+    const failedKeys = await this.db.syncOutbox
+      .where('status')
+      .equals('failed')
+      .primaryKeys();
+    if (failedKeys.length > 0) {
+      await this.db.syncOutbox.bulkDelete(failedKeys);
+    }
+    const current = await this.readQueueAndCursor();
+    const status: SyncStatus = !this.isOnlineFn()
+      ? 'offline'
+      : this.snapshot.status === 'needs_reauth'
+        ? 'needs_reauth'
+        : current.pendingCount > 0
+          ? 'pending'
+          : 'synced';
+    return this.emitSnapshot({
+      status,
+      pendingCount: current.pendingCount,
+      failedCount: current.failedCount,
+      lastSyncedAt: current.lastSyncedAt,
+      lastError: current.failedCount > 0 ? current.firstFailedError : null,
+    });
+  }
+
   private async readQueueAndCursor(): Promise<{
     pendingCount: number;
+    failedCount: number;
+    firstFailedError: string | null;
     lastSyncedAt: string | null;
   }> {
-    const [pendingCount, cursorMeta] = await Promise.all([
+    const [pendingCount, failedOps, cursorMeta] = await Promise.all([
       this.db.syncOutbox.where('status').equals('pending').count(),
+      this.db.syncOutbox.where('status').equals('failed').sortBy('createdAt'),
       this.db.meta.get(META_LAST_SYNCED_AT),
     ]);
     return {
       pendingCount,
+      failedCount: failedOps.length,
+      firstFailedError:
+        failedOps[0]?.errorMessage ??
+        (failedOps.length > 0 ? 'Rejected by server' : null),
       lastSyncedAt: cursorMeta?.value ?? null,
     };
   }
 
   private async refreshSnapshot(): Promise<SyncSnapshot> {
-    const { pendingCount, lastSyncedAt } = await this.readQueueAndCursor();
+    const { pendingCount, failedCount, firstFailedError, lastSyncedAt } =
+      await this.readQueueAndCursor();
     let status: SyncStatus;
 
     if (!this.isOnlineFn()) {
@@ -548,8 +588,9 @@ export class SyncManager {
     return this.emitSnapshot({
       status,
       pendingCount,
+      failedCount,
       lastSyncedAt,
-      lastError: this.snapshot.lastError,
+      lastError: failedCount > 0 ? firstFailedError : this.snapshot.lastError,
     });
   }
 
@@ -562,16 +603,18 @@ export class SyncManager {
       return this.emitSnapshot({
         status: 'offline',
         pendingCount: initial.pendingCount,
+        failedCount: initial.failedCount,
         lastSyncedAt: initial.lastSyncedAt,
-        lastError: null,
+        lastError: initial.failedCount > 0 ? initial.firstFailedError : null,
       });
     }
 
     this.emitSnapshot({
       status: 'syncing',
       pendingCount: initial.pendingCount,
+      failedCount: initial.failedCount,
       lastSyncedAt: initial.lastSyncedAt,
-      lastError: null,
+      lastError: initial.failedCount > 0 ? initial.firstFailedError : null,
     });
 
     try {
@@ -602,8 +645,10 @@ export class SyncManager {
       const snap = this.emitSnapshot({
         status: nextStatus,
         pendingCount: finalState.pendingCount,
+        failedCount: finalState.failedCount,
         lastSyncedAt: finalState.lastSyncedAt,
-        lastError: null,
+        lastError:
+          finalState.failedCount > 0 ? finalState.firstFailedError : null,
       });
 
       if (finalState.pendingCount > 0 && this.isOnlineFn()) {
@@ -626,16 +671,18 @@ export class SyncManager {
       return this.emitSnapshot({
         status: 'offline',
         pendingCount: initial.pendingCount,
+        failedCount: initial.failedCount,
         lastSyncedAt: initial.lastSyncedAt,
-        lastError: null,
+        lastError: initial.failedCount > 0 ? initial.firstFailedError : null,
       });
     }
 
     this.emitSnapshot({
       status: 'syncing',
       pendingCount: initial.pendingCount,
+      failedCount: initial.failedCount,
       lastSyncedAt: initial.lastSyncedAt,
-      lastError: null,
+      lastError: initial.failedCount > 0 ? initial.firstFailedError : null,
     });
 
     try {
@@ -648,8 +695,10 @@ export class SyncManager {
       return this.emitSnapshot({
         status: finalState.pendingCount > 0 ? 'pending' : 'synced',
         pendingCount: finalState.pendingCount,
+        failedCount: finalState.failedCount,
         lastSyncedAt: finalState.lastSyncedAt,
-        lastError: null,
+        lastError:
+          finalState.failedCount > 0 ? finalState.firstFailedError : null,
       });
     } catch (error) {
       return this.handleSyncError(error, releaseLock);
@@ -672,6 +721,7 @@ export class SyncManager {
         return this.emitSnapshot({
           status: 'needs_reauth',
           pendingCount: current.pendingCount,
+          failedCount: current.failedCount,
           lastSyncedAt: current.lastSyncedAt,
           lastError: message,
         });
@@ -680,6 +730,7 @@ export class SyncManager {
       return this.emitSnapshot({
         status: current.pendingCount > 0 ? 'pending' : 'offline',
         pendingCount: current.pendingCount,
+        failedCount: current.failedCount,
         lastSyncedAt: current.lastSyncedAt,
         lastError: message,
       });
@@ -688,6 +739,7 @@ export class SyncManager {
     return this.emitSnapshot({
       status: 'offline',
       pendingCount: current.pendingCount,
+      failedCount: current.failedCount,
       lastSyncedAt: current.lastSyncedAt,
       lastError: message,
     });

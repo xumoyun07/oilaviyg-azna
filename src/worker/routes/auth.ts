@@ -567,8 +567,14 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       updatedAt: nowIso,
       serverUpdatedAt: nowIso,
     };
+    const isPasswordOnlyPinReset =
+      record.invite.purpose === 'reset_pin' &&
+      passwordHash !== null &&
+      pinHash === null;
     if (pinHash !== null) {
       memberUpdates.pinHash = pinHash;
+    } else if (isPasswordOnlyPinReset) {
+      memberUpdates.pinHash = null;
     }
     if (passwordHash !== null) {
       memberUpdates.passwordHash = passwordHash;
@@ -597,7 +603,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       db.insert(sessions).values(sessionRecord.row),
     ]);
 
-    if (pinHash !== null) {
+    if (pinHash !== null || isPasswordOnlyPinReset) {
       const pinKey = `pin:${record.family.familyCode}:${record.member.displayName
         .trim()
         .toLowerCase()}`;

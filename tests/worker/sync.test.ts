@@ -2623,4 +2623,173 @@ describe('server sync engine (/api/sync/push & /api/sync/pull)', () => {
     expect(pull1.transactions.map((t) => t.id)).toEqual(['clock-tx-1']);
     expect(pull1.serverCursor).toBe('2026-12-14T12:00:00.000Z');
   });
+
+  it('rejects changing debt currency while active debt_payment exists and unlocks after child payment is soft-deleted', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    const app = createApp();
+    const fam = await setupFamily(app, env, 'debt-cur-lock', 'CurLockFam');
+    const ts1 = '2026-12-14T10:00:00.000Z';
+    const ts2 = '2026-12-14T10:05:00.000Z';
+    const ts3 = '2026-12-14T10:10:00.000Z';
+    const ts4 = '2026-12-14T10:15:00.000Z';
+
+    // Seed USD debt and active debt_payment
+    const seedRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'lock-debt-create',
+            entityType: 'debt',
+            entityId: 'debt-cur-1',
+            action: 'upsert',
+            clientUpdatedAt: ts1,
+            payload: {
+              id: 'debt-cur-1',
+              kind: 'i_owe',
+              debtType: 'personal',
+              counterpartyName: 'Rustam',
+              title: 'Laptop loan',
+              totalAmountMinor: 100000,
+              currency: 'USD',
+              paidAmountMinor: 0,
+              status: 'active',
+              createdAt: ts1,
+              updatedAt: ts1,
+              deletedAt: null,
+            },
+          },
+          {
+            opId: 'lock-debt-pay-1',
+            entityType: 'debt_payment',
+            entityId: 'dp-cur-1',
+            action: 'upsert',
+            clientUpdatedAt: ts1,
+            payload: {
+              id: 'dp-cur-1',
+              debtId: 'debt-cur-1',
+              memberId: fam.owner.memberId,
+              amountMinor: 20000,
+              currency: 'USD',
+              rateToUzs: 12850,
+              appliedParentAmountMinor: 20000,
+              paidOn: '2026-12-14',
+              createdAt: ts1,
+              updatedAt: ts1,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(seedRes.status).toBe(200);
+
+    // Attempt to switch debt currency from USD to UZS while active payment exists
+    const rejectRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'lock-debt-change-cur',
+            entityType: 'debt',
+            entityId: 'debt-cur-1',
+            action: 'upsert',
+            clientUpdatedAt: ts2,
+            payload: {
+              id: 'debt-cur-1',
+              kind: 'i_owe',
+              debtType: 'personal',
+              counterpartyName: 'Rustam',
+              title: 'Laptop loan',
+              totalAmountMinor: 100000,
+              currency: 'UZS',
+              paidAmountMinor: 20000,
+              status: 'active',
+              createdAt: ts1,
+              updatedAt: ts2,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(rejectRes.status).toBe(200);
+    const rejectBody = (await rejectRes.json()) as SyncPushResponse;
+    expect(rejectBody.results[0].status).toBe('rejected');
+    expect(rejectBody.results[0].reason).toContain('Cannot change currency');
+
+    const db = createDb(d1);
+    const [stillUsd] = await db.select().from(debts).where(eq(debts.id, 'debt-cur-1'));
+    expect(stillUsd.currency).toBe('USD');
+
+    // Soft-delete the child payment -> changing currency should now succeed
+    const delPayRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'lock-debt-pay-del',
+            entityType: 'debt_payment',
+            entityId: 'dp-cur-1',
+            action: 'delete',
+            clientUpdatedAt: ts3,
+            payload: { deletedAt: ts3 },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(delPayRes.status).toBe(200);
+
+    const allowRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'lock-debt-change-cur-ok',
+            entityType: 'debt',
+            entityId: 'debt-cur-1',
+            action: 'upsert',
+            clientUpdatedAt: ts4,
+            payload: {
+              id: 'debt-cur-1',
+              kind: 'i_owe',
+              debtType: 'personal',
+              counterpartyName: 'Rustam',
+              title: 'Laptop loan',
+              totalAmountMinor: 100000,
+              currency: 'UZS',
+              paidAmountMinor: 0,
+              status: 'active',
+              createdAt: ts1,
+              updatedAt: ts4,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(allowRes.status).toBe(200);
+    const allowBody = (await allowRes.json()) as SyncPushResponse;
+    expect(allowBody.results[0].status).toBe('applied');
+
+    const [nowUzs] = await db.select().from(debts).where(eq(debts.id, 'debt-cur-1'));
+    expect(nowUzs.currency).toBe('UZS');
+  });
 });

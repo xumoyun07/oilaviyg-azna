@@ -706,11 +706,20 @@ describe('Client Offline-First Storage, SyncManager & i18n', () => {
       payload: txRejected,
     });
 
-    await manager.syncNow();
+    const rejectedSnap = await manager.syncNow();
+    expect(rejectedSnap.failedCount).toBe(1);
+    expect(rejectedSnap.lastError).toBe('Forbidden for member role');
+    expect(manager.getSnapshot().failedCount).toBe(1);
+    expect(manager.getSnapshot().lastError).toBe('Forbidden for member role');
     const failedOps = await db.syncOutbox.toArray();
     expect(failedOps).toHaveLength(1);
     expect(failedOps[0].status).toBe('failed');
     expect(failedOps[0].errorMessage).toBe('Forbidden for member role');
+
+    const clearedSnap = await manager.clearFailedOutboxItems();
+    expect(clearedSnap.failedCount).toBe(0);
+    expect(clearedSnap.lastError).toBeNull();
+    expect(await db.syncOutbox.where('status').equals('failed').count()).toBe(0);
 
     // Now test network error keeps pending outbox intact & transitions to offline
     const txNet = makeTx('tx-network-fail');

@@ -292,13 +292,15 @@ export function GoalsTab({
         ? 'completed'
         : 'active';
 
+    const editingHasContribs =
+      editingGoal !== null && (contribsByGoal.get(editingGoal.id)?.length ?? 0) > 0;
     const record: SavingsGoal = {
       id: editingGoal?.id ?? crypto.randomUUID(),
       familyId: user.familyId,
       title: trimmedTitle,
       targetAmountMinor: targetMinor,
       currentAmountMinor,
-      currency: goalCurrency,
+      currency: editingHasContribs ? editingGoal.currency : goalCurrency,
       targetDate: trimmedDate || null,
       status,
       createdAt: editingGoal?.createdAt ?? nowIso,
@@ -850,7 +852,14 @@ export function GoalsTab({
             boxRadius
           />
 
-          <CurrencyPickerPills value={goalCurrency} onChange={setGoalCurrency} />
+          <CurrencyPickerPills
+            value={goalCurrency}
+            onChange={setGoalCurrency}
+            disabled={
+              editingGoal !== null &&
+              (contribsByGoal.get(editingGoal.id)?.length ?? 0) > 0
+            }
+          />
 
           <Input
             label={t('goals.targetAmount')}

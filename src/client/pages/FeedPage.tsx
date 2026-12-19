@@ -168,12 +168,14 @@ export function FeedPage({
     [members],
   );
 
+  const restrictedOwnMember = user?.role === 'member' && user?.viewScope === 'own';
+
   const filteredTransactions = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
 
     return transactions
       .filter((tx) => {
-        if (user?.viewScope === 'own' && tx.memberId !== user.memberId) {
+        if (restrictedOwnMember && user && tx.memberId !== user.memberId) {
           return false;
         }
         if (!tx.occurredOn.startsWith(monthKey)) {
@@ -185,7 +187,7 @@ export function FeedPage({
         if (categoryFilter && tx.categoryId !== categoryFilter) {
           return false;
         }
-        if (user?.viewScope === 'family' && memberFilter && tx.memberId !== memberFilter) {
+        if (!restrictedOwnMember && memberFilter && tx.memberId !== memberFilter) {
           return false;
         }
         if (currencyFilter !== 'all' && tx.currency !== currencyFilter) {
@@ -223,11 +225,11 @@ export function FeedPage({
     memberFilter,
     monthKey,
     paymentFilter,
+    restrictedOwnMember,
     searchQuery,
     transactions,
     typeFilter,
-    user?.memberId,
-    user?.viewScope,
+    user,
   ]);
 
   const monthlyTotals = useMemo(() => {
@@ -347,30 +349,124 @@ export function FeedPage({
 
   const performSoftDelete = async (tx: Transaction) => {
     const deletedAt = new Date().toISOString();
-    await sync.writeLocalAndQueue({
-      entityType: 'transaction',
-      entityId: tx.id,
-      action: 'delete',
-      payload: { deletedAt },
-    });
-
-    showToast({
-      message: t('tx.deleted'),
-      actionLabel: t('tx.undo'),
-      durationMs: 5000,
-      onAction: () => {
-        void sync.writeLocalAndQueue({
+    try {
+      const deleteMutations: Parameters<SyncManager['writeBatchAndQueue']>[0] = [
+        {
           entityType: 'transaction',
           entityId: tx.id,
-          action: 'upsert',
-          payload: {
-            ...tx,
-            deletedAt: null,
-            updatedAt: new Date().toISOString(),
-          },
-        });
-      },
-    });
+          action: 'delete',
+          payload: { deletedAt },
+          clientUpdatedAt: deletedAt,
+        },
+      ];
+      let restoreLinked: Parameters<SyncManager['writeBatchAndQueue']>[0][number] | null =
+        null;
+
+      if (tx.sourceType === 'goal' && tx.sourceId) {
+        const contrib = await db.goalContributions.get(tx.sourceId);
+        if (contrib && contrib.deletedAt === null) {
+          deleteMutations.push({
+            entityType: 'goal_contribution',
+            entityId: contrib.id,
+            action: 'delete',
+            payload: { deletedAt },
+            clientUpdatedAt: deletedAt,
+          });
+          restoreLinked = {
+            entityType: 'goal_contribution',
+            entityId: contrib.id,
+            action: 'upsert',
+            payload: {
+              ...contrib,
+              deletedAt: null,
+              updatedAt: deletedAt,
+            },
+          };
+        }
+      } else if (tx.sourceType === 'debt' && tx.sourceId) {
+        const payment = await db.debtPayments.get(tx.sourceId);
+        if (payment && payment.deletedAt === null) {
+          deleteMutations.push({
+            entityType: 'debt_payment',
+            entityId: payment.id,
+            action: 'delete',
+            payload: { deletedAt },
+            clientUpdatedAt: deletedAt,
+          });
+          restoreLinked = {
+            entityType: 'debt_payment',
+            entityId: payment.id,
+            action: 'upsert',
+            payload: {
+              ...payment,
+              deletedAt: null,
+              updatedAt: deletedAt,
+            },
+          };
+        }
+      } else if (tx.sourceType === 'recurring' && tx.sourceId) {
+        const instance = await db.recurringInstances.get(tx.sourceId);
+        if (instance && instance.deletedAt === null) {
+          deleteMutations.push({
+            entityType: 'recurring_instance',
+            entityId: instance.id,
+            action: 'delete',
+            payload: { deletedAt },
+            clientUpdatedAt: deletedAt,
+          });
+          restoreLinked = {
+            entityType: 'recurring_instance',
+            entityId: instance.id,
+            action: 'upsert',
+            payload: {
+              ...instance,
+              deletedAt: null,
+              updatedAt: deletedAt,
+            },
+          };
+        }
+      }
+
+      await sync.writeBatchAndQueue(deleteMutations);
+
+      showToast({
+        message: t('tx.deleted'),
+        actionLabel: t('tx.undo'),
+        durationMs: 5000,
+        onAction: () => {
+          const restoredAt = new Date().toISOString();
+          const restoreMutations: Parameters<SyncManager['writeBatchAndQueue']>[0] = [
+            {
+              entityType: 'transaction',
+              entityId: tx.id,
+              action: 'upsert',
+              payload: {
+                ...tx,
+                deletedAt: null,
+                updatedAt: restoredAt,
+              },
+              clientUpdatedAt: restoredAt,
+            },
+          ];
+          if (restoreLinked) {
+            restoreMutations.push({
+              ...restoreLinked,
+              payload: {
+                ...restoreLinked.payload,
+                deletedAt: null,
+                updatedAt: restoredAt,
+              },
+              clientUpdatedAt: restoredAt,
+            } as Parameters<SyncManager['writeBatchAndQueue']>[0][number]);
+          }
+          void sync.writeBatchAndQueue(restoreMutations).catch(() => {
+            showToast({ message: t('errors.generic') });
+          });
+        },
+      });
+    } catch {
+      showToast({ message: t('errors.generic') });
+    }
   };
 
   const handleDeleteClick = (e: React.MouseEvent, tx: Transaction) => {
@@ -546,7 +642,7 @@ export function FeedPage({
               ))}
             </Select>
 
-            {user?.viewScope === 'family' ? (
+            {!restrictedOwnMember ? (
               <Select
                 label={t('feed.filterByMember')}
                 value={memberFilter}

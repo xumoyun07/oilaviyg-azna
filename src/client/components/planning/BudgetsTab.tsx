@@ -356,9 +356,19 @@ export function BudgetsTab({
         budgets: allBudgets,
         ratesMap,
         todayIso,
-        memberFilterId: user?.viewScope === 'own' ? user.memberId : null,
+        memberFilterId:
+          user?.role === 'member' && user?.viewScope === 'own' ? user.memberId : null,
       }),
-    [allBudgets, allTransactions, monthKey, ratesMap, todayIso, user?.memberId, user?.viewScope],
+    [
+      allBudgets,
+      allTransactions,
+      monthKey,
+      ratesMap,
+      todayIso,
+      user?.memberId,
+      user?.role,
+      user?.viewScope,
+    ],
   );
 
   const currentMonthBudgets = useMemo(

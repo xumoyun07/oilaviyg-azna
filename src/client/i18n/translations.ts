@@ -94,6 +94,7 @@ const UZ_TRANSLATIONS = {
   'sync.pendingCount': '{{count}} ta amal kutmoqda',
   'sync.lastSynced': 'Oxirgi sinxronlash: {{time}}',
   'sync.neverSynced': 'Hali sinxronlanmagan',
+  'sync.clearFailed': 'Xatolarni tozalash',
 
   // Dashboard
   'dashboard.netWorth': 'Sof balans',
@@ -472,6 +473,7 @@ const RU_TRANSLATIONS: TranslationDict = {
   'sync.pendingCount': 'Ожидает операций: {{count}}',
   'sync.lastSynced': 'Последняя синхронизация: {{time}}',
   'sync.neverSynced': 'Ещё не синхронизировано',
+  'sync.clearFailed': 'Очистить ошибки',
 
   'dashboard.netWorth': 'Чистый баланс',
   'dashboard.totalBalance': 'Общий остаток',
@@ -835,6 +837,7 @@ const EN_TRANSLATIONS: TranslationDict = {
   'sync.pendingCount': '{{count}} pending changes',
   'sync.lastSynced': 'Last synced: {{time}}',
   'sync.neverSynced': 'Not synced yet',
+  'sync.clearFailed': 'Clear errors',
 
   'dashboard.netWorth': 'Net Worth',
   'dashboard.totalBalance': 'Total Balance',

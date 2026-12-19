@@ -615,4 +615,113 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Amal saqlandi')).not.toBeInTheDocument();
   });
+
+  it('refreshMe updates session on server viewScope downgrade and runs bootstrapPull to purge out-of-scope Dexie rows', async () => {
+    const db = createTestDb('refresh-me-scope-downgrade');
+    const downgradedUser: SessionUser = {
+      ...MEMBER_USER,
+      viewScope: 'own',
+    };
+    await db.meta.put({
+      key: 'session_cache',
+      value: JSON.stringify(MEMBER_USER),
+    });
+    await db.meta.put({
+      key: 'last_synced_at',
+      value: '2026-12-14T09:00:00.000Z',
+    });
+
+    const memberOwnTx = makeTx('tx-own-keep');
+    const otherMemberTx: Transaction = {
+      ...makeTx('tx-other-purge'),
+      memberId: OWNER_USER.memberId,
+    };
+    await db.transactions.bulkPut([memberOwnTx, otherMemberTx]);
+    await db.budgets.put({
+      id: 'bud-other-purge',
+      familyId: 'fam-1',
+      monthKey: '2026-12',
+      categoryId: null,
+      limitMinor: 50000000,
+      currency: 'UZS',
+      createdAt: '2026-12-14T08:00:00.000Z',
+      updatedAt: '2026-12-14T08:00:00.000Z',
+      deletedAt: null,
+    });
+    await db.debts.put({
+      id: 'debt-other-purge',
+      familyId: 'fam-1',
+      kind: 'i_owe',
+      debtType: 'personal',
+      counterpartyName: 'Ali',
+      title: 'Shared debt',
+      totalAmountMinor: 10000000,
+      currency: 'UZS',
+      paidAmountMinor: 0,
+      installmentMonths: null,
+      monthlyPaymentMinor: null,
+      dueDate: null,
+      nextPaymentDate: null,
+      status: 'active',
+      note: null,
+      createdAt: '2026-12-14T08:00:00.000Z',
+      updatedAt: '2026-12-14T08:00:00.000Z',
+      deletedAt: null,
+    });
+
+    let bootstrapPullCalled = false;
+    let meCalls = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/me') {
+        meCalls++;
+        return jsonResponse({ user: downgradedUser });
+      }
+      if (url === '/api/sync/pull') {
+        bootstrapPullCalled = true;
+        return jsonResponse({
+          ...makePullResponse(),
+          fullBootstrap: true,
+          transactions: [memberOwnTx],
+          budgets: [],
+          debts: [],
+        });
+      }
+      if (url.startsWith('/api/sync/pull?since=')) {
+        return jsonResponse({
+          ...makePullResponse(),
+          fullBootstrap: false,
+          transactions: [],
+          budgets: [],
+          debts: [],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const manager = createManager(db, {
+      fetcher,
+      isOnline: () => true,
+    });
+
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    await waitFor(async () => {
+      expect(meCalls).toBeGreaterThanOrEqual(1);
+      expect(bootstrapPullCalled).toBe(true);
+      const cached = await db.meta.get('session_cache');
+      expect(cached?.value).toBeTruthy();
+      expect(JSON.parse(cached!.value!).viewScope).toBe('own');
+      expect(await db.transactions.get('tx-other-purge')).toBeUndefined();
+      expect(await db.budgets.get('bud-other-purge')).toBeUndefined();
+      expect(await db.debts.get('debt-other-purge')).toBeUndefined();
+      expect(await db.transactions.get('tx-own-keep')).toBeDefined();
+    });
+  });
 });

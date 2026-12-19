@@ -1398,4 +1398,107 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     );
     expect(ipLockedOtherLogin.status).toBe(429);
   });
+
+  it('reset_pin completed with password-only clears old pinHash and pin rate-limit failures', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    const app = createApp();
+
+    const regRes = await jsonPost(
+      app,
+      '/api/auth/register-owner',
+      {
+        familyName: 'PinResetPwFam',
+        displayName: 'Owner',
+        login: 'pinresetpwowner',
+        password: 'password123',
+        turnstileToken: 'bypass-ok',
+      },
+      env,
+    );
+    const ownerCookie = extractSessionCookie(regRes)!;
+    const { user: owner } = (await regRes.json()) as {
+      user: { familyId: string; familyCode: string };
+    };
+
+    const invRes = await jsonPost(
+      app,
+      '/api/family/members',
+      { displayName: 'Kamola', role: 'member' },
+      env,
+      ownerCookie,
+    );
+    const { member, inviteToken } = (await invRes.json()) as {
+      member: { id: string };
+      inviteToken: string;
+    };
+
+    await jsonPost(app, '/api/auth/join', { token: inviteToken, pin: '2468' }, env);
+
+    // Record failed PIN attempts to confirm they get cleared too
+    await jsonPost(
+      app,
+      '/api/auth/login-pin',
+      {
+        familyCode: owner.familyCode,
+        displayName: 'Kamola',
+        pin: '0000',
+        turnstileToken: 'bypass-ok',
+      },
+      env,
+    );
+
+    const db = createDb(d1);
+    const pinKey = `pin:${owner.familyCode}:kamola`;
+    const [attemptBefore] = await db
+      .select()
+      .from(authAttempts)
+      .where(eq(authAttempts.key, pinKey));
+    expect(attemptBefore?.failures).toBe(1);
+
+    const resetReqRes = await jsonPost(
+      app,
+      `/api/family/members/${member.id}/reset-pin`,
+      {},
+      env,
+      ownerCookie,
+    );
+    expect(resetReqRes.status).toBe(200);
+    const { resetToken } = (await resetReqRes.json()) as { resetToken: string };
+
+    // Complete reset_pin with password-only (no PIN field)
+    const completeRes = await jsonPost(
+      app,
+      '/api/auth/join',
+      { token: resetToken, password: 'new-strong-password-99' },
+      env,
+    );
+    expect(completeRes.status).toBe(200);
+
+    const [updatedMember] = await db
+      .select()
+      .from(members)
+      .where(eq(members.id, member.id));
+    expect(updatedMember?.pinHash).toBeNull();
+
+    const [attemptAfter] = await db
+      .select()
+      .from(authAttempts)
+      .where(eq(authAttempts.key, pinKey));
+    expect(attemptAfter).toBeUndefined();
+
+    // Old PIN must no longer authenticate
+    const oldPinRes = await jsonPost(
+      app,
+      '/api/auth/login-pin',
+      {
+        familyCode: owner.familyCode,
+        displayName: 'Kamola',
+        pin: '2468',
+        turnstileToken: 'bypass-ok',
+      },
+      env,
+    );
+    expect(oldPinRes.status).toBe(401);
+  });
 });

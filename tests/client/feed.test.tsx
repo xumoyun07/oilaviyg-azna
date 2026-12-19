@@ -746,4 +746,111 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
     expect(memberTxs).toHaveLength(1);
     expect(memberTxs[0]?.amountMinor).toBe(5000000);
   });
+
+  it('deleting a goal-linked expense atomically soft-deletes both transaction and goal_contribution and Undo restores both', async () => {
+    const db = createTestDb('linked-goal-atomic-delete-undo');
+    const { categories, todayIso } = await seedBaseFamilyData(db, OWNER_USER);
+    const savingsCat =
+      categories.find((c) => c.i18nKey === 'cat_savings_deposit') ??
+      categories.find((c) => c.type === 'expense')!;
+    const nowIso = new Date().toISOString();
+
+    await db.savingsGoals.put({
+      id: 'goal-parent-1',
+      familyId: 'fam-1',
+      title: 'Taʼtil',
+      targetAmountMinor: 10000000,
+      currentAmountMinor: 5000000,
+      currency: 'UZS',
+      targetDate: null,
+      status: 'active',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+
+    await db.goalContributions.put({
+      id: 'contrib-goal-1',
+      familyId: 'fam-1',
+      goalId: 'goal-parent-1',
+      memberId: OWNER_USER.memberId,
+      direction: 'deposit',
+      amountMinor: 5000000,
+      currency: 'UZS',
+      rateToUzs: 1,
+      appliedParentAmountMinor: 5000000,
+      contributedOn: todayIso,
+      linkedTransactionId: 'tx-goal-1',
+      note: 'Taʼtil jamgʻarmasi',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+
+    await db.transactions.put({
+      id: 'tx-goal-1',
+      familyId: 'fam-1',
+      memberId: OWNER_USER.memberId,
+      type: 'expense',
+      amountMinor: 5000000,
+      currency: 'UZS',
+      rateToUzs: 1,
+      uzsEquivalentMinor: 5000000,
+      categoryId: savingsCat.id,
+      occurredOn: todayIso,
+      note: 'Taʼtil jamgʻarmasi',
+      paymentMethod: null,
+      sourceType: 'goal',
+      sourceId: 'contrib-goal-1',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+
+    const fetcher = vi.fn<typeof fetch>();
+    const manager = createManager(db, { fetcher, isOnline: () => false });
+
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    const row = await screen.findByTestId('tx-row-tx-goal-1');
+    fireEvent.click(within(row).getByRole('button', { name: "O'chirish" }));
+
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: "O'chirish" }));
+
+    await waitFor(async () => {
+      const tx = await db.transactions.get('tx-goal-1');
+      const contrib = await db.goalContributions.get('contrib-goal-1');
+      const goal = await db.savingsGoals.get('goal-parent-1');
+      expect(tx?.deletedAt).not.toBeNull();
+      expect(contrib?.deletedAt).not.toBeNull();
+      expect(goal?.currentAmountMinor).toBe(0);
+    });
+
+    const undoBtn = await screen.findByRole('button', { name: 'Bekor qilish' });
+    fireEvent.click(undoBtn);
+
+    await waitFor(async () => {
+      const tx = await db.transactions.get('tx-goal-1');
+      const contrib = await db.goalContributions.get('contrib-goal-1');
+      const goal = await db.savingsGoals.get('goal-parent-1');
+      expect(tx?.deletedAt).toBeNull();
+      expect(contrib?.deletedAt).toBeNull();
+      expect(goal?.currentAmountMinor).toBe(5000000);
+    });
+
+    const outbox = await db.syncOutbox.orderBy('createdAt').toArray();
+    expect(outbox.map((o) => `${o.action}:${o.entityType}:${o.entityId}`)).toEqual([
+      'delete:transaction:tx-goal-1',
+      'delete:goal_contribution:contrib-goal-1',
+      'upsert:transaction:tx-goal-1',
+      'upsert:goal_contribution:contrib-goal-1',
+    ]);
+  });
 });

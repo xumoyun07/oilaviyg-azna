@@ -156,6 +156,7 @@ export interface CurrencyPickerPillsProps {
   value: CurrencyCode;
   onChange: (currency: CurrencyCode) => void;
   label?: string;
+  disabled?: boolean;
 }
 
 /** Compact 4-currency segmented button row used across planning modals. */
@@ -163,6 +164,7 @@ export function CurrencyPickerPills({
   value,
   onChange,
   label,
+  disabled = false,
 }: CurrencyPickerPillsProps): React.ReactElement {
   const { t } = useI18n();
   return (
@@ -182,7 +184,10 @@ export function CurrencyPickerPills({
               size="sm"
               variant={active ? 'primary' : 'secondary'}
               aria-pressed={active}
-              onClick={() => onChange(cur)}
+              disabled={disabled}
+              onClick={() => {
+                if (!disabled) onChange(cur);
+              }}
             >
               {cur}
             </Button>
