@@ -1,15 +1,24 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { cloudflare } from '@cloudflare/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  // Local dev: the UI runs on Vite, the API runs on `wrangler dev` (npm run dev:worker).
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
-    cloudflare(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src/client',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/*.svg', 'icons/*.png'],
       manifest: {
@@ -34,9 +43,9 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
+      injectManifest: {
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,woff2,svg,png}'],
-        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

@@ -1,7 +1,8 @@
 import type { Locale, Role, ViewScope } from '../shared/types';
 import type { DrizzleD1 } from './db/client';
 
-export interface WorkerEnv extends Env {
+export interface WorkerEnv
+  extends Omit<Env, 'TURNSTILE_SECRET_KEY' | 'TURNSTILE_BYPASS_IN_TEST'> {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_BYPASS_IN_TEST?: string;
 }

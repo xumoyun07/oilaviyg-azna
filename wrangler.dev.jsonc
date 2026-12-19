@@ -1,0 +1,16 @@
+{
+  // LOCAL DEV ONLY: API worker + local D1. The UI is served by Vite (npm run dev) and proxies /api here.
+  // Production config lives in wrangler.jsonc.
+  "name": "oilaviy-gazna-dev",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-14",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "oilaviy-gazna-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "observability": { "enabled": true }
+}

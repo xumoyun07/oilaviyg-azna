@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Route, Switch } from 'wouter';
-import { Loader2, Plus } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { QuickEntryModal } from './components/transactions/QuickEntryModal';
-import { Button, Card, EmptyState, ToastProvider } from './components/ui';
+import { ToastProvider } from './components/ui';
 import { DisplayCurrencyProvider } from './context/DisplayCurrencyContext';
 import { SessionProvider, useSession } from './context/SessionContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -12,6 +12,7 @@ import { I18nProvider, useI18n } from './i18n/use-i18n';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { FamilyPage } from './pages/FamilyPage';
 import { FeedPage } from './pages/FeedPage';
 import { JoinPage } from './pages/JoinPage';
 import { PlanningPage } from './pages/PlanningPage';
@@ -24,43 +25,6 @@ export interface AppProps {
   syncManagerInstance?: SyncManager;
   authApiInstance?: ReturnType<typeof createAuthApi>;
   workspaceFallback?: React.ReactNode;
-}
-
-function WorkspaceStub({
-  title,
-  onQuickAdd,
-}: {
-  title: string;
-  onQuickAdd: () => void;
-}): React.ReactElement {
-  const { user } = useSession();
-  const { t } = useI18n();
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <span className="og-eyebrow">{user?.familyName ?? t('app.name')}</span>
-        <h1 className="og-display-hero">{title}</h1>
-      </div>
-
-      <Card padding="lg">
-        <EmptyState
-          icon={<Plus size={20} strokeWidth={1.75} />}
-          title={title}
-          description={t('dashboard.emptyState')}
-          action={
-            <Button
-              variant="primary"
-              onClick={onQuickAdd}
-              icon={<Plus size={16} strokeWidth={2} />}
-            >
-              {t('tx.addTransaction')}
-            </Button>
-          }
-        />
-      </Card>
-    </div>
-  );
 }
 
 function AppRoutes({
@@ -177,10 +141,7 @@ function AppRoutes({
                     </Route>
                     <Route path="/family">
                       {() => (
-                        <WorkspaceStub
-                          title={t('nav.family')}
-                          onQuickAdd={openQuickAdd}
-                        />
+                        <FamilyPage db={db} sync={syncManagerInstance} />
                       )}
                     </Route>
                     <Route>
