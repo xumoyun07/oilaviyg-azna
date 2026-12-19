@@ -499,10 +499,11 @@ export function QuickEntryModal({
             }}
             placeholder={t('tx.expressionHint')}
             inputMode="text"
+            enterKeyHint="done"
             disabled={isLinkedEdit}
             tabular
             autoFocus={!isLinkedEdit}
-            rightSlot={
+            labelTrailing={
               hasExpressionOperator && amountMinor !== null ? (
                 <span
                   className="tabular-nums"
@@ -511,6 +512,8 @@ export function QuickEntryModal({
                     fontWeight: 600,
                     color: 'var(--accent-editorial)',
                     whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
                   }}
                 >
                   = {formatMoney(amountMinor, currency, locale)}
@@ -730,6 +733,8 @@ export function QuickEntryModal({
                   type="button"
                   aria-pressed={selected}
                   disabled={isLinkedEdit}
+                  className="og-category-tile"
+                  title={label}
                   onClick={() => {
                     if (isLinkedEdit) return;
                     setCategoryId(cat.id);
@@ -751,7 +756,6 @@ export function QuickEntryModal({
                     fontSize: '13px',
                     fontWeight: selected ? 600 : 500,
                     textAlign: 'left',
-                    transition: 'border-color 140ms ease, background-color 140ms ease',
                     opacity: isLinkedEdit ? (selected ? 0.85 : 0.45) : 1,
                     cursor: isLinkedEdit ? 'not-allowed' : undefined,
                   }}

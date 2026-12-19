@@ -3,6 +3,7 @@ import React, { useId } from 'react';
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  labelTrailing?: React.ReactNode;
   error?: string;
   hint?: string;
   leftIcon?: React.ReactNode;
@@ -18,6 +19,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     {
       id,
       label,
+      labelTrailing,
       error,
       hint,
       leftIcon,
@@ -51,10 +53,23 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
     return (
       <div className={`og-field ${fullWidth ? 'og-field--full' : ''}`}>
-        {label ? (
-          <label htmlFor={inputId} className="og-field__label">
-            {label}
-          </label>
+        {label || labelTrailing ? (
+          labelTrailing ? (
+            <div className="og-field__header">
+              {label ? (
+                <label htmlFor={inputId} className="og-field__label">
+                  {label}
+                </label>
+              ) : (
+                <span />
+              )}
+              {labelTrailing}
+            </div>
+          ) : label ? (
+            <label htmlFor={inputId} className="og-field__label">
+              {label}
+            </label>
+          ) : null
         ) : null}
         <div className="og-input-wrap">
           {leftIcon ? (

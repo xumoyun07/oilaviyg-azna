@@ -515,8 +515,8 @@ export function FeedPage({
         >
           <button
             type="button"
-            className="og-icon-btn"
-            style={{ width: '30px', height: '30px', border: 'none' }}
+            className="og-icon-btn og-icon-btn--compact"
+            style={{ border: 'none' }}
             aria-label={t('feed.prevMonth')}
             onClick={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
           >
@@ -536,8 +536,8 @@ export function FeedPage({
           </span>
           <button
             type="button"
-            className="og-icon-btn"
-            style={{ width: '30px', height: '30px', border: 'none' }}
+            className="og-icon-btn og-icon-btn--compact"
+            style={{ border: 'none' }}
             aria-label={t('feed.nextMonth')}
             onClick={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
           >
@@ -615,7 +615,7 @@ export function FeedPage({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
               gap: '10px',
               alignItems: 'end',
             }}
@@ -858,10 +858,23 @@ export function FeedPage({
                   return (
                     <div
                       key={tx.id}
+                      className="og-interactive-row"
+                      data-clickable={allowed && onEditTransaction ? 'true' : undefined}
+                      role={allowed && onEditTransaction ? 'button' : undefined}
+                      tabIndex={allowed && onEditTransaction ? 0 : undefined}
                       data-testid={`tx-row-${tx.id}`}
                       onClick={() => {
                         if (allowed) {
                           onEditTransaction?.(tx);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!allowed || !onEditTransaction || e.target !== e.currentTarget) {
+                          return;
+                        }
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onEditTransaction(tx);
                         }
                       }}
                       style={{
@@ -1015,11 +1028,10 @@ export function FeedPage({
                         </div>
 
                         {allowed ? (
-                          <div style={{ display: 'inline-flex', gap: '4px' }}>
+                          <div style={{ display: 'inline-flex', gap: '6px' }}>
                             <button
                               type="button"
-                              className="og-icon-btn"
-                              style={{ width: '30px', height: '30px' }}
+                              className="og-icon-btn og-icon-btn--compact"
                               aria-label={t('app.edit')}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1030,8 +1042,7 @@ export function FeedPage({
                             </button>
                             <button
                               type="button"
-                              className="og-icon-btn"
-                              style={{ width: '30px', height: '30px' }}
+                              className="og-icon-btn og-icon-btn--compact"
                               aria-label={t('app.delete')}
                               onClick={(e) => handleDeleteClick(e, tx)}
                             >

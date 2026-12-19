@@ -383,7 +383,9 @@ export function AuthPage(): React.ReactElement {
         <section style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <span className="og-eyebrow">{t('app.name')}</span>
-            <h1 className="og-display-hero">{t('app.tagline')}</h1>
+            <h1 className="og-display-hero" style={{ maxWidth: '18ch' }}>
+              {t('app.tagline')}
+            </h1>
           </div>
 
           <div
@@ -565,6 +567,9 @@ export function AuthPage(): React.ReactElement {
                             value={signInLogin}
                             onChange={(e) => setSignInLogin(e.target.value)}
                             autoComplete="username"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
                             required
                           />
                           <Input
@@ -586,6 +591,9 @@ export function AuthPage(): React.ReactElement {
                             }
                             monospace
                             placeholder="ABC123"
+                            autoCapitalize="characters"
+                            autoCorrect="off"
+                            spellCheck={false}
                             required
                           />
                           <Input
@@ -671,6 +679,9 @@ export function AuthPage(): React.ReactElement {
                       onChange={(e) => setOwnerLogin(e.target.value)}
                       hint={copy.loginHint}
                       autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       required
                     />
                     <Input
@@ -729,6 +740,9 @@ export function AuthPage(): React.ReactElement {
                       value={recoverLogin}
                       onChange={(e) => setRecoverLogin(e.target.value)}
                       autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       required
                     />
                     <Input
@@ -737,6 +751,9 @@ export function AuthPage(): React.ReactElement {
                       onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
                       placeholder="XXXX-XXXX-XXXX-XXXX"
                       monospace
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
                       required
                     />
                     <Input

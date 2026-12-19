@@ -204,13 +204,11 @@ function BudgetProgressCard({
         ) : null}
       </div>
 
-      {/* Progress bar with elapsed-month marker tick */}
+      {/* Progress bar with elapsed-month marker tick (GPU-composited scaleX fill) */}
       <div
         style={{
           position: 'relative',
           height: '8px',
-          borderRadius: '9999px',
-          backgroundColor: 'var(--border-hairline)',
         }}
         role="progressbar"
         aria-valuenow={roundedPercent}
@@ -218,15 +216,15 @@ function BudgetProgressCard({
         aria-valuemax={100}
         aria-label={title}
       >
-        <div
-          style={{
-            height: '100%',
-            width: `${fillWidthPct}%`,
-            borderRadius: '9999px',
-            backgroundColor: getProgressFillColor(progress.pacingStatus),
-            transition: 'width 180ms ease',
-          }}
-        />
+        <div className="og-progress-track">
+          <div
+            className="og-progress-fill"
+            style={{
+              backgroundColor: getProgressFillColor(progress.pacingStatus),
+              transform: `scaleX(${(fillWidthPct / 100).toFixed(4)})`,
+            }}
+          />
+        </div>
         <div
           data-testid={`elapsed-marker-${budget.id}`}
           title={t('budgets.elapsedMarker', {
@@ -643,7 +641,7 @@ export function BudgetsTab({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
                   gap: '12px',
                 }}
               >

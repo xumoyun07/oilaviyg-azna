@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 
 export interface TabItem {
   id: string;
@@ -26,12 +26,21 @@ export function Tabs({
   disabled = false,
   ariaLabel,
 }: TabsProps): React.ReactElement {
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
   const classes = [
     `og-tabs--${variant}`,
     fullWidth ? 'og-tabs--full' : '',
   ]
     .filter(Boolean)
     .join(' ');
+
+  const selectAndFocusIndex = (targetIndex: number) => {
+    const target = tabs[targetIndex];
+    if (!target) return;
+    onChange(target.id);
+    tabRefs.current[targetIndex]?.focus();
+  };
 
   const handleKeyDown = (
     event: React.KeyboardEvent<HTMLButtonElement>,
@@ -40,12 +49,16 @@ export function Tabs({
     if (disabled || tabs.length === 0) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      const next = tabs[(index + 1) % tabs.length];
-      if (next) onChange(next.id);
+      selectAndFocusIndex((index + 1) % tabs.length);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      const prev = tabs[(index - 1 + tabs.length) % tabs.length];
-      if (prev) onChange(prev.id);
+      selectAndFocusIndex((index - 1 + tabs.length) % tabs.length);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      selectAndFocusIndex(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      selectAndFocusIndex(tabs.length - 1);
     }
   };
 
@@ -62,6 +75,9 @@ export function Tabs({
         return (
           <button
             key={tab.id}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
             type="button"
             role="tab"
             aria-selected={selected}
@@ -75,7 +91,7 @@ export function Tabs({
             onKeyDown={(e) => handleKeyDown(e, idx)}
           >
             {tab.icon ? (
-              <span style={{ display: 'inline-flex' }} aria-hidden="true">
+              <span style={{ display: 'inline-flex', flexShrink: 0 }} aria-hidden="true">
                 {tab.icon}
               </span>
             ) : null}

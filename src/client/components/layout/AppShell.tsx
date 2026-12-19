@@ -360,15 +360,26 @@ export function AppShell({
               href="/family"
               aria-label={t('nav.family')}
               className="og-pill-control"
+              title={user?.displayName ?? t('nav.family')}
               style={{
                 padding: '0 10px',
+                maxWidth: '132px',
+                minWidth: 0,
                 color: isRouteActive('/family')
                   ? 'var(--text-heading)'
                   : 'var(--text-secondary)',
               }}
             >
-              <User size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>{user?.displayName ?? t('nav.family')}</span>
+              <User size={14} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <span
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {user?.displayName ?? t('nav.family')}
+              </span>
             </Link>
           </div>
         </div>

@@ -102,8 +102,8 @@ export function PlanningPage({
           >
             <button
               type="button"
-              className="og-icon-btn"
-              style={{ width: '30px', height: '30px', border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact"
+              style={{ border: 'none' }}
               aria-label={t('feed.prevMonth')}
               onClick={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
             >
@@ -123,8 +123,8 @@ export function PlanningPage({
             </span>
             <button
               type="button"
-              className="og-icon-btn"
-              style={{ width: '30px', height: '30px', border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact"
+              style={{ border: 'none' }}
               aria-label={t('feed.nextMonth')}
               onClick={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
             >

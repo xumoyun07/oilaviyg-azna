@@ -476,8 +476,8 @@ export function AnalyticsPage({
           >
             <button
               type="button"
-              className="og-icon-btn"
-              style={{ width: '30px', height: '30px', border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact"
+              style={{ border: 'none' }}
               aria-label={t('feed.prevMonth')}
               onClick={() => handleMonthChange(-1)}
             >
@@ -497,8 +497,8 @@ export function AnalyticsPage({
             </span>
             <button
               type="button"
-              className="og-icon-btn"
-              style={{ width: '30px', height: '30px', border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact"
+              style={{ border: 'none' }}
               aria-label={t('feed.nextMonth')}
               onClick={() => handleMonthChange(1)}
             >
@@ -596,7 +596,7 @@ export function AnalyticsPage({
         data-testid="analytics-kpi-strip"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
           gap: '14px',
         }}
       >
@@ -763,6 +763,8 @@ export function AnalyticsPage({
                 <button
                   key={item.categoryId}
                   type="button"
+                  className="og-interactive-row"
+                  data-clickable="true"
                   data-testid={`analytics-category-row-${item.categoryId}`}
                   onClick={() => setDrilldownCategoryId(item.categoryId)}
                   style={{
@@ -915,23 +917,13 @@ export function AnalyticsPage({
                     </div>
                   </div>
 
-                  {/* Proportional Share Bar */}
-                  <div
-                    style={{
-                      width: '100%',
-                      height: '5px',
-                      borderRadius: '9999px',
-                      backgroundColor: 'var(--border-hairline)',
-                      overflow: 'hidden',
-                    }}
-                  >
+                  {/* Proportional Share Bar (GPU-composited scaleX fill) */}
+                  <div className="og-progress-track og-progress-track--thin">
                     <div
+                      className="og-progress-fill"
                       style={{
-                        height: '100%',
-                        width: `${shareWidthPct}%`,
-                        borderRadius: '9999px',
                         backgroundColor: 'var(--accent-editorial)',
-                        transition: 'width 180ms ease',
+                        transform: `scaleX(${(shareWidthPct / 100).toFixed(4)})`,
                       }}
                     />
                   </div>
@@ -1038,8 +1030,7 @@ export function AnalyticsPage({
 
               <button
                 type="button"
-                className="og-icon-btn"
-                style={{ width: '30px', height: '30px' }}
+                className="og-icon-btn og-icon-btn--compact"
                 aria-label={t('app.close')}
                 onClick={() => setSelectedDate(null)}
               >

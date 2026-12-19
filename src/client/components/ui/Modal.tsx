@@ -61,16 +61,22 @@ export function Modal({
         aria-labelledby={title ? titleId : undefined}
         className={`og-modal-panel og-modal-panel--${size}`}
       >
+        <div className="og-modal-grabber" aria-hidden="true" />
+
         {title || (dismissible && onClose) ? (
           <div className="og-modal-header">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
               {title ? (
-                <h2 id={titleId} className="og-heading" style={{ fontSize: '24px' }}>
+                <h2
+                  id={titleId}
+                  className="og-heading"
+                  style={{ fontSize: '24px', overflowWrap: 'anywhere' }}
+                >
                   {title}
                 </h2>
               ) : null}
               {subtitle ? (
-                <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}>
                   {subtitle}
                 </p>
               ) : null}

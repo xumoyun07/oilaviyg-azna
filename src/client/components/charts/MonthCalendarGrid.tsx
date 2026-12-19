@@ -129,6 +129,7 @@ export function MonthCalendarGrid({
             <button
               key={point.date}
               type="button"
+              className="og-calendar-cell"
               data-testid={`calendar-day-${point.date}`}
               aria-pressed={isSelected}
               aria-label={`${formatDate(point.date)}: ${formattedSpend}`}
@@ -146,7 +147,6 @@ export function MonthCalendarGrid({
                 border: `1px solid ${borderColor}`,
                 backgroundColor,
                 textAlign: 'left',
-                transition: 'border-color 140ms ease, background-color 140ms ease',
               }}
             >
               <div

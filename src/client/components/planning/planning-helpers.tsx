@@ -235,7 +235,7 @@ export interface ProgressBarProps {
   color?: string;
 }
 
-/** Accessible flat hairline progress bar with zero shadow. */
+/** Accessible flat hairline progress bar with compositor-only scaleX fill and zero shadow. */
 export function PlanningProgressBar({
   percent,
   label,
@@ -244,12 +244,7 @@ export function PlanningProgressBar({
   const clamped = Math.min(100, Math.max(0, percent));
   return (
     <div
-      style={{
-        height: '8px',
-        borderRadius: '9999px',
-        backgroundColor: 'var(--border-hairline)',
-        overflow: 'hidden',
-      }}
+      className="og-progress-track"
       role="progressbar"
       aria-valuenow={Math.round(clamped)}
       aria-valuemin={0}
@@ -257,12 +252,10 @@ export function PlanningProgressBar({
       aria-label={label}
     >
       <div
+        className="og-progress-fill"
         style={{
-          height: '100%',
-          width: `${clamped}%`,
-          borderRadius: '9999px',
           backgroundColor: color,
-          transition: 'width 180ms ease',
+          transform: `scaleX(${(clamped / 100).toFixed(4)})`,
         }}
       />
     </div>

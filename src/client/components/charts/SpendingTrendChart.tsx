@@ -284,7 +284,7 @@ export function SpendingTrendChart({
         </div>
       </div>
 
-      {/* Responsive SVG Plot */}
+      {/* Responsive SVG Plot (touch-action: pan-y enables 1:1 horizontal finger scrubbing without hijacking vertical scroll) */}
       <div style={{ width: '100%' }}>
         <svg
           data-testid="spending-trend-svg"
@@ -293,8 +293,18 @@ export function SpendingTrendChart({
           preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={t('analytics.monthlyTrend')}
-          style={{ display: 'block', overflow: 'visible' }}
+          style={{ display: 'block', overflow: 'visible', touchAction: 'pan-y' }}
           onMouseLeave={() => setHoveredIdx(null)}
+          onPointerMove={(e) => {
+            if (e.pointerType !== 'touch') return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const svgX = ((e.clientX - rect.left) / rect.width) * SVG_W;
+            const n = chartModel.points.length;
+            const ratio = Math.min(1, Math.max(0, (svgX - PAD_LEFT) / PLOT_W));
+            const idx = n > 1 ? Math.round(ratio * (n - 1)) : 0;
+            setHoveredIdx(idx);
+          }}
         >
           <defs>
             <linearGradient

@@ -471,7 +471,7 @@ export function DashboardPage({
         data-testid="dashboard-kpi-strip"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
           gap: '16px',
         }}
       >
@@ -644,7 +644,7 @@ export function DashboardPage({
           data-testid="dashboard-highlights-row"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
             gap: '16px',
           }}
         >
@@ -992,20 +992,12 @@ export function DashboardPage({
                             {formatMoney(goal.targetAmountMinor, goal.currency, locale)} ({pct}%)
                           </span>
                         </div>
-                        <div
-                          style={{
-                            height: '5px',
-                            borderRadius: '9999px',
-                            backgroundColor: 'var(--border-hairline)',
-                            overflow: 'hidden',
-                          }}
-                        >
+                        <div className="og-progress-track og-progress-track--thin">
                           <div
+                            className="og-progress-fill"
                             style={{
-                              height: '100%',
-                              width: `${pct}%`,
-                              borderRadius: '9999px',
                               backgroundColor: 'var(--accent-editorial)',
+                              transform: `scaleX(${(pct / 100).toFixed(4)})`,
                             }}
                           />
                         </div>
@@ -1088,15 +1080,26 @@ export function DashboardPage({
               return (
                 <div
                   key={tx.id}
+                  className="og-interactive-row"
+                  data-clickable={editable ? 'true' : undefined}
+                  role={editable ? 'button' : undefined}
+                  tabIndex={editable ? 0 : undefined}
                   onClick={() => {
                     if (editable) onEditTransaction?.(tx);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!editable || e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onEditTransaction?.(tx);
+                    }
                   }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '12px',
-                    padding: '12px 0',
+                    padding: '12px 4px',
                     borderTop:
                       idx > 0 ? '1px solid var(--border-hairline)' : undefined,
                     cursor: editable ? 'pointer' : 'default',

@@ -61,6 +61,16 @@
   --backdrop-modal: rgba(31, 31, 31, 0.45);
   --page-max-width: 1216px;
   --nav-height: 68px;
+
+  /* Emil Kowalski Motion & Timing Tokens */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 140ms;
+  --duration-fast: 160ms;
+  --duration-modal: 200ms;
+  --duration-drawer: 260ms;
+  --duration-toast: 240ms;
 }
 
 @media (max-width: 639px) {
