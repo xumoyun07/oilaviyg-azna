@@ -724,4 +724,84 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
       expect(await db.transactions.get('tx-own-keep')).toBeDefined();
     });
   });
+
+  it('JoinPage hides password-only tab when invite hasLogin is false', async () => {
+    const db = createTestDb('join-pin-only');
+    window.history.pushState({}, '', '/join/pin-only-token');
+
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/me') {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      if (url === '/api/auth/invite/pin-only-token') {
+        return jsonResponse({
+          valid: true,
+          familyName: 'Karimovlar',
+          displayName: 'Madina',
+          purpose: 'invite',
+          hasLogin: false,
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const manager = createManager(db, { fetcher, isOnline: () => true });
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    await screen.findByText(/Karimovlar oilasiga taklifnoma/i);
+    expect(screen.queryByRole('tab', { name: 'Parolni belgilash' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/PIN-kod/i)).toBeInTheDocument();
+  });
+
+  it('AppShell header surfaces failedCount warning badge linking to /family instead of masking with Synced', async () => {
+    const db = createTestDb('appshell-failed-sync');
+    await db.meta.put({
+      key: 'session_cache',
+      value: JSON.stringify(OWNER_USER),
+    });
+    await db.syncOutbox.put({
+      opId: 'failed-op-1',
+      entityType: 'transaction',
+      entityId: 'tx-fail-1',
+      action: 'upsert',
+      payload: makeTx('tx-fail-1') as unknown as Record<string, unknown>,
+      clientUpdatedAt: '2026-12-14T10:00:00.000Z',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      status: 'failed',
+      errorMessage: 'Rejected by server',
+    });
+
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: OWNER_USER });
+      }
+      if (url.startsWith('/api/sync/pull')) {
+        return jsonResponse(makePullResponse());
+      }
+      return jsonResponse({ ok: true });
+    });
+
+    const manager = createManager(db, { fetcher, isOnline: () => true });
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    const badges = await screen.findAllByTestId('sync-failed-badge');
+    expect(badges.length).toBeGreaterThan(0);
+    expect(badges[0]).toHaveAttribute('href', '/family');
+    expect(badges[0]).toHaveTextContent('Sinxronlash xatosi: 1');
+    expect(screen.queryByText('Sinxronlandi')).not.toBeInTheDocument();
+  });
 });

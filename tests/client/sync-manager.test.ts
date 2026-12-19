@@ -1248,4 +1248,70 @@ describe('Client Offline-First Storage, SyncManager & i18n', () => {
     expect(Object.keys(translations.ru).sort()).toEqual(uzKeys);
     expect(Object.keys(translations.en).sort()).toEqual(uzKeys);
   });
+
+  it('performs full pull omitting ?since= when push returns skipped_stale and reconciles local Dexie', async () => {
+    const db = createTestDb('skipped-stale-heal');
+    const staleLocal = makeTx('tx-stale-1', {
+      note: 'Stale local edit',
+      amountMinor: 11100,
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    });
+    const serverAuthoritative = makeTx('tx-stale-1', {
+      note: 'Authoritative server note',
+      amountMinor: 99900,
+      updatedAt: '2026-12-14T11:00:00.000Z',
+      serverUpdatedAt: '2026-12-14T11:30:00.000Z',
+    });
+
+    await db.meta.put({
+      key: 'last_synced_at',
+      value: '2026-12-14T12:00:00.000Z',
+    });
+
+    const pullUrls: string[] = [];
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/sync/push')) {
+        const body = JSON.parse(String(init?.body)) as SyncPushRequest;
+        return jsonResponse({
+          results: body.operations.map((op) => ({
+            opId: op.opId,
+            status: 'skipped_stale',
+          })),
+          serverCursor: '2026-12-14T12:00:00.000Z',
+        } satisfies SyncPushResponse);
+      }
+      if (url.startsWith('/api/sync/pull')) {
+        pullUrls.push(url);
+        return jsonResponse(
+          makeEmptyPullResponse({
+            fullBootstrap: true,
+            serverCursor: '2026-12-14T12:05:00.000Z',
+            transactions: [serverAuthoritative],
+          }),
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const manager = createManager(db, {
+      fetcher,
+      isOnline: () => true,
+    });
+
+    await manager.writeLocalAndQueue({
+      entityType: 'transaction',
+      entityId: staleLocal.id,
+      action: 'upsert',
+      payload: staleLocal,
+    });
+
+    const snap = await manager.syncNow();
+    expect(snap.status).toBe('synced');
+    expect(pullUrls).toEqual(['/api/sync/pull']);
+
+    const reconciled = await db.transactions.get('tx-stale-1');
+    expect(reconciled?.note).toBe('Authoritative server note');
+    expect(reconciled?.amountMinor).toBe(99900);
+  });
 });

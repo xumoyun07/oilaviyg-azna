@@ -94,6 +94,7 @@ const UZ_TRANSLATIONS = {
   'sync.pendingCount': '{{count}} ta amal kutmoqda',
   'sync.lastSynced': 'Oxirgi sinxronlash: {{time}}',
   'sync.neverSynced': 'Hali sinxronlanmagan',
+  'sync.failed': 'Sinxronlash xatosi: {{count}}',
   'sync.clearFailed': 'Xatolarni tozalash',
 
   // Dashboard
@@ -145,6 +146,9 @@ const UZ_TRANSLATIONS = {
   'tx.undo': 'Bekor qilish',
   'tx.changeRate': "Kursni o'zgartirish",
   'tx.customRate': 'Maxsus kurs (1 {{currency}} = soʻm)',
+  'tx.rateRequired': '{{currency}} uchun 0 dan katta kurs kiriting',
+  'tx.linkedEditHint':
+    "Bog'langan {{source}} yozuvining turi, summasi va valyutasi Rejalashtirish bo'limidan boshqariladi (yoki o'chirib qayta yarating). Izoh, sana va to'lov turini o'zgartirishingiz mumkin.",
   'tx.linkedDeleteWarning':
     "Bu amal {{source}} yozuviga bog'langan. O'chirish faqat amallar lentasidan olib tashlaydi.",
 
@@ -329,6 +333,7 @@ const UZ_TRANSLATIONS = {
   'export.includeGoals': "Maqsadlarni qo'shish",
   'export.generating': 'Hisobot tayyorlanmoqda...',
   'export.downloadReady': 'Yuklab olish tayyor',
+  'export.failed': 'Hisobotni yuklab boʻlmadi. Sahifani yangilab qayta urining.',
 
   // Family management & settings
   'family.title': 'Oila boshqaruvi',
@@ -473,6 +478,7 @@ const RU_TRANSLATIONS: TranslationDict = {
   'sync.pendingCount': 'Ожидает операций: {{count}}',
   'sync.lastSynced': 'Последняя синхронизация: {{time}}',
   'sync.neverSynced': 'Ещё не синхронизировано',
+  'sync.failed': 'Ошибки синхронизации: {{count}}',
   'sync.clearFailed': 'Очистить ошибки',
 
   'dashboard.netWorth': 'Чистый баланс',
@@ -522,6 +528,9 @@ const RU_TRANSLATIONS: TranslationDict = {
   'tx.undo': 'Отменить',
   'tx.changeRate': 'Изменить курс',
   'tx.customRate': 'Свой курс (1 {{currency}} = сум)',
+  'tx.rateRequired': 'Укажите курс для {{currency}} больше 0',
+  'tx.linkedEditHint':
+    'Тип, сумма и валюта связанной записи («{{source}}») управляются в разделе «Планирование» (либо удалите и создайте заново). Вы можете изменить заметку, дату и способ оплаты.',
   'tx.linkedDeleteWarning':
     'Эта операция связана с разделом «{{source}}». Удаление уберёт её только из ленты.',
 
@@ -698,6 +707,7 @@ const RU_TRANSLATIONS: TranslationDict = {
   'export.includeGoals': 'Включить цели',
   'export.generating': 'Формирование отчёта...',
   'export.downloadReady': 'Файл готов к скачиванию',
+  'export.failed': 'Не удалось сформировать отчёт. Обновите страницу и повторите.',
 
   'family.title': 'Управление семьёй',
   'family.familyCode': 'Код семьи',
@@ -837,6 +847,7 @@ const EN_TRANSLATIONS: TranslationDict = {
   'sync.pendingCount': '{{count}} pending changes',
   'sync.lastSynced': 'Last synced: {{time}}',
   'sync.neverSynced': 'Not synced yet',
+  'sync.failed': 'Sync errors: {{count}}',
   'sync.clearFailed': 'Clear errors',
 
   'dashboard.netWorth': 'Net Worth',
@@ -886,6 +897,9 @@ const EN_TRANSLATIONS: TranslationDict = {
   'tx.undo': 'Undo',
   'tx.changeRate': 'Change rate',
   'tx.customRate': 'Custom rate (1 {{currency}} = UZS)',
+  'tx.rateRequired': 'Enter a rate greater than 0 for {{currency}}',
+  'tx.linkedEditHint':
+    'Type, amount, and currency of this linked {{source}} entry are managed from Planning (or delete and re-record). You can still edit the note, date, and payment method.',
   'tx.linkedDeleteWarning':
     'This transaction is linked to {{source}}. Deleting it only removes the feed entry.',
 
@@ -1062,6 +1076,7 @@ const EN_TRANSLATIONS: TranslationDict = {
   'export.includeGoals': 'Include Savings Goals',
   'export.generating': 'Generating report...',
   'export.downloadReady': 'Download ready',
+  'export.failed': 'Could not generate report. Refresh the page and try again.',
 
   'family.title': 'Family Management',
   'family.familyCode': 'Family Code',

@@ -628,4 +628,55 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
       shouldFetchPrecacheEntry({ url: '/index.html', revision: 'rev-2' }, true, undefined),
     ).toBe(true);
   });
+
+  it('editing a seeded category icon without changing its name preserves i18nKey non-null in Dexie', async () => {
+    const db = createTestDb('preserve-i18n-key');
+    const { categories } = await seedUser(db, OWNER_USER);
+    const savingsCat = categories.find((c) => c.i18nKey === 'cat_savings_deposit')!;
+    const manager = createManager(db, false);
+    const familyFetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      if (url === '/api/family/members' && method === 'GET') {
+        return jsonResponse({ members: makeMembers('2026-12-19T08:00:00.000Z') });
+      }
+      if (url === '/api/family/rates' && method === 'GET') {
+        return jsonResponse({ rates: makeRates() });
+      }
+      return jsonResponse({ error: 'Unhandled' }, 500);
+    });
+
+    renderFamilyPage(db, manager, familyFetcher);
+
+    const catRow = await screen.findByTestId(`category-row-${savingsCat.id}`);
+    fireEvent.click(within(catRow).getByRole('button', { name: 'Tahrirlash' }));
+
+    const dialog = await screen.findByRole('dialog');
+    // Pick a different icon without modifying the category name
+    fireEvent.change(within(dialog).getByLabelText('Belgi'), {
+      target: { value: 'Wallet' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Saqlash' }));
+
+    await waitFor(async () => {
+      const updated = await db.categories.get(savingsCat.id);
+      expect(updated?.icon).toBe('Wallet');
+      expect(updated?.i18nKey).toBe('cat_savings_deposit');
+    });
+
+    // Explicitly renaming DOES clear i18nKey to null
+    const updatedRow = await screen.findByTestId(`category-row-${savingsCat.id}`);
+    fireEvent.click(within(updatedRow).getByRole('button', { name: 'Tahrirlash' }));
+    const renameDialog = await screen.findByRole('dialog');
+    fireEvent.change(within(renameDialog).getByLabelText('Kategoriya nomi'), {
+      target: { value: 'Mening jamgarmam' },
+    });
+    fireEvent.click(within(renameDialog).getByRole('button', { name: 'Saqlash' }));
+
+    await waitFor(async () => {
+      const renamed = await db.categories.get(savingsCat.id);
+      expect(renamed?.name).toBe('Mening jamgarmam');
+      expect(renamed?.i18nKey).toBeNull();
+    });
+  });
 });

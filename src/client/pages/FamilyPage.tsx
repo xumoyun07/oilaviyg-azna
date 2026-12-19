@@ -422,13 +422,19 @@ export function FamilyPage({
         0,
       );
       const entityId = editingCategory?.id ?? crypto.randomUUID();
+      const preservedI18nKey =
+        editingCategory?.i18nKey &&
+        (trimmed === getCategoryLabel(editingCategory) ||
+          trimmed === editingCategory.name)
+          ? editingCategory.i18nKey
+          : null;
       const payload: Category = editingCategory
         ? {
             ...editingCategory,
             type: catType,
-            name: trimmed,
-            // Clear i18nKey when renamed so the custom label is displayed
-            i18nKey: null,
+            name: preservedI18nKey ? editingCategory.name : trimmed,
+            // Preserve i18nKey unless the user actually renamed the category
+            i18nKey: preservedI18nKey,
             icon: catIcon,
             updatedAt: nowIso,
             deletedAt: null,

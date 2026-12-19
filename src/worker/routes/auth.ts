@@ -479,6 +479,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
         familyName: record.family.name,
         displayName: record.member.displayName,
         purpose: record.invite.purpose,
+        hasLogin: Boolean(record.member.login),
       },
       200,
     );
@@ -544,6 +545,13 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invite token is expired or already used' }, 410);
     }
 
+    if (!record.member.login && !hasPinField) {
+      return c.json(
+        { error: 'PIN is required for members without a login' },
+        400,
+      );
+    }
+
     const [pinHash, passwordHash, sessionRecord] = await Promise.all([
       hasPinField ? hashSecret(body.pin as string) : Promise.resolve(null),
       hasPasswordField ? hashSecret(body.password as string) : Promise.resolve(null),
@@ -580,28 +588,48 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       memberUpdates.passwordHash = passwordHash;
     }
 
-    await db.batch([
-      db
-        .update(members)
-        .set(memberUpdates)
-        .where(
-          and(
-            eq(members.id, record.member.id),
-            eq(members.familyId, record.family.id),
+    try {
+      await db.batch([
+        db
+          .update(members)
+          .set(memberUpdates)
+          .where(
+            and(
+              eq(members.id, record.member.id),
+              eq(members.familyId, record.family.id),
+            ),
           ),
-        ),
-      db
-        .update(sessions)
-        .set({ revokedAt: nowIso })
-        .where(
-          and(
-            eq(sessions.familyId, record.family.id),
-            eq(sessions.memberId, record.member.id),
-            isNull(sessions.revokedAt),
+        db
+          .update(sessions)
+          .set({ revokedAt: nowIso })
+          .where(
+            and(
+              eq(sessions.familyId, record.family.id),
+              eq(sessions.memberId, record.member.id),
+              isNull(sessions.revokedAt),
+            ),
           ),
-        ),
-      db.insert(sessions).values(sessionRecord.row),
-    ]);
+        db.insert(sessions).values(sessionRecord.row),
+      ]);
+    } catch (error) {
+      try {
+        await db
+          .update(inviteTokens)
+          .set({ usedAt: null })
+          .where(eq(inviteTokens.id, record.invite.id));
+      } catch (rollbackError) {
+        logError('auth_join_invite_rollback_failed', {
+          inviteId: record.invite.id,
+          error: rollbackError,
+        });
+      }
+      logError('auth_join_batch_failed', {
+        familyId: record.family.id,
+        memberId: record.member.id,
+        error,
+      });
+      throw error;
+    }
 
     if (pinHash !== null || isPasswordOnlyPinReset) {
       const pinKey = `pin:${record.family.familyCode}:${record.member.displayName
@@ -737,39 +765,61 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invalid login or recovery code' }, 401);
     }
 
+    let sessionRecord: Awaited<ReturnType<typeof buildNewSessionRecord>>;
+    try {
+      const [newPasswordHash, newSession] = await Promise.all([
+        hashSecret(newPassword),
+        buildNewSessionRecord(record.family.id, record.member.id, now),
+      ]);
+      sessionRecord = newSession;
+
+      await db.batch([
+        db
+          .update(members)
+          .set({
+            passwordHash: newPasswordHash,
+            updatedAt: nowIso,
+            serverUpdatedAt: nowIso,
+          })
+          .where(
+            and(
+              eq(members.id, record.member.id),
+              eq(members.familyId, record.family.id),
+            ),
+          ),
+        db
+          .update(sessions)
+          .set({ revokedAt: nowIso })
+          .where(
+            and(
+              eq(sessions.familyId, record.family.id),
+              eq(sessions.memberId, record.member.id),
+              isNull(sessions.revokedAt),
+            ),
+          ),
+        db.insert(sessions).values(sessionRecord.row),
+      ]);
+    } catch (error) {
+      try {
+        await db
+          .update(recoveryCodes)
+          .set({ usedAt: null })
+          .where(eq(recoveryCodes.id, matchedCodeRow.id));
+      } catch (rollbackError) {
+        logError('auth_recover_code_rollback_failed', {
+          recoveryCodeId: matchedCodeRow.id,
+          error: rollbackError,
+        });
+      }
+      logError('auth_recover_batch_failed', {
+        familyId: record.family.id,
+        memberId: record.member.id,
+        error,
+      });
+      throw error;
+    }
+
     await clearAuthFailures(db, accountKey);
-
-    const [newPasswordHash, sessionRecord] = await Promise.all([
-      hashSecret(newPassword),
-      buildNewSessionRecord(record.family.id, record.member.id, now),
-    ]);
-
-    await db.batch([
-      db
-        .update(members)
-        .set({
-          passwordHash: newPasswordHash,
-          updatedAt: nowIso,
-          serverUpdatedAt: nowIso,
-        })
-        .where(
-          and(
-            eq(members.id, record.member.id),
-            eq(members.familyId, record.family.id),
-          ),
-        ),
-      db
-        .update(sessions)
-        .set({ revokedAt: nowIso })
-        .where(
-          and(
-            eq(sessions.familyId, record.family.id),
-            eq(sessions.memberId, record.member.id),
-            isNull(sessions.revokedAt),
-          ),
-        ),
-      db.insert(sessions).values(sessionRecord.row),
-    ]);
 
     setSessionCookie(c, sessionRecord.rawToken);
     logInfo('auth_owner_recovered', {

@@ -55,6 +55,9 @@ export function JoinPage({
           setLoadError(tRef.current('auth.inviteExpired'));
         } else {
           setInviteInfo(res);
+          if (res.hasLogin === false) {
+            setCredentialMode('pin');
+          }
         }
         setLoading(false);
       })
@@ -69,15 +72,18 @@ export function JoinPage({
     };
   }, [authApiInstance, token]);
 
+  const allowPasswordMode = !inviteInfo || inviteInfo.hasLogin !== false;
+  const activeMode: 'pin' | 'password' = allowPasswordMode ? credentialMode : 'pin';
+
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
 
-    if (credentialMode === 'pin' && !/^\d{4,6}$/.test(pin.trim())) {
+    if (activeMode === 'pin' && !/^\d{4,6}$/.test(pin.trim())) {
       setSubmitError(t('errors.validation'));
       return;
     }
-    if (credentialMode === 'password' && password.length < 8) {
+    if (activeMode === 'password' && password.length < 8) {
       setSubmitError(t('errors.validation'));
       return;
     }
@@ -85,7 +91,7 @@ export function JoinPage({
     setSubmitting(true);
     try {
       await joinInvite(
-        credentialMode === 'pin'
+        activeMode === 'pin'
           ? { token, pin: pin.trim() }
           : { token, password },
       );
@@ -216,25 +222,27 @@ export function JoinPage({
                   </div>
                 </div>
 
-                <Tabs
-                  fullWidth
-                  variant="pill"
-                  activeTab={credentialMode}
-                  onChange={(id) => {
-                    setCredentialMode(id as 'pin' | 'password');
-                    setSubmitError(null);
-                  }}
-                  tabs={[
-                    { id: 'pin', label: t('auth.setPin') },
-                    { id: 'password', label: t('auth.setPassword') },
-                  ]}
-                />
+                {allowPasswordMode ? (
+                  <Tabs
+                    fullWidth
+                    variant="pill"
+                    activeTab={activeMode}
+                    onChange={(id) => {
+                      setCredentialMode(id as 'pin' | 'password');
+                      setSubmitError(null);
+                    }}
+                    tabs={[
+                      { id: 'pin', label: t('auth.setPin') },
+                      { id: 'password', label: t('auth.setPassword') },
+                    ]}
+                  />
+                ) : null}
 
                 <form
                   onSubmit={handleJoinSubmit}
                   style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
                 >
-                  {credentialMode === 'pin' ? (
+                  {activeMode === 'pin' ? (
                     <Input
                       label={t('auth.pin')}
                       type="password"
@@ -274,7 +282,7 @@ export function JoinPage({
                     loading={submitting}
                     icon={<KeyRound size={16} strokeWidth={1.75} />}
                   >
-                    {credentialMode === 'pin'
+                    {activeMode === 'pin'
                       ? t('auth.setPin')
                       : t('auth.setPassword')}
                   </Button>

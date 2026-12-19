@@ -5,6 +5,7 @@ import { authAttempts } from '../db/schema';
 export const MAX_AUTH_FAILURES = 5;
 export const MAX_IP_AUTH_FAILURES = 20;
 export const LOCKOUT_SECONDS = 900;
+export const LOCKOUT_DURATION_MS = LOCKOUT_SECONDS * 1000;
 
 export interface RateLimitStatus {
   allowed: boolean;
@@ -56,7 +57,8 @@ export async function recordAuthFailure(
 ): Promise<AuthFailureResult> {
   const nowMs = now.getTime();
   const nowIso = now.toISOString();
-  const lockoutIso = new Date(nowMs + LOCKOUT_SECONDS * 1000).toISOString();
+  const windowCutoffIso = new Date(nowMs - LOCKOUT_DURATION_MS).toISOString();
+  const lockoutIso = new Date(nowMs + LOCKOUT_DURATION_MS).toISOString();
   const initialLockedUntil = maxFailures <= 1 ? lockoutIso : null;
 
   const [updated] = await db
@@ -73,11 +75,13 @@ export async function recordAuthFailure(
         failures: sql`CASE
           WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} > excluded.updated_at THEN ${authAttempts.failures}
           WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} <= excluded.updated_at THEN 1
+          WHEN ${authAttempts.updatedAt} <= ${windowCutoffIso} THEN 1
           ELSE ${authAttempts.failures} + 1
         END`,
         lockedUntil: sql`CASE
           WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} > excluded.updated_at THEN ${authAttempts.lockedUntil}
           WHEN ${authAttempts.lockedUntil} IS NOT NULL AND ${authAttempts.lockedUntil} <= excluded.updated_at THEN ${initialLockedUntil}
+          WHEN ${authAttempts.updatedAt} <= ${windowCutoffIso} THEN ${initialLockedUntil}
           WHEN ${authAttempts.failures} + 1 >= ${maxFailures} THEN ${lockoutIso}
           ELSE NULL
         END`,

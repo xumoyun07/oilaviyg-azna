@@ -57,6 +57,7 @@ import {
   isRestrictedOwnMember,
   isValidIsoDate,
   parsePositiveMinorFromExpr,
+  parsePositiveRateInput,
   resolveLinkedCategoryId,
 } from './planning-helpers';
 
@@ -391,6 +392,7 @@ export function DebtsTab({
   const [paymentDebtId, setPaymentDebtId] = useState<string | null>(null);
   const [paymentAmountInput, setPaymentAmountInput] = useState('');
   const [paymentCurrency, setPaymentCurrency] = useState<CurrencyCode>('UZS');
+  const [paymentRateInput, setPaymentRateInput] = useState('');
   const [appliedParentInput, setAppliedParentInput] = useState('');
   const [hasEditedAppliedParent, setHasEditedAppliedParent] = useState(false);
   const [paidOn, setPaidOn] = useState(getTodayLocalIso);
@@ -484,9 +486,20 @@ export function DebtsTab({
     for (const debt of activeDebts) {
       const remaining = Math.max(0, debt.totalAmountMinor - debt.paidAmountMinor);
       if (remaining === 0) continue;
-      const converted =
-        convertCurrencyMinor(remaining, debt.currency, targetCurrency, ratesMap) ??
-        convertMinorToUzs(remaining, getPositiveRate(debt.currency, ratesMap));
+      const directConverted = convertCurrencyMinor(
+        remaining,
+        debt.currency,
+        targetCurrency,
+        ratesMap,
+      );
+      if (directConverted !== null) {
+        if (debt.kind === 'i_owe') iOweMinor += directConverted;
+        else owedToMeMinor += directConverted;
+        continue;
+      }
+      const fallbackRate = getPositiveRate(debt.currency, ratesMap);
+      if (fallbackRate === null) continue;
+      const converted = convertMinorToUzs(remaining, fallbackRate);
       if (debt.kind === 'i_owe') iOweMinor += converted;
       else owedToMeMinor += converted;
     }
@@ -528,13 +541,24 @@ export function DebtsTab({
   const isCrossCurrencyPayment =
     paymentDebt !== null && paymentCurrency !== paymentDebt.currency;
 
+  const activePaymentRate = useMemo(
+    () => getPositiveRate(paymentCurrency, ratesMap),
+    [paymentCurrency, ratesMap],
+  );
+  const effectivePaymentRate = useMemo(
+    () => activePaymentRate ?? parsePositiveRateInput(paymentRateInput),
+    [activePaymentRate, paymentRateInput],
+  );
+  const needsManualPaymentRate =
+    paymentDebt !== null && paymentCurrency !== 'UZS' && activePaymentRate === null;
+
   const autoAppliedParentMinor = useMemo(() => {
     if (!paymentDebt || parsedPaymentAmountMinor === null) return null;
     if (paymentCurrency === paymentDebt.currency) return parsedPaymentAmountMinor;
-    const payRate = getPositiveRate(paymentCurrency, ratesMap);
     const parentRate = getPositiveRate(paymentDebt.currency, ratesMap);
-    return computeAppliedParentMinor(parsedPaymentAmountMinor, payRate, parentRate);
-  }, [parsedPaymentAmountMinor, paymentCurrency, paymentDebt, ratesMap]);
+    if (effectivePaymentRate === null || parentRate === null) return null;
+    return computeAppliedParentMinor(parsedPaymentAmountMinor, effectivePaymentRate, parentRate);
+  }, [effectivePaymentRate, parsedPaymentAmountMinor, paymentCurrency, paymentDebt, ratesMap]);
 
   useEffect(() => {
     if (!paymentDebt || !isCrossCurrencyPayment || hasEditedAppliedParent) return;
@@ -587,6 +611,7 @@ export function DebtsTab({
     setPaymentDebtId(debt.id);
     setPaymentAmountInput('');
     setPaymentCurrency(debt.currency);
+    setPaymentRateInput('');
     setAppliedParentInput('');
     setHasEditedAppliedParent(false);
     setPaidOn(getTodayLocalIso());
@@ -738,10 +763,15 @@ export function DebtsTab({
       return;
     }
 
+    if (effectivePaymentRate === null) {
+      setPaymentError(t('tx.rateRequired', { currency: paymentCurrency }));
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const paymentId = crypto.randomUUID();
     const txId = recordInFeed ? crypto.randomUUID() : null;
-    const rateToUzs = getPositiveRate(paymentCurrency, ratesMap);
+    const rateToUzs = effectivePaymentRate;
     const trimmedNote = paymentNote.trim();
 
     const payment: DebtPayment = {
@@ -1198,10 +1228,27 @@ export function DebtsTab({
             value={paymentCurrency}
             onChange={(nextCur) => {
               setPaymentCurrency(nextCur);
+              setPaymentRateInput('');
               setHasEditedAppliedParent(false);
               if (paymentError) setPaymentError(null);
             }}
           />
+
+          {needsManualPaymentRate ? (
+            <Input
+              label={t('tx.customRate', { currency: paymentCurrency })}
+              value={paymentRateInput}
+              onChange={(e) => {
+                setPaymentRateInput(e.target.value);
+                setHasEditedAppliedParent(false);
+                if (paymentError) setPaymentError(null);
+              }}
+              hint={t('tx.rateRequired', { currency: paymentCurrency })}
+              inputMode="decimal"
+              tabular
+              boxRadius
+            />
+          ) : null}
 
           <Input
             label={t('tx.amount')}

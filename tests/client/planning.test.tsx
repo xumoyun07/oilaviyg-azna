@@ -833,4 +833,58 @@ describe('PlanningPage (Debts, Recurring Payments & Savings Goals)', () => {
     const updatedGoal = await db.savingsGoals.get('goal-usd-cross');
     expect(updatedGoal?.currentAmountMinor).toBe(10250);
   });
+
+  it('derives deterministic UUIDv4 IDs for monthly recurring instances across offline devices', async () => {
+    const db1 = createTestDb('rec-det-1');
+    const db2 = createTestDb('rec-det-2');
+    const m1 = createManager(db1);
+    const m2 = createManager(db2);
+    const { categories, monthKey, nowIso } = await seedFamily(db1, OWNER_USER);
+    await seedFamily(db2, FAMILY_MEMBER_USER);
+    const utilitiesCat = categories.find((c) => c.i18nKey === 'cat_utilities')!;
+
+    const bill: RecurringPayment = {
+      id: 'rec-det-elec',
+      familyId: OWNER_USER.familyId,
+      title: 'Elektr energiyasi',
+      categoryId: utilitiesCat.id,
+      expectedAmountMinor: 15000000,
+      currency: 'UZS',
+      frequency: 'monthly',
+      dayOfMonth: 5,
+      isActive: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+    await db1.recurringPayments.put(bill);
+    await db2.recurringPayments.put(bill);
+
+    const view1 = renderWithProviders(
+      db1,
+      m1,
+      <RecurringTab monthKey={monthKey} db={db1} sync={m1} />,
+    );
+    const card1 = await screen.findByTestId('recurring-card-rec-det-elec');
+    fireEvent.click(within(card1).getByRole('button', { name: /To'landi/i }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Tasdiqlash' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    view1.unmount();
+
+    renderWithProviders(
+      db2,
+      m2,
+      <RecurringTab monthKey={monthKey} db={db2} sync={m2} />,
+    );
+    const card2 = await screen.findByTestId('recurring-card-rec-det-elec');
+    fireEvent.click(within(card2).getByRole('button', { name: /To'landi/i }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Tasdiqlash' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const [inst1] = await db1.recurringInstances.toArray();
+    const [inst2] = await db2.recurringInstances.toArray();
+    expect(inst1?.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(inst1?.id).toBe(inst2?.id);
+    expect(inst1?.linkedTransactionId).toBe(inst2?.linkedTransactionId);
+  });
 });

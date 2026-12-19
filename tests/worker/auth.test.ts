@@ -366,6 +366,7 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
       familyName: 'Toshmatovlar',
       displayName: 'Malika',
       purpose: 'invite',
+      hasLogin: false,
     });
 
     // Rejects invalid non-numeric or <4 digit PIN
@@ -603,6 +604,7 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
       familyName: 'ResetFam',
       displayName: 'Aziz',
       purpose: 'reset_pin',
+      hasLogin: false,
     });
 
     // Aziz completes reset-pin with new 6-digit PIN
@@ -1203,7 +1205,7 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     );
     expect(expiredJoin.status).toBe(410);
 
-    // Password-based join works when >= 8 chars
+    // Login-less member submitting password-only MUST be rejected with 400 without burning the token
     const inv2Res = await jsonPost(
       app,
       '/api/family/members',
@@ -1215,6 +1217,32 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
       member: { id: string };
       inviteToken: string;
     };
+
+    const loginlessPwRes = await jsonPost(
+      app,
+      '/api/auth/join',
+      { token: inv2.inviteToken, password: 'member-pass-99' },
+      env,
+    );
+    expect(loginlessPwRes.status).toBe(400);
+
+    // Member WITH a login can join using password-only (>= 8 chars) and preview reports hasLogin: true
+    const db = createDb(d1);
+    await db
+      .update(members)
+      .set({ login: 'admintwo' })
+      .where(eq(members.id, inv2.member.id));
+
+    const pwPreviewRes = await app.request(
+      `/api/auth/invite/${inv2.inviteToken}`,
+      {},
+      env,
+    );
+    expect(pwPreviewRes.status).toBe(200);
+    expect(await pwPreviewRes.json()).toMatchObject({
+      valid: true,
+      hasLogin: true,
+    });
 
     const joinWithPassRes = await jsonPost(
       app,
@@ -1350,7 +1378,6 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     );
     expect(otherLoginOk.status).toBe(200);
 
-    const db = createDb(d1);
     const [ipAttemptRow] = await db
       .select()
       .from(authAttempts)
@@ -1466,6 +1493,21 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     expect(resetReqRes.status).toBe(200);
     const { resetToken } = (await resetReqRes.json()) as { resetToken: string };
 
+    // Login-less member attempting password-only reset_pin is rejected with 400 and token stays usable
+    const rejectResetPwRes = await jsonPost(
+      app,
+      '/api/auth/join',
+      { token: resetToken, password: 'new-strong-password-99' },
+      env,
+    );
+    expect(rejectResetPwRes.status).toBe(400);
+
+    // Assign login to Kamola so password-only reset_pin is allowed and clears old pinHash
+    await db
+      .update(members)
+      .set({ login: 'kamola' })
+      .where(eq(members.id, member.id));
+
     // Complete reset_pin with password-only (no PIN field)
     const completeRes = await jsonPost(
       app,
@@ -1500,5 +1542,119 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
       env,
     );
     expect(oldPinRes.status).toBe(401);
+  });
+
+  it('decays auth_attempts failures older than 15 minutes back to 1 instead of locking out', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    let currentTimeMs = Date.parse('2026-12-14T10:00:00.000Z');
+    const app = createApp({ now: () => new Date(currentTimeMs) });
+
+    await jsonPost(
+      app,
+      '/api/auth/register-owner',
+      {
+        familyName: 'DecayFam',
+        displayName: 'Owner',
+        login: 'decayowner',
+        password: 'password123',
+        turnstileToken: 'bypass-ok',
+      },
+      env,
+    );
+
+    // 4 failed login attempts within window
+    for (let i = 0; i < 4; i++) {
+      const res = await jsonPost(
+        app,
+        '/api/auth/login',
+        { login: 'decayowner', password: 'wrong', turnstileToken: 'bypass-ok' },
+        env,
+      );
+      expect(res.status).toBe(401);
+      currentTimeMs += 60 * 1000;
+    }
+
+    const db = createDb(d1);
+    const [beforeDecay] = await db
+      .select()
+      .from(authAttempts)
+      .where(eq(authAttempts.key, 'login:decayowner'));
+    expect(beforeDecay?.failures).toBe(4);
+    expect(beforeDecay?.lockedUntil).toBeNull();
+
+    // Advance 16 minutes past last failure (> 15-minute decay window)
+    currentTimeMs += 16 * 60 * 1000;
+
+    const afterDecayRes = await jsonPost(
+      app,
+      '/api/auth/login',
+      { login: 'decayowner', password: 'wrong', turnstileToken: 'bypass-ok' },
+      env,
+    );
+    expect(afterDecayRes.status).toBe(401);
+
+    const [afterDecay] = await db
+      .select()
+      .from(authAttempts)
+      .where(eq(authAttempts.key, 'login:decayowner'));
+    expect(afterDecay?.failures).toBe(1);
+    expect(afterDecay?.lockedUntil).toBeNull();
+  });
+
+  it('rolls back single-use invite token usedAt if post-claim db.batch throws', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    const app = createApp();
+
+    const regRes = await jsonPost(
+      app,
+      '/api/auth/register-owner',
+      {
+        familyName: 'RollbackFam',
+        displayName: 'Owner',
+        login: 'rollbackowner',
+        password: 'password123',
+        turnstileToken: 'bypass-ok',
+      },
+      env,
+    );
+    const ownerCookie = extractSessionCookie(regRes)!;
+
+    const invRes = await jsonPost(
+      app,
+      '/api/family/members',
+      { displayName: 'Nargiza', role: 'member' },
+      env,
+      ownerCookie,
+    );
+    const { inviteToken } = (await invRes.json()) as { inviteToken: string };
+
+    const originalBatch = d1.batch.bind(d1);
+    const batchSpy = vi
+      .spyOn(d1, 'batch')
+      .mockRejectedValueOnce(new Error('Transient D1 failure'));
+
+    const failedJoinRes = await jsonPost(
+      app,
+      '/api/auth/join',
+      { token: inviteToken, pin: '5555' },
+      env,
+    );
+    expect(failedJoinRes.status).toBe(500);
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+
+    // Token must still be usable after rollback
+    batchSpy.mockImplementation(originalBatch);
+    const previewRes = await app.request(`/api/auth/invite/${inviteToken}`, {}, env);
+    expect(previewRes.status).toBe(200);
+
+    const retryJoinRes = await jsonPost(
+      app,
+      '/api/auth/join',
+      { token: inviteToken, pin: '5555' },
+      env,
+    );
+    expect(retryJoinRes.status).toBe(200);
   });
 });

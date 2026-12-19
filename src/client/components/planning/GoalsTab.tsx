@@ -56,6 +56,7 @@ import {
   isRestrictedOwnMember,
   isValidIsoDate,
   parsePositiveMinorFromExpr,
+  parsePositiveRateInput,
   resolveLinkedCategoryId,
 } from './planning-helpers';
 
@@ -117,6 +118,7 @@ export function GoalsTab({
   const [direction, setDirection] = useState<GoalContributionDirection>('deposit');
   const [contribAmountInput, setContribAmountInput] = useState('');
   const [contribCurrency, setContribCurrency] = useState<CurrencyCode>('UZS');
+  const [contribRateInput, setContribRateInput] = useState('');
   const [appliedParentInput, setAppliedParentInput] = useState('');
   const [hasEditedAppliedParent, setHasEditedAppliedParent] = useState(false);
   const [contributedOn, setContributedOn] = useState(getTodayLocalIso);
@@ -212,13 +214,24 @@ export function GoalsTab({
   const isCrossCurrencyContrib =
     contribGoal !== null && contribCurrency !== contribGoal.currency;
 
+  const activeContribRate = useMemo(
+    () => getPositiveRate(contribCurrency, ratesMap),
+    [contribCurrency, ratesMap],
+  );
+  const effectiveContribRate = useMemo(
+    () => activeContribRate ?? parsePositiveRateInput(contribRateInput),
+    [activeContribRate, contribRateInput],
+  );
+  const needsManualContribRate =
+    contribGoal !== null && contribCurrency !== 'UZS' && activeContribRate === null;
+
   const autoAppliedParentMinor = useMemo(() => {
     if (!contribGoal || parsedContribAmountMinor === null) return null;
     if (contribCurrency === contribGoal.currency) return parsedContribAmountMinor;
-    const payRate = getPositiveRate(contribCurrency, ratesMap);
     const goalRate = getPositiveRate(contribGoal.currency, ratesMap);
-    return computeAppliedParentMinor(parsedContribAmountMinor, payRate, goalRate);
-  }, [contribCurrency, contribGoal, parsedContribAmountMinor, ratesMap]);
+    if (effectiveContribRate === null || goalRate === null) return null;
+    return computeAppliedParentMinor(parsedContribAmountMinor, effectiveContribRate, goalRate);
+  }, [contribCurrency, contribGoal, effectiveContribRate, parsedContribAmountMinor, ratesMap]);
 
   useEffect(() => {
     if (!contribGoal || !isCrossCurrencyContrib || hasEditedAppliedParent) return;
@@ -256,6 +269,7 @@ export function GoalsTab({
     setDirection('deposit');
     setContribAmountInput('');
     setContribCurrency(goal.currency);
+    setContribRateInput('');
     setAppliedParentInput('');
     setHasEditedAppliedParent(false);
     setContributedOn(getTodayLocalIso());
@@ -386,10 +400,15 @@ export function GoalsTab({
       return;
     }
 
+    if (effectiveContribRate === null) {
+      setContribError(t('tx.rateRequired', { currency: contribCurrency }));
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const contribId = crypto.randomUUID();
     const txId = crypto.randomUUID();
-    const rateToUzs = getPositiveRate(contribCurrency, ratesMap);
+    const rateToUzs = effectiveContribRate;
     const trimmedNote = contribNote.trim();
 
     const contribution: GoalContribution = {
@@ -964,10 +983,27 @@ export function GoalsTab({
             value={contribCurrency}
             onChange={(nextCur) => {
               setContribCurrency(nextCur);
+              setContribRateInput('');
               setHasEditedAppliedParent(false);
               if (contribError) setContribError(null);
             }}
           />
+
+          {needsManualContribRate ? (
+            <Input
+              label={t('tx.customRate', { currency: contribCurrency })}
+              value={contribRateInput}
+              onChange={(e) => {
+                setContribRateInput(e.target.value);
+                setHasEditedAppliedParent(false);
+                if (contribError) setContribError(null);
+              }}
+              hint={t('tx.rateRequired', { currency: contribCurrency })}
+              inputMode="decimal"
+              tabular
+              boxRadius
+            />
+          ) : null}
 
           <Input
             label={t('tx.amount')}

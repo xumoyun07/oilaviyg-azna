@@ -2792,4 +2792,181 @@ describe('server sync engine (/api/sync/push & /api/sync/pull)', () => {
     const [nowUzs] = await db.select().from(debts).where(eq(debts.id, 'debt-cur-1'));
     expect(nowUzs.currency).toBe('UZS');
   });
+
+  it('rejects changing financial fields on linked transactions while child is active, and accepts negative currentAmountMinor on savings_goal with child contributions', async () => {
+    const d1 = createMockD1();
+    const env = makeTestEnv(d1);
+    const app = createApp();
+
+    const fam = await setupFamily(app, env, 'guard-owner', 'GuardFam');
+    const savingsCat = fam.categories.find((c) => c.i18nKey === 'cat_savings_deposit')!;
+    const ts1 = '2026-12-14T10:00:00.000Z';
+    const ts2 = '2026-12-14T10:05:00.000Z';
+    const ts3 = '2026-12-14T10:10:00.000Z';
+
+    const seedRes = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'guard-goal-1',
+            entityType: 'savings_goal',
+            entityId: 'goal-guard-1',
+            action: 'upsert',
+            clientUpdatedAt: ts1,
+            payload: {
+              id: 'goal-guard-1',
+              title: 'Emergency fund',
+              targetAmountMinor: 500000,
+              currentAmountMinor: 0,
+              currency: 'UZS',
+              status: 'active',
+              createdAt: ts1,
+              updatedAt: ts1,
+              deletedAt: null,
+            },
+          },
+          {
+            opId: 'guard-contrib-1',
+            entityType: 'goal_contribution',
+            entityId: 'gc-guard-1',
+            action: 'upsert',
+            clientUpdatedAt: ts1,
+            payload: {
+              id: 'gc-guard-1',
+              goalId: 'goal-guard-1',
+              memberId: fam.owner.memberId,
+              direction: 'deposit',
+              amountMinor: 100000,
+              currency: 'UZS',
+              rateToUzs: 1,
+              appliedParentAmountMinor: 100000,
+              contributedOn: '2026-12-14',
+              linkedTransactionId: 'tx-guard-linked-1',
+              createdAt: ts1,
+              updatedAt: ts1,
+              deletedAt: null,
+            },
+          },
+          {
+            opId: 'guard-tx-1',
+            entityType: 'transaction',
+            entityId: 'tx-guard-linked-1',
+            action: 'upsert',
+            clientUpdatedAt: ts1,
+            payload: {
+              id: 'tx-guard-linked-1',
+              memberId: fam.owner.memberId,
+              type: 'expense',
+              amountMinor: 100000,
+              currency: 'UZS',
+              rateToUzs: 1,
+              uzsEquivalentMinor: 100000,
+              categoryId: savingsCat.id,
+              occurredOn: '2026-12-14',
+              note: 'Initial deposit',
+              sourceType: 'goal',
+              sourceId: 'gc-guard-1',
+              createdAt: ts1,
+              updatedAt: ts1,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(seedRes.status).toBe(200);
+
+    // Changing amountMinor on the linked transaction while gc-guard-1 is active must be rejected
+    const badTxEdit = await jsonRequest(
+      app,
+      'POST',
+      '/api/sync/push',
+      {
+        ops: [
+          {
+            opId: 'guard-tx-bad-amt',
+            entityType: 'transaction',
+            entityId: 'tx-guard-linked-1',
+            action: 'upsert',
+            clientUpdatedAt: ts2,
+            payload: {
+              id: 'tx-guard-linked-1',
+              memberId: fam.owner.memberId,
+              type: 'expense',
+              amountMinor: 250000,
+              currency: 'UZS',
+              rateToUzs: 1,
+              uzsEquivalentMinor: 250000,
+              categoryId: savingsCat.id,
+              occurredOn: '2026-12-14',
+              note: 'Tampered amount',
+              sourceType: 'goal',
+              sourceId: 'gc-guard-1',
+              createdAt: ts1,
+              updatedAt: ts2,
+              deletedAt: null,
+            },
+          },
+          // Safe note-only edit succeeds
+          {
+            opId: 'guard-tx-good-note',
+            entityType: 'transaction',
+            entityId: 'tx-guard-linked-1',
+            action: 'upsert',
+            clientUpdatedAt: ts2,
+            payload: {
+              id: 'tx-guard-linked-1',
+              memberId: fam.owner.memberId,
+              type: 'expense',
+              amountMinor: 100000,
+              currency: 'UZS',
+              rateToUzs: 1,
+              uzsEquivalentMinor: 100000,
+              categoryId: savingsCat.id,
+              occurredOn: '2026-12-14',
+              note: 'Updated note only',
+              sourceType: 'goal',
+              sourceId: 'gc-guard-1',
+              createdAt: ts1,
+              updatedAt: ts2,
+              deletedAt: null,
+            },
+          },
+          // Goal edit with negative currentAmountMinor from concurrent offline withdrawals succeeds & recomputes
+          {
+            opId: 'guard-goal-neg-cur',
+            entityType: 'savings_goal',
+            entityId: 'goal-guard-1',
+            action: 'upsert',
+            clientUpdatedAt: ts3,
+            payload: {
+              id: 'goal-guard-1',
+              title: 'Renamed Emergency Fund',
+              targetAmountMinor: 600000,
+              currentAmountMinor: -20000,
+              currency: 'UZS',
+              status: 'active',
+              createdAt: ts1,
+              updatedAt: ts3,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+      env,
+      fam.owner.cookie,
+    );
+    expect(badTxEdit.status).toBe(200);
+    const body = (await badTxEdit.json()) as SyncPushResponse;
+    expect(body.results[0].status).toBe('rejected');
+    expect(body.results[1].status).toBe('applied');
+    expect(body.results[2].status).toBe('applied');
+    expect(body.recomputedParents?.savingsGoals[0].title).toBe('Renamed Emergency Fund');
+    expect(body.recomputedParents?.savingsGoals[0].currentAmountMinor).toBe(100000);
+  });
 });

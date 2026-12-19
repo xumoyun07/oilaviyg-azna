@@ -283,7 +283,7 @@ export function AnalyticsPage({
       await action();
       showToast({ message: t('export.downloadReady') });
     } catch {
-      showToast({ message: t('errors.generic') });
+      showToast({ message: t('export.failed') });
     } finally {
       setBusy(false);
     }
@@ -297,9 +297,13 @@ export function AnalyticsPage({
   ) => {
     if (!liveData || busy) return;
     if (overrideHandler) {
-      const result = overrideHandler(exportContext);
-      if (result && typeof (result as Promise<void>).then === 'function') {
-        void runExportAction(setBusy, () => result);
+      try {
+        const result = overrideHandler(exportContext);
+        if (result && typeof (result as Promise<void>).then === 'function') {
+          void runExportAction(setBusy, () => result);
+        }
+      } catch {
+        showToast({ message: t('export.failed') });
       }
       return;
     }

@@ -297,6 +297,7 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: /Qo'shish/i })[0]!);
     const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: /Oziq-ovqat/i });
 
     // Switch to Income and USD
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Daromad' }));
@@ -852,5 +853,132 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
       'upsert:transaction:tx-goal-1',
       'upsert:goal_contribution:contrib-goal-1',
     ]);
+  });
+
+  it('locks financial fields when editing a goal-linked transaction while permitting note edits', async () => {
+    const db = createTestDb('linked-edit-lock');
+    const { categories, todayIso } = await seedBaseFamilyData(db, OWNER_USER);
+    const savingsCat =
+      categories.find((c) => c.i18nKey === 'cat_savings_deposit') ??
+      categories.find((c) => c.type === 'expense')!;
+    const nowIso = new Date().toISOString();
+
+    await db.transactions.put({
+      id: 'tx-goal-edit-1',
+      familyId: 'fam-1',
+      memberId: OWNER_USER.memberId,
+      type: 'expense',
+      amountMinor: 7500000,
+      currency: 'UZS',
+      rateToUzs: 1,
+      uzsEquivalentMinor: 7500000,
+      categoryId: savingsCat.id,
+      occurredOn: todayIso,
+      note: 'Old goal note',
+      paymentMethod: 'card',
+      sourceType: 'goal',
+      sourceId: 'contrib-goal-edit-1',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+
+    const fetcher = vi.fn<typeof fetch>();
+    const manager = createManager(db, { fetcher, isOnline: () => false });
+
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    const row = await screen.findByTestId('tx-row-tx-goal-edit-1');
+    fireEvent.click(within(row).getByRole('button', { name: 'Tahrirlash' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByTestId('linked-tx-edit-hint')).toBeInTheDocument();
+
+    const amountInput = within(dialog).getByLabelText(/Summa/i) as HTMLInputElement;
+    expect(amountInput).toBeDisabled();
+    expect(within(dialog).getByRole('tab', { name: 'Xarajat' })).toBeDisabled();
+    expect(within(dialog).getByRole('tab', { name: 'Daromad' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'USD' })).toBeDisabled();
+
+    // Note remains editable
+    const noteInput = within(dialog).getByLabelText(/Izoh/i);
+    fireEvent.change(noteInput, { target: { value: 'New goal note' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Saqlash' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const updated = await db.transactions.get('tx-goal-edit-1');
+    expect(updated?.note).toBe('New goal note');
+    expect(updated?.amountMinor).toBe(7500000);
+    expect(updated?.type).toBe('expense');
+    expect(updated?.currency).toBe('UZS');
+  });
+
+  it('uses inputMode=text with math operator chips and blocks missing foreign currency rate fallback to 1', async () => {
+    const db = createTestDb('operators-and-missing-rate');
+    await seedBaseFamilyData(db, OWNER_USER);
+    // Remove USD rate to simulate missing CBU rate
+    await db.rates.delete('USD');
+
+    const fetcher = vi.fn<typeof fetch>();
+    const manager = createManager(db, { fetcher, isOnline: () => false });
+
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Amallar tarixi')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Qo'shish/i })[0]!);
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: /Oziq-ovqat/i });
+
+    const amountInput = within(dialog).getByLabelText(/Summa/i) as HTMLInputElement;
+    expect(amountInput).toHaveAttribute('inputmode', 'text');
+
+    // Use operator chips to build "10 + 5"
+    fireEvent.change(amountInput, { target: { value: '10' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '+' }));
+    fireEvent.change(amountInput, { target: { value: `${amountInput.value}5` } });
+    expect(within(dialog).getByText(/=\s*15 so'm/)).toBeInTheDocument();
+
+    // Switch to USD with missing rate -> custom rate input auto-expands and submit is blocked
+    fireEvent.click(within(dialog).getByRole('button', { name: 'USD' }));
+    const customRateInput = await within(dialog).findByLabelText(/Maxsus kurs \(1 USD/i);
+    expect(customRateInput).toHaveValue('');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Saqlash' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /USD uchun 0 dan katta kurs kiriting/i,
+    );
+    expect(await db.transactions.count()).toBe(0);
+
+    // Provide a valid positive custom rate -> saves with 12900, never 1
+    fireEvent.change(customRateInput, { target: { value: '12900' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Saqlash' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const saved = await db.transactions.toArray();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.currency).toBe('USD');
+    expect(saved[0]?.rateToUzs).toBe(12900);
+    expect(saved[0]?.uzsEquivalentMinor).toBe(19350000);
   });
 });

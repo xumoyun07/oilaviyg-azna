@@ -45,11 +45,13 @@ import {
   RestrictedPlanningEmptyState,
   buildRatesMap,
   canModifyChildRecord,
+  deriveDeterministicUuid,
   getPositiveRate,
   getTodayLocalIso,
   isRestrictedOwnMember,
   isValidIsoDate,
   parsePositiveMinorFromExpr,
+  parsePositiveRateInput,
   resolveLinkedCategoryId,
 } from './planning-helpers';
 
@@ -140,6 +142,7 @@ export function RecurringTab({
   // Confirm Paid Modal state
   const [confirmTemplateId, setConfirmTemplateId] = useState<string | null>(null);
   const [actualAmountInput, setActualAmountInput] = useState('');
+  const [confirmRateInput, setConfirmRateInput] = useState('');
   const [paidOn, setPaidOn] = useState(getTodayLocalIso);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -271,6 +274,7 @@ export function RecurringTab({
   const openConfirmModal = (tpl: RecurringPayment) => {
     setConfirmTemplateId(tpl.id);
     setActualAmountInput(String(fromMinor(tpl.expectedAmountMinor)));
+    setConfirmRateInput('');
     setPaidOn(getTodayLocalIso());
     setConfirmError(null);
   };
@@ -370,11 +374,21 @@ export function RecurringTab({
       return;
     }
 
+    const confirmRateFromTable = getPositiveRate(confirmTemplate.currency, ratesMap);
+    const rateToUzs = confirmRateFromTable ?? parsePositiveRateInput(confirmRateInput);
+    if (rateToUzs === null) {
+      setConfirmError(t('tx.rateRequired', { currency: confirmTemplate.currency }));
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const existingInstance = instanceByRecurringId.get(confirmTemplate.id);
-    const instanceId = existingInstance?.id ?? crypto.randomUUID();
-    const txId = crypto.randomUUID();
-    const rateToUzs = getPositiveRate(confirmTemplate.currency, ratesMap);
+    const instanceId =
+      existingInstance?.id ??
+      deriveDeterministicUuid(`ri:${user.familyId}:${confirmTemplate.id}:${monthKey}`);
+    const txId =
+      existingInstance?.linkedTransactionId ??
+      deriveDeterministicUuid(`ritx:${user.familyId}:${confirmTemplate.id}:${monthKey}`);
 
     const instanceRecord: RecurringInstance = {
       id: instanceId,
@@ -449,7 +463,9 @@ export function RecurringTab({
     const nowIso = new Date().toISOString();
     const existingInstance = instanceByRecurringId.get(tpl.id);
     const record: RecurringInstance = {
-      id: existingInstance?.id ?? crypto.randomUUID(),
+      id:
+        existingInstance?.id ??
+        deriveDeterministicUuid(`ri:${user.familyId}:${tpl.id}:${monthKey}`),
       familyId: user.familyId,
       recurringId: tpl.id,
       periodKey: monthKey,
@@ -919,6 +935,23 @@ export function RecurringTab({
                 : undefined
             }
           />
+
+          {confirmTemplate &&
+          confirmTemplate.currency !== 'UZS' &&
+          getPositiveRate(confirmTemplate.currency, ratesMap) === null ? (
+            <Input
+              label={t('tx.customRate', { currency: confirmTemplate.currency })}
+              value={confirmRateInput}
+              onChange={(e) => {
+                setConfirmRateInput(e.target.value);
+                if (confirmError) setConfirmError(null);
+              }}
+              hint={t('tx.rateRequired', { currency: confirmTemplate.currency })}
+              inputMode="decimal"
+              tabular
+              boxRadius
+            />
+          ) : null}
 
           <Input
             type="date"

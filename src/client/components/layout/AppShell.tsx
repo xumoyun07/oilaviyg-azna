@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'wouter';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   BarChart3,
   CalendarClock,
@@ -144,6 +145,26 @@ export function AppShell({
           <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
           <span>{t('sync.needsReauth')}</span>
         </span>
+      );
+    }
+
+    if ((syncSnapshot.failedCount ?? 0) > 0) {
+      const failedLabel = t('sync.failed', { count: syncSnapshot.failedCount });
+      return (
+        <Link
+          href="/family"
+          className="og-pill-control"
+          data-testid="sync-failed-badge"
+          title={syncSnapshot.lastError ?? failedLabel}
+          style={{
+            color: 'var(--sem-danger)',
+            borderColor: 'var(--sem-danger-border)',
+            backgroundColor: 'var(--sem-danger-bg)',
+          }}
+        >
+          <AlertTriangle size={13} strokeWidth={1.75} aria-hidden="true" />
+          <span>{failedLabel}</span>
+        </Link>
       );
     }
 

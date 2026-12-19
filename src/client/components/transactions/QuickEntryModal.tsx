@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info } from 'lucide-react';
 import {
   SUPPORTED_CURRENCIES,
   convertMinorToUzs,
@@ -36,6 +36,9 @@ const UZS_PRESETS = [
   { label: '50 000', value: '50000' },
   { label: '100 000', value: '100000' },
 ] as const;
+
+const MATH_OPERATORS = ['+', '-', '*', '/'] as const;
+type MathOperator = (typeof MATH_OPERATORS)[number];
 
 function getTodayLocalIso(): string {
   const now = new Date();
@@ -174,16 +177,45 @@ export function QuickEntryModal({
     }
   }, [open, visibleCategories, categoryId]);
 
+  const isEditing = Boolean(initialTransaction);
+  const isLinkedEdit = Boolean(
+    initialTransaction && initialTransaction.sourceType !== 'manual',
+  );
+
   const effectiveRate = useMemo(() => {
     if (currency === 'UZS') return 1;
-    if (hasEditedRate) {
-      return parseNumericInput(customRateInput);
-    }
-    if (initialTransaction && currency === initialTransaction.currency) {
+    if (isLinkedEdit && initialTransaction) {
       return initialTransaction.rateToUzs;
     }
-    return ratesByCurrency.get(currency)?.rateToUzs ?? 1;
-  }, [currency, customRateInput, hasEditedRate, initialTransaction, ratesByCurrency]);
+    if (hasEditedRate) {
+      const parsed = parseNumericInput(customRateInput);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : Number.NaN;
+    }
+    if (initialTransaction && currency === initialTransaction.currency) {
+      return initialTransaction.rateToUzs > 0
+        ? initialTransaction.rateToUzs
+        : Number.NaN;
+    }
+    const activeRate = ratesByCurrency.get(currency)?.rateToUzs;
+    return activeRate !== undefined && Number.isFinite(activeRate) && activeRate > 0
+      ? activeRate
+      : Number.NaN;
+  }, [
+    currency,
+    customRateInput,
+    hasEditedRate,
+    initialTransaction,
+    isLinkedEdit,
+    ratesByCurrency,
+  ]);
+
+  useEffect(() => {
+    if (!open || isLinkedEdit || currency === 'UZS' || hasEditedRate) return;
+    if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) {
+      setShowRateOverride(true);
+      setCustomRateInput((prev) => (prev === '1' ? '' : prev));
+    }
+  }, [currency, effectiveRate, hasEditedRate, isLinkedEdit, open]);
 
   const evaluatedAmount = useMemo(
     () => evaluateAmountExpression(amountExpr),
@@ -215,22 +247,48 @@ export function QuickEntryModal({
   }, [amountMinor, currency, effectiveRate]);
 
   const handleCurrencySelect = (nextCurrency: CurrencyCode) => {
+    if (isLinkedEdit) return;
     setCurrency(nextCurrency);
     setHasEditedRate(false);
+    if (errorMessage) setErrorMessage(null);
     if (nextCurrency === 'UZS') {
       setShowRateOverride(false);
       setCustomRateInput('1');
       return;
     }
-    if (initialTransaction && nextCurrency === initialTransaction.currency) {
+    if (
+      initialTransaction &&
+      nextCurrency === initialTransaction.currency &&
+      initialTransaction.rateToUzs > 0
+    ) {
+      setShowRateOverride(false);
       setCustomRateInput(String(initialTransaction.rateToUzs));
       return;
     }
-    const nextRate = ratesByCurrency.get(nextCurrency)?.rateToUzs ?? 1;
-    setCustomRateInput(String(nextRate));
+    const nextRate = ratesByCurrency.get(nextCurrency)?.rateToUzs;
+    if (nextRate !== undefined && Number.isFinite(nextRate) && nextRate > 0) {
+      setShowRateOverride(false);
+      setCustomRateInput(String(nextRate));
+    } else {
+      setCustomRateInput('');
+      setShowRateOverride(true);
+    }
+  };
+
+  const handleInsertOperator = (op: MathOperator) => {
+    if (isLinkedEdit) return;
+    const trimmed = amountExpr.trimEnd();
+    if (!trimmed) return;
+    if (/[+\-*/]\s*$/.test(trimmed)) {
+      setAmountExpr(`${trimmed.slice(0, -1).trimEnd()} ${op} `);
+    } else {
+      setAmountExpr(`${trimmed} ${op} `);
+    }
+    if (errorMessage) setErrorMessage(null);
   };
 
   const handleAppendZeros = () => {
+    if (isLinkedEdit) return;
     const trimmed = amountExpr.trimEnd();
     if (/\d$/.test(trimmed)) {
       setAmountExpr(`${trimmed}000`);
@@ -240,6 +298,7 @@ export function QuickEntryModal({
   };
 
   const handlePresetChip = (presetValue: string) => {
+    if (isLinkedEdit) return;
     if (/[+\-*/(]\s*$/.test(amountExpr)) {
       setAmountExpr(`${amountExpr.trimEnd()} ${presetValue}`);
     } else {
@@ -251,68 +310,82 @@ export function QuickEntryModal({
     event.preventDefault();
     if (!user || isSubmitting) return;
 
-    if (amountMinor === null) {
-      setErrorMessage(t('errors.invalidAmount'));
-      return;
-    }
-
-    if (currency !== 'UZS' && (!Number.isFinite(effectiveRate) || effectiveRate <= 0)) {
-      setErrorMessage(t('errors.validation'));
-      return;
-    }
-
-    if (!categoryId) {
-      setErrorMessage(t('errors.requiredField'));
-      return;
-    }
-
     if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) {
       setErrorMessage(t('errors.validation'));
       return;
     }
 
-    const finalRate = currency === 'UZS' ? 1 : effectiveRate;
-    const finalUzsMinor =
-      currency === 'UZS'
-        ? amountMinor
-        : convertMinorToUzs(amountMinor, finalRate);
     const trimmedNote = note.trim();
     const nowIso = new Date().toISOString();
+    let payload: Transaction;
 
-    const payload: Transaction = initialTransaction
-      ? {
-          ...initialTransaction,
-          type,
-          amountMinor,
-          currency,
-          rateToUzs: finalRate,
-          uzsEquivalentMinor: finalUzsMinor,
-          categoryId,
-          occurredOn,
-          note: trimmedNote.length > 0 ? trimmedNote : null,
-          paymentMethod,
-          updatedAt: nowIso,
-          deletedAt: null,
-        }
-      : {
-          id: crypto.randomUUID(),
-          familyId: user.familyId,
-          memberId: user.memberId,
-          type,
-          amountMinor,
-          currency,
-          rateToUzs: finalRate,
-          uzsEquivalentMinor: finalUzsMinor,
-          categoryId,
-          occurredOn,
-          note: trimmedNote.length > 0 ? trimmedNote : null,
-          paymentMethod,
-          sourceType: 'manual',
-          sourceId: null,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-          deletedAt: null,
-        };
+    if (isLinkedEdit && initialTransaction) {
+      payload = {
+        ...initialTransaction,
+        occurredOn,
+        note: trimmedNote.length > 0 ? trimmedNote : null,
+        paymentMethod,
+        updatedAt: nowIso,
+        deletedAt: null,
+      };
+    } else {
+      if (amountMinor === null) {
+        setErrorMessage(t('errors.invalidAmount'));
+        return;
+      }
+
+      if (currency !== 'UZS' && (!Number.isFinite(effectiveRate) || effectiveRate <= 0)) {
+        setShowRateOverride(true);
+        setErrorMessage(t('tx.rateRequired', { currency }));
+        return;
+      }
+
+      if (!categoryId) {
+        setErrorMessage(t('errors.requiredField'));
+        return;
+      }
+
+      const finalRate = currency === 'UZS' ? 1 : effectiveRate;
+      const finalUzsMinor =
+        currency === 'UZS'
+          ? amountMinor
+          : convertMinorToUzs(amountMinor, finalRate);
+
+      payload = initialTransaction
+        ? {
+            ...initialTransaction,
+            type,
+            amountMinor,
+            currency,
+            rateToUzs: finalRate,
+            uzsEquivalentMinor: finalUzsMinor,
+            categoryId,
+            occurredOn,
+            note: trimmedNote.length > 0 ? trimmedNote : null,
+            paymentMethod,
+            updatedAt: nowIso,
+            deletedAt: null,
+          }
+        : {
+            id: crypto.randomUUID(),
+            familyId: user.familyId,
+            memberId: user.memberId,
+            type,
+            amountMinor,
+            currency,
+            rateToUzs: finalRate,
+            uzsEquivalentMinor: finalUzsMinor,
+            categoryId,
+            occurredOn,
+            note: trimmedNote.length > 0 ? trimmedNote : null,
+            paymentMethod,
+            sourceType: 'manual',
+            sourceId: null,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            deletedAt: null,
+          };
+    }
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -353,7 +426,13 @@ export function QuickEntryModal({
     }
   };
 
-  const isEditing = Boolean(initialTransaction);
+  const linkedSourceLabel = initialTransaction
+    ? initialTransaction.sourceType === 'goal'
+      ? t('tx.sourceGoal')
+      : initialTransaction.sourceType === 'debt'
+        ? t('tx.sourceDebt')
+        : t('tx.sourceRecurring')
+    : '';
 
   return (
     <Modal
@@ -366,31 +445,63 @@ export function QuickEntryModal({
         onSubmit={(e) => void handleSubmit(e)}
         style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
       >
+        {isLinkedEdit ? (
+          <div
+            role="note"
+            data-testid="linked-tx-edit-hint"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px',
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-input-box)',
+              backgroundColor: 'var(--bg-panel)',
+              border: '1px solid var(--border-hairline)',
+              fontSize: '13px',
+              lineHeight: 1.45,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Info
+              size={16}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              style={{ flexShrink: 0, marginTop: '2px', color: 'var(--accent-editorial)' }}
+            />
+            <span>{t('tx.linkedEditHint', { source: linkedSourceLabel })}</span>
+          </div>
+        ) : null}
+
         <Tabs
           tabs={[
             { id: 'expense', label: t('tx.expense') },
             { id: 'income', label: t('tx.income') },
           ]}
           activeTab={type}
-          onChange={(nextId) => setType(nextId as TransactionType)}
+          onChange={(nextId) => {
+            if (!isLinkedEdit) setType(nextId as TransactionType);
+          }}
           variant="pill"
           fullWidth
+          disabled={isLinkedEdit}
           ariaLabel={t('feed.filterByType')}
         />
 
-        {/* Amount + Quick UZS Chips + Currency Selector */}
+        {/* Amount + Quick UZS Chips + Operator Chips + Currency Selector */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <Input
             label={t('tx.amount')}
             value={amountExpr}
             onChange={(e) => {
+              if (isLinkedEdit) return;
               setAmountExpr(e.target.value);
               if (errorMessage) setErrorMessage(null);
             }}
             placeholder={t('tx.expressionHint')}
-            inputMode="decimal"
+            inputMode="text"
+            disabled={isLinkedEdit}
             tabular
-            autoFocus
+            autoFocus={!isLinkedEdit}
             rightSlot={
               hasExpressionOperator && amountMinor !== null ? (
                 <span
@@ -408,23 +519,44 @@ export function QuickEntryModal({
             }
           />
 
-          {currency === 'UZS' ? (
+          {!isLinkedEdit ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              <button
-                type="button"
-                className="og-pill-control tabular-nums"
-                onClick={handleAppendZeros}
-              >
-                +000
-              </button>
-              {UZS_PRESETS.map((preset) => (
+              {currency === 'UZS' ? (
+                <>
+                  <button
+                    type="button"
+                    className="og-pill-control tabular-nums"
+                    onClick={handleAppendZeros}
+                  >
+                    +000
+                  </button>
+                  {UZS_PRESETS.map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      className="og-pill-control tabular-nums"
+                      onClick={() => handlePresetChip(preset.value)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </>
+              ) : null}
+
+              {MATH_OPERATORS.map((op) => (
                 <button
-                  key={preset.value}
+                  key={op}
                   type="button"
+                  aria-label={op}
                   className="og-pill-control tabular-nums"
-                  onClick={() => handlePresetChip(preset.value)}
+                  onClick={() => handleInsertOperator(op)}
+                  style={{
+                    minWidth: '34px',
+                    justifyContent: 'center',
+                    fontFamily: 'var(--font-mono)',
+                  }}
                 >
-                  {preset.label}
+                  {op}
                 </button>
               ))}
             </div>
@@ -442,17 +574,21 @@ export function QuickEntryModal({
                   key={code}
                   type="button"
                   aria-pressed={selected}
+                  disabled={isLinkedEdit}
                   onClick={() => handleCurrencySelect(code)}
                   className="og-pill-control tabular-nums"
-                  style={
-                    selected
+                  style={{
+                    ...(selected
                       ? {
                           backgroundColor: 'var(--cta-bg)',
                           color: 'var(--cta-text)',
                           borderColor: 'var(--cta-bg)',
                         }
-                      : undefined
-                  }
+                      : {}),
+                    ...(isLinkedEdit
+                      ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
+                      : {}),
+                  }}
                 >
                   {code}
                 </button>
@@ -495,38 +631,42 @@ export function QuickEntryModal({
                 })}
               </span>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (!showRateOverride && !hasEditedRate) {
-                    setCustomRateInput(
-                      Number.isFinite(effectiveRate) ? String(effectiveRate) : '1',
-                    );
-                  }
-                  setShowRateOverride((prev) => !prev);
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  background: 'transparent',
-                  border: 'none',
-                  padding: 0,
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--accent-editorial)',
-                }}
-              >
-                <span>{t('tx.changeRate')}</span>
-                {showRateOverride ? (
-                  <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
-                )}
-              </button>
+              {!isLinkedEdit ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!showRateOverride && !hasEditedRate) {
+                      setCustomRateInput(
+                        Number.isFinite(effectiveRate) && effectiveRate > 0
+                          ? String(effectiveRate)
+                          : '',
+                      );
+                    }
+                    setShowRateOverride((prev) => !prev);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: 'transparent',
+                    border: 'none',
+                    padding: 0,
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--accent-editorial)',
+                  }}
+                >
+                  <span>{t('tx.changeRate')}</span>
+                  {showRateOverride ? (
+                    <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </button>
+              ) : null}
             </div>
 
-            {showRateOverride ? (
+            {showRateOverride && !isLinkedEdit ? (
               <Input
                 label={t('tx.customRate', { currency })}
                 value={customRateInput}
@@ -535,6 +675,11 @@ export function QuickEntryModal({
                   setHasEditedRate(true);
                   if (errorMessage) setErrorMessage(null);
                 }}
+                hint={
+                  !Number.isFinite(effectiveRate) || effectiveRate <= 0
+                    ? t('tx.rateRequired', { currency })
+                    : undefined
+                }
                 inputMode="decimal"
                 tabular
                 boxRadius
@@ -584,7 +729,9 @@ export function QuickEntryModal({
                   key={cat.id}
                   type="button"
                   aria-pressed={selected}
+                  disabled={isLinkedEdit}
                   onClick={() => {
+                    if (isLinkedEdit) return;
                     setCategoryId(cat.id);
                     if (errorMessage) setErrorMessage(null);
                   }}
@@ -605,6 +752,8 @@ export function QuickEntryModal({
                     fontWeight: selected ? 600 : 500,
                     textAlign: 'left',
                     transition: 'border-color 140ms ease, background-color 140ms ease',
+                    opacity: isLinkedEdit ? (selected ? 0.85 : 0.45) : 1,
+                    cursor: isLinkedEdit ? 'not-allowed' : undefined,
                   }}
                 >
                   <span

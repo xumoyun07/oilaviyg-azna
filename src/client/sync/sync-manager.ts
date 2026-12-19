@@ -623,17 +623,24 @@ export class SyncManager {
         .equals('pending')
         .sortBy('createdAt');
 
+      let shouldFullPull = false;
       for (let i = 0; i < pendingOps.length; i += MAX_SYNC_PUSH_CHUNK) {
         const chunk = pendingOps.slice(i, i + MAX_SYNC_PUSH_CHUNK);
         const pushRes = await syncPushApi(
           chunk.map(toSyncOperation),
           this.fetcher,
         );
-        await this.applyPushResponse(chunk, pushRes);
+        const chunkHadSkippedStale = await this.applyPushResponse(chunk, pushRes);
+        if (chunkHadSkippedStale) {
+          shouldFullPull = true;
+        }
       }
 
-      const cursorAfterPush =
-        (await this.db.meta.get(META_LAST_SYNCED_AT))?.value ?? null;
+      // On skipped_stale, omit ?since= so stale local IndexedDB rows are overwritten
+      // by authoritative server records even if serverUpdatedAt <= lastSyncedAt.
+      const cursorAfterPush = shouldFullPull
+        ? undefined
+        : ((await this.db.meta.get(META_LAST_SYNCED_AT))?.value ?? null);
       const pullRes = await syncPullApi(cursorAfterPush, this.fetcher);
       await this.applyPullResponse(pullRes);
 
@@ -748,8 +755,9 @@ export class SyncManager {
   private async applyPushResponse(
     chunk: SyncOutboxItem[],
     pushRes: SyncPushResponse,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const resultsByOpId = new Map(pushRes.results.map((r) => [r.opId, r]));
+    let hasSkippedStale = false;
 
     await this.db.transaction(
       'rw',
@@ -767,10 +775,12 @@ export class SyncManager {
           const result = resultsByOpId.get(item.opId);
           if (!result) continue;
 
-          if (
+          if (result.status === 'skipped_stale') {
+            hasSkippedStale = true;
+            toDelete.push(item.opId);
+          } else if (
             result.status === 'applied' ||
-            result.status === 'duplicate' ||
-            result.status === 'skipped_stale'
+            result.status === 'duplicate'
           ) {
             toDelete.push(item.opId);
           } else if (result.status === 'rejected') {
@@ -805,6 +815,8 @@ export class SyncManager {
         }
       },
     );
+
+    return hasSkippedStale;
   }
 
   private async collectProtectedEntityKeys(): Promise<Set<string>> {

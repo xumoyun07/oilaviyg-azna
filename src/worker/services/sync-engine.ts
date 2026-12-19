@@ -562,6 +562,76 @@ async function prefetchBatchState(
     membersById.set(row.id, row);
   }
 
+  const debtPaymentsById = indexById(debtPaymentRows);
+  const recurringInstancesById = indexById(recurringInstanceRows);
+  const goalContributionsById = indexById(goalContributionRows);
+
+  // Prefetch linked parent child records referenced by existing transactions so
+  // defense-in-depth checks can tell whether the linked child is still active.
+  const linkedDebtPaymentIds: string[] = [];
+  const linkedRecurringInstanceIds: string[] = [];
+  const linkedGoalContribIds: string[] = [];
+  for (const txRow of transactionRows) {
+    if (txRow.familyId !== familyId || txRow.deletedAt !== null || !txRow.sourceId) continue;
+    if (txRow.sourceType === 'debt' && !debtPaymentsById.has(txRow.sourceId)) {
+      linkedDebtPaymentIds.push(txRow.sourceId);
+    } else if (
+      txRow.sourceType === 'recurring' &&
+      !recurringInstancesById.has(txRow.sourceId)
+    ) {
+      linkedRecurringInstanceIds.push(txRow.sourceId);
+    } else if (txRow.sourceType === 'goal' && !goalContributionsById.has(txRow.sourceId)) {
+      linkedGoalContribIds.push(txRow.sourceId);
+    }
+  }
+
+  if (
+    linkedDebtPaymentIds.length > 0 ||
+    linkedRecurringInstanceIds.length > 0 ||
+    linkedGoalContribIds.length > 0
+  ) {
+    const [extraDebtPayments, extraRecurringInstances, extraGoalContribs] =
+      await Promise.all([
+        linkedDebtPaymentIds.length > 0
+          ? db
+              .select()
+              .from(debtPayments)
+              .where(
+                and(
+                  eq(debtPayments.familyId, familyId),
+                  inArray(debtPayments.id, linkedDebtPaymentIds),
+                ),
+              )
+          : Promise.resolve([]),
+        linkedRecurringInstanceIds.length > 0
+          ? db
+              .select()
+              .from(recurringInstances)
+              .where(
+                and(
+                  eq(recurringInstances.familyId, familyId),
+                  inArray(recurringInstances.id, linkedRecurringInstanceIds),
+                ),
+              )
+          : Promise.resolve([]),
+        linkedGoalContribIds.length > 0
+          ? db
+              .select()
+              .from(goalContributions)
+              .where(
+                and(
+                  eq(goalContributions.familyId, familyId),
+                  inArray(goalContributions.id, linkedGoalContribIds),
+                ),
+              )
+          : Promise.resolve([]),
+      ]);
+
+    for (const row of extraDebtPayments) debtPaymentsById.set(row.id, row);
+    for (const row of extraRecurringInstances) recurringInstancesById.set(row.id, row);
+    for (const row of extraGoalContribs) goalContributionsById.set(row.id, row);
+  }
+
   return {
     processedOpsById,
     membersById,
@@ -569,15 +639,32 @@ async function prefetchBatchState(
     transactionsById: indexById(transactionRows),
     budgetsById: indexById(budgetRows),
     debtsById: indexById(debtRows),
-    debtPaymentsById: indexById(debtPaymentRows),
+    debtPaymentsById,
     recurringPaymentsById: indexById(recurringPaymentRows),
-    recurringInstancesById: indexById(recurringInstanceRows),
+    recurringInstancesById,
     savingsGoalsById: indexById(savingsGoalRows),
-    goalContributionsById: indexById(goalContributionRows),
+    goalContributionsById,
     debtsWithChildPayments: new Set(childPaymentDebtRows.map((r) => r.debtId)),
     goalsWithChildContribs: new Set(childContribGoalRows.map((r) => r.goalId)),
     maxFamilyCursorMs,
   };
+}
+
+function hasActiveLinkedChild(caches: PrefetchCaches, tx: TransactionRow): boolean {
+  if (tx.sourceType === 'manual' || !tx.sourceId) return false;
+  if (tx.sourceType === 'debt') {
+    const child = caches.debtPaymentsById.get(tx.sourceId);
+    return Boolean(child && child.familyId === tx.familyId && child.deletedAt === null);
+  }
+  if (tx.sourceType === 'goal') {
+    const child = caches.goalContributionsById.get(tx.sourceId);
+    return Boolean(child && child.familyId === tx.familyId && child.deletedAt === null);
+  }
+  if (tx.sourceType === 'recurring') {
+    const child = caches.recurringInstancesById.get(tx.sourceId);
+    return Boolean(child && child.familyId === tx.familyId && child.deletedAt === null);
+  }
+  return false;
 }
 
 function getExistingFromCache(
@@ -883,6 +970,23 @@ function upsertTransaction(ctx: MutationContext): UpsertBuildResult {
   }
   const sourceIdRes = parseOptionalNullableString(payload.sourceId, 128);
   if (!sourceIdRes.ok) return { ok: false, reason: 'Invalid sourceId' };
+
+  if (
+    existing &&
+    existing.sourceType !== 'manual' &&
+    ts.deletedAt === null &&
+    hasActiveLinkedChild(caches, existing) &&
+    (payload.type !== existing.type ||
+      payload.amountMinor !== existing.amountMinor ||
+      payload.currency !== existing.currency ||
+      payload.rateToUzs !== existing.rateToUzs)
+  ) {
+    return {
+      ok: false,
+      reason:
+        'Cannot modify type, amount, currency, or rate of a transaction linked to an active planning record',
+    };
+  }
 
   const row: TransactionRow = {
     id: entityId,
@@ -1392,11 +1496,22 @@ function upsertSavingsGoal(ctx: MutationContext): UpsertBuildResult {
     return { ok: false, reason: 'targetAmountMinor must be a non-negative integer' };
   }
   if (!isValidCurrency(payload.currency)) return { ok: false, reason: 'Invalid currency' };
-  if (
-    payload.currentAmountMinor !== undefined &&
-    !isNonNegativeInt(payload.currentAmountMinor)
-  ) {
-    return { ok: false, reason: 'currentAmountMinor must be a non-negative integer' };
+  const hasChildContribs = caches.goalsWithChildContribs.has(entityId);
+  let parsedCurrentAmountMinor: number | undefined;
+  if (payload.currentAmountMinor !== undefined) {
+    const isValidCurrent = hasChildContribs
+      ? typeof payload.currentAmountMinor === 'number' &&
+        Number.isSafeInteger(payload.currentAmountMinor)
+      : isNonNegativeInt(payload.currentAmountMinor);
+    if (!isValidCurrent) {
+      return {
+        ok: false,
+        reason: hasChildContribs
+          ? 'currentAmountMinor must be a finite integer'
+          : 'currentAmountMinor must be a non-negative integer',
+      };
+    }
+    parsedCurrentAmountMinor = payload.currentAmountMinor as number;
   }
 
   const targetDateRes = parseOptionalNullableDate(payload.targetDate);
@@ -1410,7 +1525,6 @@ function upsertSavingsGoal(ctx: MutationContext): UpsertBuildResult {
     return { ok: false, reason: 'Invalid goal status' };
   }
 
-  const hasChildContribs = caches.goalsWithChildContribs.has(entityId);
   if (existing && hasChildContribs && payload.currency !== existing.currency) {
     return {
       ok: false,
@@ -1419,7 +1533,7 @@ function upsertSavingsGoal(ctx: MutationContext): UpsertBuildResult {
   }
   const currentAmountMinor = hasChildContribs
     ? (existing?.currentAmountMinor ?? 0)
-    : (payload.currentAmountMinor ?? existing?.currentAmountMinor ?? 0);
+    : (parsedCurrentAmountMinor ?? existing?.currentAmountMinor ?? 0);
 
   const requestedStatus = payload.status as SavingsGoalStatus | undefined;
   const status: SavingsGoalStatus =

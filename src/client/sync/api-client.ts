@@ -176,6 +176,7 @@ export interface InviteInfoResponse {
   familyName: string;
   displayName: string;
   purpose: 'invite' | 'reset_pin';
+  hasLogin?: boolean;
 }
 
 export function createAuthApi(fetcher?: typeof fetch) {

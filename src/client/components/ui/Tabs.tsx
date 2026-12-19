@@ -13,6 +13,7 @@ export interface TabsProps {
   onChange: (id: string) => void;
   variant?: 'pill' | 'underline';
   fullWidth?: boolean;
+  disabled?: boolean;
   ariaLabel?: string;
 }
 
@@ -22,6 +23,7 @@ export function Tabs({
   onChange,
   variant = 'pill',
   fullWidth = false,
+  disabled = false,
   ariaLabel,
 }: TabsProps): React.ReactElement {
   const classes = [
@@ -35,7 +37,7 @@ export function Tabs({
     event: React.KeyboardEvent<HTMLButtonElement>,
     index: number,
   ) => {
-    if (tabs.length === 0) return;
+    if (disabled || tabs.length === 0) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       const next = tabs[(index + 1) % tabs.length];
@@ -48,7 +50,13 @@ export function Tabs({
   };
 
   return (
-    <div role="tablist" aria-label={ariaLabel} className={classes}>
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
+      className={classes}
+      style={disabled ? { opacity: 0.65 } : undefined}
+    >
       {tabs.map((tab, idx) => {
         const selected = tab.id === activeTab;
         return (
@@ -57,9 +65,13 @@ export function Tabs({
             type="button"
             role="tab"
             aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
+            disabled={disabled}
+            tabIndex={selected && !disabled ? 0 : -1}
             className="og-tab"
-            onClick={() => onChange(tab.id)}
+            style={disabled ? { cursor: 'not-allowed' } : undefined}
+            onClick={() => {
+              if (!disabled) onChange(tab.id);
+            }}
             onKeyDown={(e) => handleKeyDown(e, idx)}
           >
             {tab.icon ? (

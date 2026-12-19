@@ -66,14 +66,45 @@ export function buildRatesMap(
   return map;
 }
 
-/** Return positive rate-to-UZS for `currency`, falling back to 1 when missing. */
+/** Return positive rate-to-UZS for `currency`, or `null` when a foreign currency rate is missing. */
 export function getPositiveRate(
   currency: CurrencyCode,
   ratesMap: Record<CurrencyCode, number>,
-): number {
+): number | null {
   if (currency === 'UZS') return 1;
   const rate = ratesMap[currency];
-  return Number.isFinite(rate) && rate > 0 ? rate : 1;
+  return Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+/** Parse a positive finite rate entered manually by the user, or return `null`. */
+export function parsePositiveRateInput(raw: string): number | null {
+  const normalized = raw.replace(/\s+/g, '').replace(',', '.');
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/** Derive a deterministic RFC 4122 UUIDv4-formatted ID without requiring WebCrypto. */
+export function deriveDeterministicUuid(seed: string): string {
+  const hashLane = (initial: number, prime: number): number => {
+    let h = initial >>> 0;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, prime) >>> 0;
+    }
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b) >>> 0;
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35) >>> 0;
+    h ^= h >>> 16;
+    return h >>> 0;
+  };
+  const hex =
+    hashLane(0x811c9dc5, 0x01000193).toString(16).padStart(8, '0') +
+    hashLane(0x9e3779b1, 0x85ebca6b).toString(16).padStart(8, '0') +
+    hashLane(0x27d4eb2f, 0xc2b2ae35).toString(16).padStart(8, '0') +
+    hashLane(0x165667b1, 0x27d4eb2f).toString(16).padStart(8, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 /** Convert an amount in `fromCurrency` minor units into `targetCurrency` minor units, or null if rate missing. */
