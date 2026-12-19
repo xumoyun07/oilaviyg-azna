@@ -20,7 +20,7 @@ export default defineConfig({
       srcDir: 'src/client',
       filename: 'sw.ts',
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons/*.svg', 'icons/*.png'],
+      includeManifestIcons: false,
       manifest: {
         name: "Oilaviy G'azna",
         short_name: "G'azna",

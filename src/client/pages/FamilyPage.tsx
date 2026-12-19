@@ -210,41 +210,49 @@ export function FamilyPage({
     });
   }, [ratesByCurrency]);
 
+  const refreshFamilyFromServer = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      if (!isAdminOrOwner || !familyId) return;
+
+      await Promise.all([
+        familyApiInstance
+          .getMembers()
+          .then(async (res) => {
+            if (!isActive()) return;
+            setServerMembers(res.members);
+            await db.members.bulkPut(res.members).catch(() => undefined);
+          })
+          .catch(() => undefined),
+        familyApiInstance
+          .getRates()
+          .then(async (res) => {
+            if (!isActive()) return;
+            await db.rates.bulkPut(res.rates).catch(() => undefined);
+            setRateDrafts((prev) => {
+              const next = { ...prev };
+              for (const row of res.rates) {
+                if (row.currency !== 'UZS') {
+                  next[row.currency] = String(row.rateToUzs);
+                }
+              }
+              return next;
+            });
+          })
+          .catch(() => undefined),
+      ]);
+    },
+    [db, familyApiInstance, familyId, isAdminOrOwner],
+  );
+
   // Refresh members & rates from Worker API when admin/owner opens page
   useEffect(() => {
     if (!isAdminOrOwner || !familyId) return;
     let active = true;
-
-    void familyApiInstance
-      .getMembers()
-      .then(async (res) => {
-        if (!active) return;
-        setServerMembers(res.members);
-        await db.members.bulkPut(res.members).catch(() => undefined);
-      })
-      .catch(() => undefined);
-
-    void familyApiInstance
-      .getRates()
-      .then(async (res) => {
-        if (!active) return;
-        await db.rates.bulkPut(res.rates).catch(() => undefined);
-        setRateDrafts((prev) => {
-          const next = { ...prev };
-          for (const row of res.rates) {
-            if (row.currency !== 'UZS') {
-              next[row.currency] = String(row.rateToUzs);
-            }
-          }
-          return next;
-        });
-      })
-      .catch(() => undefined);
-
+    void refreshFamilyFromServer(() => active);
     return () => {
       active = false;
     };
-  }, [db, familyApiInstance, familyId, isAdminOrOwner]);
+  }, [familyId, isAdminOrOwner, refreshFamilyFromServer]);
 
   const copyText = useCallback(
     async (text: string, key: string) => {
@@ -355,7 +363,14 @@ export function FamilyPage({
     setMemberBusyId(target.id);
     try {
       await familyApiInstance.deleteMember(target.id);
-      await db.members.delete(target.id).catch(() => undefined);
+      const deletedAt = new Date().toISOString();
+      await db.members
+        .update(target.id, {
+          isActive: false,
+          deletedAt,
+          updatedAt: deletedAt,
+        })
+        .catch(() => undefined);
       setServerMembers((prev) =>
         (prev ?? localMembers).filter((m) => m.id !== target.id),
       );
@@ -365,6 +380,13 @@ export function FamilyPage({
       showToast({ message: getErrorMessage(err, t('errors.generic')) });
     } finally {
       setMemberBusyId(null);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    await syncNow();
+    if (isAdminOrOwner) {
+      await refreshFamilyFromServer();
     }
   };
 
@@ -790,7 +812,7 @@ export function FamilyPage({
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void syncNow()}
+                  onClick={() => void handleSyncNow()}
                   loading={syncSnapshot.status === 'syncing'}
                   icon={<RefreshCw size={14} strokeWidth={1.75} />}
                 >

@@ -19,6 +19,10 @@ import { ThemeProvider } from '../../src/client/context/ThemeContext';
 import { createLocalDb, type OilaviyLocalDb } from '../../src/client/db/local-db';
 import { I18nProvider } from '../../src/client/i18n/use-i18n';
 import { FamilyPage } from '../../src/client/pages/FamilyPage';
+import {
+  normalizePrecacheManifest,
+  shouldFetchPrecacheEntry,
+} from '../../src/client/sw-precache';
 import { createAuthApi, createFamilyApi } from '../../src/client/sync/api-client';
 import { SyncManager } from '../../src/client/sync/sync-manager';
 import { buildSeedCategories } from '../../src/shared/default-categories';
@@ -546,5 +550,82 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
 
     await screen.findByRole('heading', { name: 'Oila boshqaruvi' });
     expect(screen.getByText('KRM42X')).toBeInTheDocument();
+  });
+
+  it('soft-deletes removed member locally in Dexie so historical transactions retain displayName', async () => {
+    const db = createTestDb('soft-delete-member');
+    const { members } = await seedUser(db, ADMIN_USER);
+    let serverMembers = [...members];
+    const manager = createManager(db, false);
+
+    const familyFetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      if (url === '/api/family/members' && method === 'GET') {
+        return jsonResponse({ members: serverMembers });
+      }
+      if (url === '/api/family/rates' && method === 'GET') {
+        return jsonResponse({ rates: makeRates() });
+      }
+      if (url === `/api/family/members/${MEMBER_USER.memberId}` && method === 'DELETE') {
+        serverMembers = serverMembers.filter((m) => m.id !== MEMBER_USER.memberId);
+        return jsonResponse({ ok: true });
+      }
+      return jsonResponse({ error: 'Unhandled' }, 500);
+    });
+
+    renderFamilyPage(db, manager, familyFetcher);
+
+    const madinaRow = await screen.findByTestId(`member-row-${MEMBER_USER.memberId}`);
+    fireEvent.click(
+      within(madinaRow).getByRole('button', { name: "A'zoni o'chirish" }),
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: "O'chirish" }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId(`member-row-${MEMBER_USER.memberId}`),
+      ).not.toBeInTheDocument();
+    });
+
+    const softDeleted = await db.members.get(MEMBER_USER.memberId);
+    expect(softDeleted).toBeDefined();
+    expect(softDeleted?.displayName).toBe('Madina');
+    expect(softDeleted?.isActive).toBe(false);
+    expect(softDeleted?.deletedAt).not.toBeNull();
+  });
+
+  it('precache manifest normalization deduplicates duplicate URLs and honors revision updates', () => {
+    const normalized = normalizePrecacheManifest([
+      { url: 'favicon.svg', revision: 'rev-old' },
+      { url: '/favicon.svg', revision: 'rev-new' },
+      { url: 'icons/icon-192.png', revision: 'rev-icon-1' },
+      { url: '/icons/icon-192.png', revision: null },
+      { url: 'assets/app-abc123.js', revision: null },
+    ]);
+
+    expect(normalized).toEqual([
+      { url: '/favicon.svg', revision: 'rev-new' },
+      { url: '/icons/icon-192.png', revision: 'rev-icon-1' },
+      { url: '/assets/app-abc123.js', revision: null },
+    ]);
+
+    expect(
+      shouldFetchPrecacheEntry({ url: '/assets/app-abc123.js', revision: null }, true),
+    ).toBe(false);
+    expect(
+      shouldFetchPrecacheEntry({ url: '/assets/app-abc123.js', revision: null }, false),
+    ).toBe(true);
+    expect(
+      shouldFetchPrecacheEntry({ url: '/index.html', revision: 'rev-2' }, true, 'rev-1'),
+    ).toBe(true);
+    expect(
+      shouldFetchPrecacheEntry({ url: '/index.html', revision: 'rev-2' }, true, 'rev-2'),
+    ).toBe(false);
+    expect(
+      shouldFetchPrecacheEntry({ url: '/index.html', revision: 'rev-2' }, true, undefined),
+    ).toBe(true);
   });
 });
