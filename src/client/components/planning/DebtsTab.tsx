@@ -121,7 +121,7 @@ function DebtCard({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '14px',
+        gap: '16px',
         opacity: isSettled ? 0.72 : 1,
       }}
     >
@@ -278,7 +278,7 @@ function DebtCard({
             variant="secondary"
             size="sm"
             onClick={() => onOpenPayment(debt)}
-            icon={<Plus size={14} strokeWidth={2} />}
+            icon={<Plus size={16} strokeWidth={1.75} />}
           >
             {t('debts.addPaymentAction')}
           </Button>
@@ -312,8 +312,8 @@ function DebtCard({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '12px',
-                    padding: '8px 10px',
-                    borderRadius: '12px',
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-inner)',
                     border: '1px solid var(--border-hairline)',
                     backgroundColor: 'var(--bg-panel)',
                   }}

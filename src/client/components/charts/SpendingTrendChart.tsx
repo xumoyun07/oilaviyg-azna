@@ -19,8 +19,8 @@ export interface SpendingTrendChartProps {
 }
 
 const SVG_W = 640;
-const SVG_H = 224;
-const PAD_LEFT = 66;
+const SVG_H = 256;
+const PAD_LEFT = 68;
 const PAD_RIGHT = 16;
 const PAD_TOP = 16;
 const PAD_BOTTOM = 28;
@@ -335,7 +335,7 @@ export function SpendingTrendChart({
                 textAnchor="end"
                 fontSize="11"
                 fill={axisColor}
-                style={{ fontVariantNumeric: 'tabular-nums' }}
+                style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono)' }}
               >
                 {tick.label}
               </text>
@@ -353,7 +353,7 @@ export function SpendingTrendChart({
                 textAnchor="middle"
                 fontSize="11"
                 fill={axisColor}
-                style={{ fontVariantNumeric: 'tabular-nums' }}
+                style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono)' }}
               >
                 {point.raw.day}
               </text>

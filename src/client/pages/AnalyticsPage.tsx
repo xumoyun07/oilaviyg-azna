@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  Calendar,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
@@ -572,7 +571,7 @@ export function AnalyticsPage({
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
-          gap: '14px',
+          gap: '16px',
         }}
       >
         {/* Total Income */}
@@ -932,16 +931,8 @@ export function AnalyticsPage({
             gap: '10px',
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Calendar
-                size={16}
-                strokeWidth={1.75}
-                style={{ color: 'var(--accent-editorial)' }}
-                aria-hidden="true"
-              />
-              <h2 className="og-subheading">{t('analytics.dailyCalendar')}</h2>
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <h2 className="og-subheading">{t('analytics.dailyCalendar')}</h2>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
               {t('analytics.selectDayHint')}
             </span>
@@ -1158,18 +1149,13 @@ export function AnalyticsPage({
             </p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table
-                style={{
-                  width: '100%',
-                  borderCollapse: 'collapse',
-                  minWidth: '520px',
-                }}
-              >
+              <table className="og-table">
                 <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border-hairline)' }}>
+                  <tr>
                     <th
+                      scope="col"
                       style={{
-                        padding: '10px 8px 10px 0',
+                        padding: '12px 8px 12px 0',
                         textAlign: 'left',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -1179,8 +1165,9 @@ export function AnalyticsPage({
                       {t('feed.filterByMember')}
                     </th>
                     <th
+                      scope="col"
                       style={{
-                        padding: '10px 8px',
+                        padding: '12px 8px',
                         textAlign: 'right',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -1190,8 +1177,9 @@ export function AnalyticsPage({
                       {t('tx.income')}
                     </th>
                     <th
+                      scope="col"
                       style={{
-                        padding: '10px 8px',
+                        padding: '12px 8px',
                         textAlign: 'right',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -1201,8 +1189,9 @@ export function AnalyticsPage({
                       {t('tx.expense')}
                     </th>
                     <th
+                      scope="col"
                       style={{
-                        padding: '10px 8px',
+                        padding: '12px 8px',
                         textAlign: 'right',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -1212,8 +1201,9 @@ export function AnalyticsPage({
                       {t('analytics.countColumn')}
                     </th>
                     <th
+                      scope="col"
                       style={{
-                        padding: '10px 0 10px 8px',
+                        padding: '12px 0 12px 8px',
                         textAlign: 'right',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -1238,12 +1228,7 @@ export function AnalyticsPage({
                       effectiveRateToUzs,
                     );
                     return (
-                      <tr
-                        key={item.memberId}
-                        style={{
-                          borderBottom: '1px solid var(--border-hairline)',
-                        }}
-                      >
+                      <tr key={item.memberId}>
                         <td
                           style={{
                             padding: '12px 8px 12px 0',

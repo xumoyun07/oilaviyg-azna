@@ -5,10 +5,7 @@ import {
   Download,
   KeyRound,
   Moon,
-  ShieldCheck,
   Sun,
-  Users,
-  WifiOff,
 } from 'lucide-react';
 import type { Locale, SessionUser } from '../../shared/types';
 import { useSession } from '../context/SessionContext';
@@ -30,10 +27,15 @@ const AUTH_COPY: Record<
   Locale,
   {
     downloadTxt: string;
-    pillars: Array<{ title: string; detail: string }>;
     passwordHint: string;
     pinHint: string;
     loginHint: string;
+    specimenPeriod: string;
+    specimenStatus: string;
+    specimenBalanceLabel: string;
+    specimenBalanceValue: string;
+    specimenRows: Array<{ title: string; meta: string; amount: string; eq?: string }>;
+    specimenFoot: string;
   }
 > = {
   uz: {
@@ -41,60 +43,63 @@ const AUTH_COPY: Record<
     passwordHint: 'Kamida 8 ta belgi',
     pinHint: '4–6 ta raqam',
     loginHint: "Bo'sh joylarsiz kamida 2 ta belgi",
-    pillars: [
+    specimenPeriod: 'Dekabr daftari',
+    specimenStatus: 'Oflayn tayyor',
+    specimenBalanceLabel: 'Oy qoldig‘i',
+    specimenBalanceValue: "6 420 000 so'm",
+    specimenRows: [
+      { title: 'Oziq-ovqat', meta: 'Chorsu bozor · Naqd', amount: "-185 000 so'm" },
+      { title: 'Muddatli to‘lov', meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
       {
-        title: 'Oflayn-birinchi',
-        detail: "Bozorda va yo'lda ham darhol ishlaydi; tarmoq qaytishi bilan sinxronlanadi.",
-      },
-      {
-        title: "4 valyuta bog'lanishi",
-        detail: "UZS, USD, RUB va EUR bo'yicha Markaziy bank hamda shaxsiy kurslar.",
-      },
-      {
-        title: "Oila uchun qulay kirish",
-        detail: "Taklifnoma havolasi va 4–6 raqamli PIN orqali xavfsiz qo'shilish.",
+        title: "Yozgi ta'til",
+        meta: 'Oila maqsadi · Karta',
+        amount: '-$150.00',
+        eq: "≈ 1 927 500 so'm",
       },
     ],
+    specimenFoot: 'Oflayn IndexedDB sinxronlash · Markaziy bank + shaxsiy kurslar · PIN taklifnoma',
   },
   ru: {
     downloadTxt: 'Скачать (.txt)',
     passwordHint: 'Минимум 8 символов',
     pinHint: '4–6 цифр',
     loginHint: 'Минимум 2 символа без пробелов',
-    pillars: [
+    specimenPeriod: 'Семейный гроссбух',
+    specimenStatus: 'Работает офлайн',
+    specimenBalanceLabel: 'Остаток месяца',
+    specimenBalanceValue: "6 420 000 so'm",
+    specimenRows: [
+      { title: 'Продукты', meta: 'Базар Чорсу · Наличные', amount: "-185 000 so'm" },
+      { title: 'Рассрочка', meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
       {
-        title: 'Сначала офлайн',
-        detail: 'Записи работают без интернета и автоматически синхронизируются при подключении.',
-      },
-      {
-        title: 'Связка 4 валют',
-        detail: 'UZS, USD, RUB и EUR с курсами ЦБ РУз и семейными переопределениями.',
-      },
-      {
-        title: 'Удобно для всей семьи',
-        detail: 'Приглашение по одноразовой ссылке и быстрый вход по 4–6 значному PIN.',
+        title: 'Летний отпуск',
+        meta: 'Цель семьи · Карта',
+        amount: '-$150.00',
+        eq: "≈ 1 927 500 so'm",
       },
     ],
+    specimenFoot: 'Офлайн-база IndexedDB · Курсы ЦБ РУз и свои · Вход семьи по PIN',
   },
   en: {
     downloadTxt: 'Download (.txt)',
     passwordHint: 'At least 8 characters',
     pinHint: '4–6 digits',
     loginHint: 'At least 2 characters, no spaces',
-    pillars: [
+    specimenPeriod: 'Household Ledger',
+    specimenStatus: 'Offline ready',
+    specimenBalanceLabel: 'Monthly Remaining',
+    specimenBalanceValue: "6 420 000 so'm",
+    specimenRows: [
+      { title: 'Groceries', meta: 'Chorsu market · Cash', amount: "-185 000 so'm" },
+      { title: 'Installment', meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
       {
-        title: 'Offline-first ledger',
-        detail: 'Log expenses anywhere with instant IndexedDB persistence and automatic sync.',
-      },
-      {
-        title: 'Four-currency engine',
-        detail: 'Native UZS, USD, RUB, and EUR tracking with CBU rates and custom overrides.',
-      },
-      {
-        title: 'Zero-friction family access',
-        detail: 'Invite family members with a single-use link and a 4–6 digit PIN.',
+        title: 'Summer trip',
+        meta: 'Family goal · Card',
+        amount: '-$150.00',
+        eq: "≈ 1 927 500 so'm",
       },
     ],
+    specimenFoot: 'Offline IndexedDB sync · CBU + custom family rates · Single-use PIN invites',
   },
 };
 
@@ -317,19 +322,16 @@ export function AuthPage(): React.ReactElement {
     }
   };
 
-  const pillarIcons = [WifiOff, ShieldCheck, Users];
-
   return (
     <div className="og-shell">
       <header className="og-header">
         <div className="og-header__inner">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
             <BrandMark />
             <span
               style={{
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: '15px',
-                letterSpacing: '-0.01em',
                 color: 'var(--text-heading)',
               }}
             >
@@ -379,67 +381,189 @@ export function AuthPage(): React.ReactElement {
           alignItems: 'center',
         }}
       >
-        {/* Editorial Left Column */}
-        <section style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <h1 className="og-display-hero" style={{ maxWidth: '22ch' }}>
-              {t('app.tagline')}
-            </h1>
-          </div>
+        {/* Editorial Left Column + Live Household Ledger Specimen */}
+        <section style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          <h1 className="og-display-hero" style={{ maxWidth: '22ch' }}>
+            {t('app.tagline')}
+          </h1>
 
+          {/* Real Product Ledger Specimen (theme-aware Shares Light / Slash Dark) */}
           <div
+            className="og-card og-card--bordered"
+            aria-hidden="true"
             style={{
+              padding: '20px 24px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '18px',
-              paddingTop: '8px',
+              gap: '16px',
             }}
           >
-            {copy.pillars.map((pillar, idx) => {
-              const Icon = pillarIcons[idx] ?? ShieldCheck;
-              return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-heading)' }}>
+                {copy.specimenPeriod}
+              </span>
+              <span
+                className="tabular-nums"
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '12px',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                UZS · USD · RUB · EUR
+              </span>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'space-between',
+                gap: '16px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  {copy.specimenBalanceLabel}
+                </span>
+                <span
+                  className="og-display-kpi tabular-nums"
+                  style={{ fontSize: '28px' }}
+                >
+                  {copy.specimenBalanceValue}
+                </span>
+              </div>
+
+              <svg
+                width="132"
+                height="40"
+                viewBox="0 0 132 40"
+                fill="none"
+                style={{ flexShrink: 0 }}
+              >
+                <line
+                  x1="0"
+                  y1="36"
+                  x2="132"
+                  y2="8"
+                  stroke="var(--chart-pace)"
+                  strokeWidth="1.25"
+                  strokeDasharray="4 4"
+                />
+                <path
+                  d="M2 35 L24 31 L46 27 L68 23 L90 17 L112 14 L130 10"
+                  stroke="var(--chart-stroke)"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle
+                  cx="130"
+                  cy="10"
+                  r="3.5"
+                  fill="var(--chart-dot-fill)"
+                  stroke="var(--chart-dot-stroke)"
+                  strokeWidth="1.5"
+                />
+              </svg>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                borderTop: '1px solid var(--border-hairline)',
+              }}
+            >
+              {copy.specimenRows.map((row, idx) => (
                 <div
-                  key={pillar.title}
+                  key={row.title}
                   style={{
                     display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '14px',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '12px 0',
+                    borderTop:
+                      idx > 0 ? '1px solid var(--border-hairline)' : undefined,
                   }}
                 >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                    <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-heading)' }}>
+                      {row.title}
+                    </span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      {row.meta}
+                    </span>
+                  </div>
                   <div
                     style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '9999px',
-                      border: '1px solid var(--border-hairline)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--accent-editorial)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-end',
+                      gap: '2px',
                       flexShrink: 0,
                     }}
-                    aria-hidden="true"
                   >
-                    <Icon size={16} strokeWidth={1.75} />
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <span
-                      style={{
-                        fontSize: '15px',
-                        fontWeight: 600,
-                        color: 'var(--text-heading)',
-                      }}
+                      className="tabular-nums"
+                      style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-heading)' }}
                     >
-                      {pillar.title}
+                      {row.amount}
                     </span>
-                    <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                      {pillar.detail}
-                    </span>
+                    {row.eq ? (
+                      <span
+                        className="tabular-nums"
+                        style={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '11px',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {row.eq}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                paddingTop: '12px',
+                borderTop: '1px solid var(--border-hairline)',
+                fontSize: '12px',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span
+                style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '9999px',
+                  backgroundColor: 'var(--sem-positive)',
+                  flexShrink: 0,
+                }}
+              />
+              <span>{copy.specimenStatus}</span>
+            </div>
           </div>
+
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', maxWidth: '60ch' }}>
+            {copy.specimenFoot}
+          </p>
         </section>
 
         {/* Auth Card */}

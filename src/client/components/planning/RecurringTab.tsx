@@ -561,7 +561,7 @@ export function RecurringTab({
             size="sm"
             disabled={!liveData}
             onClick={openCreateModal}
-            icon={<Plus size={15} strokeWidth={2} />}
+            icon={<Plus size={16} strokeWidth={1.75} />}
           >
             {t('recurring.addRecurring')}
           </Button>
@@ -581,7 +581,7 @@ export function RecurringTab({
                   variant="primary"
                   disabled={!liveData}
                   onClick={openCreateModal}
-                  icon={<Plus size={16} strokeWidth={2} />}
+                  icon={<Plus size={16} strokeWidth={1.75} />}
                 >
                   {t('recurring.addRecurring')}
                 </Button>
@@ -627,7 +627,7 @@ export function RecurringTab({
                       style={{
                         width: '38px',
                         height: '38px',
-                        borderRadius: '12px',
+                        borderRadius: 'var(--radius-inner)',
                         border: '1px solid var(--border-hairline)',
                         backgroundColor: 'var(--bg-page)',
                         display: 'inline-flex',
@@ -711,7 +711,7 @@ export function RecurringTab({
                           variant="primary"
                           size="sm"
                           onClick={() => openConfirmModal(template)}
-                          icon={<Check size={14} strokeWidth={2} />}
+                          icon={<Check size={14} strokeWidth={1.75} />}
                         >
                           {t('recurring.markPaid')}
                         </Button>

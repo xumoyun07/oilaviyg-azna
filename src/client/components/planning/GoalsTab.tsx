@@ -549,7 +549,7 @@ export function GoalsTab({
             size="sm"
             disabled={!liveData}
             onClick={openCreateGoalModal}
-            icon={<Plus size={15} strokeWidth={2} />}
+            icon={<Plus size={16} strokeWidth={1.75} />}
           >
             {t('goals.addGoal')}
           </Button>
@@ -569,7 +569,7 @@ export function GoalsTab({
                   variant="primary"
                   disabled={!liveData}
                   onClick={openCreateGoalModal}
-                  icon={<Plus size={16} strokeWidth={2} />}
+                  icon={<Plus size={16} strokeWidth={1.75} />}
                 >
                   {t('goals.addGoal')}
                 </Button>
@@ -782,7 +782,7 @@ export function GoalsTab({
                               justifyContent: 'space-between',
                               gap: '12px',
                               padding: '8px 10px',
-                              borderRadius: '12px',
+                              borderRadius: 'var(--radius-inner)',
                               border: '1px solid var(--border-hairline)',
                               backgroundColor: 'var(--bg-panel)',
                             }}

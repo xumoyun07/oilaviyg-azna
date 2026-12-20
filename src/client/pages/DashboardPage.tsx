@@ -2,15 +2,9 @@ import React, { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'wouter';
 import {
-  AlertTriangle,
-  ArrowDownLeft,
   ArrowRight,
-  ArrowUpRight,
-  CalendarClock,
-  PiggyBank,
   Plus,
   Target,
-  Wallet,
 } from 'lucide-react';
 import {
   computeMonthlySummary,
@@ -476,48 +470,33 @@ export function DashboardPage({
       >
         {/* 1. Total Income */}
         <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              {t('dashboard.monthlyIncome')}
-            </span>
-            <ArrowDownLeft
-              size={16}
-              strokeWidth={1.75}
-              style={{ color: 'var(--sem-positive)' }}
-              aria-hidden="true"
-            />
-          </div>
+          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+            {t('dashboard.monthlyIncome')}
+          </span>
           <div
             className="og-display-kpi og-kpi-figure tabular-nums"
             style={{ overflowWrap: 'anywhere' }}
           >
             {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <div className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
             {savingsRatePct !== null
               ? `${t('analytics.savingsRate')}: ${savingsRatePct}%`
               : formatMonth(currentMonthKey)}
           </div>
         </Card>
 
-        {/* 2. Total Expense (+ savings sub-caption & MoM delta badge) */}
+        {/* 2. Total Expense (+ savings sub-caption & MoM delta badge with reference) */}
         <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
               {t('dashboard.monthlyExpense')}
             </span>
             {momDeltaBadge ? (
               <Badge tone={momDeltaBadge.tone} size="sm">
-                {momDeltaBadge.label}
+                {momDeltaBadge.label} · {t('analytics.vsPrevMonth')}
               </Badge>
-            ) : (
-              <ArrowUpRight
-                size={16}
-                strokeWidth={1.75}
-                style={{ color: 'var(--text-muted)' }}
-                aria-hidden="true"
-              />
-            )}
+            ) : null}
           </div>
           <div
             className="og-display-kpi og-kpi-figure tabular-nums"
@@ -527,7 +506,7 @@ export function DashboardPage({
           </div>
           <div
             className="tabular-nums"
-            style={{ fontSize: '12px', color: 'var(--text-muted)', minHeight: '18px' }}
+            style={{ fontSize: '12px', color: 'var(--text-muted)', minHeight: '16px' }}
           >
             {summary.savingsDepositUzsMinor > 0
               ? t('dashboard.ofWhichToGoals', {
@@ -545,22 +524,9 @@ export function DashboardPage({
 
         {/* 3. Net Remaining Balance */}
         <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              {t('dashboard.netBalance')}
-            </span>
-            <Wallet
-              size={16}
-              strokeWidth={1.75}
-              style={{
-                color:
-                  summary.netBalanceUzsMinor >= 0
-                    ? 'var(--sem-positive)'
-                    : 'var(--sem-danger)',
-              }}
-              aria-hidden="true"
-            />
-          </div>
+          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+            {t('dashboard.netBalance')}
+          </span>
           <div
             className="og-display-kpi og-kpi-figure tabular-nums"
             style={{
@@ -580,17 +546,9 @@ export function DashboardPage({
 
         {/* 4. Safe Daily Allowance (or Daily Average) */}
         <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              {safeDailyDisplay.label}
-            </span>
-            <Target
-              size={16}
-              strokeWidth={1.75}
-              style={{ color: 'var(--accent-editorial)' }}
-              aria-hidden="true"
-            />
-          </div>
+          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+            {safeDailyDisplay.label}
+          </span>
           <div
             className="og-display-kpi og-kpi-figure tabular-nums"
             style={{ overflowWrap: 'anywhere' }}
@@ -639,41 +597,29 @@ export function DashboardPage({
         />
       </Card>
 
-      {/* Actionable Highlights Row (hidden for own-scoped non-admin) */}
+      {/* Actionable Highlights Row (asymmetric editorial split, hidden for own-scoped non-admin) */}
       {!isOwnRestricted ? (
         <div
           data-testid="dashboard-highlights-row"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
-            gap: '16px',
-          }}
+          className="og-dashboard-split"
         >
           {/* Left: Upcoming / Overdue Recurring Bills */}
           <Card
             variant="bordered"
             padding="md"
-            style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+            style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
           >
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '10px',
+                gap: '12px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CalendarClock
-                  size={16}
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--accent-editorial)' }}
-                  aria-hidden="true"
-                />
-                <h2 className="og-subheading" style={{ fontSize: '16px' }}>
-                  {t('dashboard.upcomingBills')}
-                </h2>
-              </div>
+              <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+                {t('dashboard.upcomingBills')}
+              </h2>
 
               <Link
                 href="/planning"
@@ -811,26 +757,18 @@ export function DashboardPage({
             style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
           >
             {/* Budget Alerts */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '10px',
+                  gap: '12px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <AlertTriangle
-                    size={16}
-                    strokeWidth={1.75}
-                    style={{ color: 'var(--accent-editorial)' }}
-                    aria-hidden="true"
-                  />
-                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
-                    {t('dashboard.budgetAlerts')}
-                  </h2>
-                </div>
+                <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+                  {t('dashboard.budgetAlerts')}
+                </h2>
                 <Link
                   href="/planning"
                   style={{
@@ -860,9 +798,9 @@ export function DashboardPage({
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: '10px',
-                          padding: '8px 10px',
-                          borderRadius: '12px',
+                          gap: '12px',
+                          padding: '8px 12px',
+                          borderRadius: 'var(--radius-inner)',
                           border: '1px solid var(--border-hairline)',
                           backgroundColor: 'var(--bg-panel)',
                         }}
@@ -908,26 +846,18 @@ export function DashboardPage({
             <div style={{ borderTop: '1px solid var(--border-hairline)' }} />
 
             {/* Active Savings Goals */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '10px',
+                  gap: '12px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <PiggyBank
-                    size={16}
-                    strokeWidth={1.75}
-                    style={{ color: 'var(--accent-editorial)' }}
-                    aria-hidden="true"
-                  />
-                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
-                    {t('dashboard.activeGoals')}
-                  </h2>
-                </div>
+                <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+                  {t('dashboard.activeGoals')}
+                </h2>
                 <Link
                   href="/planning"
                   style={{
@@ -1062,7 +992,7 @@ export function DashboardPage({
                   variant="primary"
                   size="sm"
                   onClick={onQuickAdd}
-                  icon={<Plus size={15} strokeWidth={2} />}
+                  icon={<Plus size={16} strokeWidth={1.75} />}
                 >
                   {t('tx.addTransaction')}
                 </Button>

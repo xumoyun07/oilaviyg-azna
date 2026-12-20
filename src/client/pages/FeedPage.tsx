@@ -851,8 +851,6 @@ export function FeedPage({
                     fontSize: '13px',
                     fontWeight: 600,
                     color: 'var(--text-secondary)',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
                   }}
                 >
                   {formatDayHeader(group.date)}
@@ -918,7 +916,7 @@ export function FeedPage({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '12px',
-                        padding: '14px 16px',
+                        padding: '12px 16px',
                         borderTop:
                           idx > 0 ? '1px solid var(--border-hairline)' : undefined,
                         cursor: allowed && onEditTransaction ? 'pointer' : 'default',

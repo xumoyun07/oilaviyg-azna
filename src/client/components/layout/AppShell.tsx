@@ -266,9 +266,8 @@ export function AppShell({
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <span
                 style={{
-                  fontWeight: 700,
+                  fontWeight: 600,
                   fontSize: '15px',
-                  letterSpacing: '-0.01em',
                   color: 'var(--text-heading)',
                   whiteSpace: 'nowrap',
                 }}
@@ -366,7 +365,7 @@ export function AppShell({
               size="sm"
               onClick={onQuickAdd}
               title={`${t('app.add')} (N)`}
-              icon={<Plus size={15} strokeWidth={2} />}
+              icon={<Plus size={16} strokeWidth={1.75} />}
             >
               {t('app.add')}
             </Button>
@@ -448,7 +447,7 @@ export function AppShell({
           onClick={onQuickAdd}
           aria-label={t('nav.quickAdd')}
         >
-          <Plus size={20} strokeWidth={2} aria-hidden="true" />
+          <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
 
         {mobileNavRight.map((item) => {

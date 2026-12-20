@@ -116,7 +116,7 @@ function BudgetProgressCard({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '14px',
+        gap: '16px',
       }}
     >
       <div
@@ -131,9 +131,9 @@ function BudgetProgressCard({
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '12px',
+              width: '36px',
+              height: '36px',
+              borderRadius: 'var(--radius-inner)',
               border: '1px solid var(--border-hairline)',
               backgroundColor: 'var(--bg-page)',
               display: 'inline-flex',
@@ -607,7 +607,7 @@ export function BudgetsTab({
               size="sm"
               disabled={!liveData}
               onClick={openCreateModal}
-              icon={<Plus size={15} strokeWidth={2} />}
+              icon={<Plus size={16} strokeWidth={1.75} />}
             >
               {t('budgets.addLimit')}
             </Button>
@@ -634,7 +634,7 @@ export function BudgetsTab({
                   variant="primary"
                   disabled={!liveData}
                   onClick={openCreateModal}
-                  icon={<Plus size={16} strokeWidth={2} />}
+                  icon={<Plus size={16} strokeWidth={1.75} />}
                 >
                   {t('budgets.addLimit')}
                 </Button>

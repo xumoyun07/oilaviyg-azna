@@ -74,11 +74,9 @@ export function MonthCalendarGrid({
             style={{
               padding: '4px 6px',
               textAlign: 'center',
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.04em',
+              fontSize: '12px',
+              fontWeight: 500,
               color: 'var(--text-muted)',
-              textTransform: 'uppercase',
             }}
           >
             {dayName}

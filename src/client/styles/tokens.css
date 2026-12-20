@@ -55,6 +55,7 @@
   --selection-text: #1f1f1f;
 
   --radius-card: 36px;
+  --radius-inner: 16px;
   --radius-panel: 24px;
   --radius-input: 16px;
   --radius-input-box: 16px;
@@ -162,6 +163,7 @@
   --selection-text: #ffffff;
 
   --radius-card: 10px;
+  --radius-inner: 6px;
   --radius-panel: 10px;
   --radius-input: 9999px;
   --radius-input-box: 12px;
