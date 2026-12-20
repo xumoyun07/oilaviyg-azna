@@ -581,7 +581,7 @@ export function AnalyticsPage({
           </span>
           <span
             className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'anywhere' }}
+            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'break-word' }}
           >
             {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
           </span>
@@ -594,7 +594,7 @@ export function AnalyticsPage({
           </span>
           <span
             className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'anywhere' }}
+            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'break-word' }}
           >
             {formatMoney(expenseDisplayMinor, effectiveCurrency, locale)}
           </span>
@@ -634,7 +634,7 @@ export function AnalyticsPage({
           </span>
           <span
             className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'anywhere' }}
+            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'break-word' }}
           >
             {formatMoney(dailyAvgDisplayMinor, effectiveCurrency, locale)}
           </span>
@@ -668,7 +668,7 @@ export function AnalyticsPage({
                 className="og-display-kpi og-kpi-figure tabular-nums"
                 style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', color: 'var(--text-muted)' }}
               >
-                —
+                --
               </span>
             )}
           </div>

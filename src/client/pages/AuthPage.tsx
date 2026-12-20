@@ -57,7 +57,7 @@ const AUTH_COPY: Record<
         eq: "≈ 1 927 500 so'm",
       },
     ],
-    specimenFoot: 'Oflayn IndexedDB sinxronlash · Markaziy bank + shaxsiy kurslar · PIN taklifnoma',
+    specimenFoot: 'Oflayn IndexedDB sinxronlash, Markaziy bank va shaxsiy kurslar, PIN taklifnoma',
   },
   ru: {
     downloadTxt: 'Скачать (.txt)',
@@ -78,7 +78,7 @@ const AUTH_COPY: Record<
         eq: "≈ 1 927 500 so'm",
       },
     ],
-    specimenFoot: 'Офлайн-база IndexedDB · Курсы ЦБ РУз и свои · Вход семьи по PIN',
+    specimenFoot: 'Офлайн-база IndexedDB, курсы ЦБ РУз и свои, вход семьи по PIN',
   },
   en: {
     downloadTxt: 'Download (.txt)',
@@ -99,7 +99,7 @@ const AUTH_COPY: Record<
         eq: "≈ 1 927 500 so'm",
       },
     ],
-    specimenFoot: 'Offline IndexedDB sync · CBU + custom family rates · Single-use PIN invites',
+    specimenFoot: 'Offline IndexedDB sync, CBU and custom family rates, single-use PIN invites',
   },
 };
 
@@ -413,12 +413,18 @@ export function AuthPage(): React.ReactElement {
               <span
                 className="tabular-nums"
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
                   fontFamily: 'var(--font-mono)',
                   fontSize: '12px',
                   color: 'var(--text-muted)',
                 }}
               >
-                UZS · USD · RUB · EUR
+                <span>UZS</span>
+                <span>USD</span>
+                <span>RUB</span>
+                <span>EUR</span>
               </span>
             </div>
 
