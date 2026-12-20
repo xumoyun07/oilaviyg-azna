@@ -346,7 +346,21 @@ export function RecurringTab({
       payload: { deletedAt: nowIso },
       clientUpdatedAt: nowIso,
     });
-    showToast({ message: t('recurring.deleted') });
+    showToast({
+      message: t('recurring.deleted'),
+      actionLabel: t('tx.undo'),
+      durationMs: 5000,
+      onAction: () => {
+        const restoredAt = new Date().toISOString();
+        void sync.writeLocalAndQueue({
+          entityType: 'recurring_payment',
+          entityId: tpl.id,
+          action: 'upsert',
+          payload: { ...tpl, deletedAt: null, updatedAt: restoredAt },
+          clientUpdatedAt: restoredAt,
+        });
+      },
+    });
   };
 
   const handleConfirmPaid = async (event: React.FormEvent) => {

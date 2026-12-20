@@ -580,18 +580,11 @@ export function QuickEntryModal({
                   disabled={isLinkedEdit}
                   onClick={() => handleCurrencySelect(code)}
                   className="og-pill-control tabular-nums"
-                  style={{
-                    ...(selected
-                      ? {
-                          backgroundColor: 'var(--cta-bg)',
-                          color: 'var(--cta-text)',
-                          borderColor: 'var(--cta-bg)',
-                        }
-                      : {}),
-                    ...(isLinkedEdit
+                  style={
+                    isLinkedEdit
                       ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
-                      : {}),
-                  }}
+                      : undefined
+                  }
                 >
                   {code}
                 </button>
@@ -837,13 +830,6 @@ export function QuickEntryModal({
                       flex: 1,
                       justifyContent: 'center',
                       height: '38px',
-                      ...(selected
-                        ? {
-                            backgroundColor: 'var(--cta-bg)',
-                            color: 'var(--cta-text)',
-                            borderColor: 'var(--cta-bg)',
-                          }
-                        : {}),
                     }}
                   >
                     {opt.label}

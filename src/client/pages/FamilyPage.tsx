@@ -614,18 +614,19 @@ export function FamilyPage({
           gap: '16px',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <span className="og-eyebrow">{user.familyName}</span>
-          <h1 className="og-display-hero">{t('family.title')}</h1>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <h1 className="og-page-title">{t('family.title')}</h1>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
               flexWrap: 'wrap',
-              marginTop: '4px',
             }}
           >
+            <Badge tone="neutral" size="md">
+              {user.familyName}
+            </Badge>
             <Badge tone="neutral" size="md">
               {user.displayName}
             </Badge>

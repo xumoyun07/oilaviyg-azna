@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
   AlertTriangle,
@@ -109,6 +109,35 @@ export function AppShell({
     setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleGlobalShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key !== 'n' && event.key !== 'N' && event.key !== '+') {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
+      event.preventDefault();
+      onQuickAdd();
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, [onQuickAdd]);
+
   const handleLocaleChange = (nextLocale: Locale) => {
     setLocale(nextLocale);
     void updateLocalPreferences({ locale: nextLocale });
@@ -218,6 +247,9 @@ export function AppShell({
 
   return (
     <div className="og-shell">
+      <a href="#og-main-content" className="og-skip-link">
+        {t('app.skipToContent')}
+      </a>
       <header className="og-header">
         <div className="og-header__inner">
           {/* Brand */}
@@ -262,7 +294,7 @@ export function AppShell({
 
           {/* Desktop Center Navigation */}
           <nav
-            aria-label="Primary navigation"
+            aria-label={t('nav.primaryLabel')}
             className="og-nav-desktop og-desktop-only"
           >
             {navItems.map((item) => {
@@ -333,6 +365,7 @@ export function AppShell({
               variant="primary"
               size="sm"
               onClick={onQuickAdd}
+              title={`${t('app.add')} (N)`}
               icon={<Plus size={15} strokeWidth={2} />}
             >
               {t('app.add')}
@@ -385,10 +418,12 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="og-main">{children}</main>
+      <main id="og-main-content" tabIndex={-1} className="og-main">
+        {children}
+      </main>
 
       {/* Mobile Bottom Navigation */}
-      <div role="region" aria-label="Mobile navigation" className="og-bottom-nav">
+      <div role="region" aria-label={t('nav.mobileLabel')} className="og-bottom-nav">
         {mobileNavLeft.map((item) => {
           const Icon = item.icon;
           const active = isRouteActive(item.href);

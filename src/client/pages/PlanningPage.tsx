@@ -81,10 +81,11 @@ export function PlanningPage({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span className="og-eyebrow">{user?.familyName ?? t('app.name')}</span>
-          <h1 className="og-display-hero">{t('planning.title')}</h1>
-          <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            {t('planning.subtitle')}
+          <h1 className="og-page-title">{t('planning.title')}</h1>
+          <p className="og-page-meta" style={{ maxWidth: '65ch' }}>
+            {user?.familyName
+              ? `${user.familyName} · ${t('planning.subtitle')}`
+              : t('planning.subtitle')}
           </p>
         </div>
 

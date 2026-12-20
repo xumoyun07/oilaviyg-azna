@@ -2,7 +2,7 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Shares Light — Ivory terminal with violet pulse */
+  /* Shares Light — Ivory terminal with violet pulse (WCAG AA calibrated) */
   --bg-page: #ffffff;
   --bg-card: #f6f6f6;
   --bg-panel: #f6f6f6;
@@ -13,14 +13,14 @@
   --border-hairline: #e7e7e7;
   --border-card: transparent;
   --border-strong: #b0b0b0;
-  --border-input: #e7e7e7;
+  --border-input: #d8d8d8;
   --border-focus: #594ff4;
 
   --text-heading: #1f1f1f;
   --text-primary: #1f1f1f;
-  --text-secondary: #5d5d5d;
-  --text-muted: #888888;
-  --text-subtle: #b0b0b0;
+  --text-secondary: #525252;
+  --text-muted: #6b6b6b;
+  --text-subtle: #9a9a9a;
   --text-inverse: #ffffff;
 
   --cta-bg: #594ff4;
@@ -30,8 +30,29 @@
   --ghost-text: #594ff4;
   --accent-editorial: #594ff4;
   --accent-subtle-bg: rgba(89, 79, 244, 0.08);
+
+  /* Subdued active filter/currency chip tokens — preserves primary CTA scarcity */
+  --pill-active-bg: rgba(89, 79, 244, 0.1);
+  --pill-active-text: #463cd6;
+  --pill-active-border: rgba(89, 79, 244, 0.42);
+
+  /* Chart, Calendar Heatmap & Browser Surface Tokens */
   --chart-stroke: #594ff4;
   --chart-gradient: linear-gradient(90deg, #594ff4, #594ff4);
+  --chart-grid: #e7e7e7;
+  --chart-axis: #6b6b6b;
+  --chart-pace: #9a9a9a;
+  --chart-dot-fill: #594ff4;
+  --chart-dot-stroke: #ffffff;
+  --calendar-cell-bg: #ffffff;
+  --calendar-selected-bg: rgba(89, 79, 244, 0.12);
+  --calendar-selected-border: #594ff4;
+  --calendar-heat-rgb: 89, 79, 244;
+  --calendar-heat-base: 0.04;
+  --calendar-heat-range: 0.14;
+  --calendar-heat-border: #dcdcf2;
+  --selection-bg: rgba(89, 79, 244, 0.18);
+  --selection-text: #1f1f1f;
 
   --radius-card: 36px;
   --radius-panel: 24px;
@@ -43,20 +64,19 @@
 
   --font-display: 'Manrope Variable', 'Manrope', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: 'Manrope Variable', 'Manrope', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-display-weight: 700;
   --tracking-display: -0.02em;
-  --tracking-eyebrow: 0.075em;
-  --eyebrow-transform: uppercase;
 
-  --sem-positive: #1a8a6e;
-  --sem-positive-bg: rgba(26, 138, 110, 0.08);
-  --sem-positive-border: rgba(26, 138, 110, 0.28);
-  --sem-warning: #b45309;
-  --sem-warning-bg: rgba(180, 83, 9, 0.08);
-  --sem-warning-border: rgba(180, 83, 9, 0.28);
-  --sem-danger: #c23b3b;
-  --sem-danger-bg: rgba(194, 59, 59, 0.08);
-  --sem-danger-border: rgba(194, 59, 59, 0.28);
+  --sem-positive: #147a60;
+  --sem-positive-bg: rgba(20, 122, 96, 0.08);
+  --sem-positive-border: rgba(20, 122, 96, 0.28);
+  --sem-warning: #9a4406;
+  --sem-warning-bg: rgba(154, 68, 6, 0.08);
+  --sem-warning-border: rgba(154, 68, 6, 0.28);
+  --sem-danger: #b83232;
+  --sem-danger-bg: rgba(184, 50, 50, 0.08);
+  --sem-danger-border: rgba(184, 50, 50, 0.28);
 
   --backdrop-modal: rgba(31, 31, 31, 0.45);
   --page-max-width: 1216px;
@@ -84,7 +104,7 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Slash Dark — Midnight vault with gilded ledger lines */
+  /* Slash Dark — Midnight vault with gilded ledger lines (WCAG AA calibrated) */
   --bg-page: #08080a;
   --bg-card: #040406;
   --bg-panel: #121317;
@@ -100,9 +120,9 @@
 
   --text-heading: #ffffff;
   --text-primary: #e2e3e9;
-  --text-secondary: #9194a1;
-  --text-muted: #5e616e;
-  --text-subtle: #464853;
+  --text-secondary: #acafb9;
+  --text-muted: #8b8e9c;
+  --text-subtle: #5e616e;
   --text-inverse: #000000;
 
   --cta-bg: #ffffff;
@@ -111,7 +131,14 @@
   --ghost-border: #777a88;
   --ghost-text: #ffffff;
   --accent-editorial: #cc9166;
-  --accent-subtle-bg: rgba(204, 145, 102, 0.1);
+  --accent-subtle-bg: rgba(204, 145, 102, 0.12);
+
+  /* Subdued active filter/currency chip tokens — keeps Paper White fill scarce */
+  --pill-active-bg: #1c1d22;
+  --pill-active-text: #ffffff;
+  --pill-active-border: #acafb9;
+
+  /* Chart, Calendar Heatmap & Browser Surface Tokens */
   --chart-stroke: #ae9357;
   --chart-gradient: linear-gradient(
     103deg,
@@ -119,6 +146,20 @@
     rgb(255, 240, 204) 40%,
     rgb(174, 147, 87) 70%
   );
+  --chart-grid: #1c1d22;
+  --chart-axis: #8b8e9c;
+  --chart-pace: #6e7282;
+  --chart-dot-fill: #fff0cc;
+  --chart-dot-stroke: #040406;
+  --calendar-cell-bg: transparent;
+  --calendar-selected-bg: rgba(204, 145, 102, 0.16);
+  --calendar-selected-border: #cc9166;
+  --calendar-heat-rgb: 174, 147, 87;
+  --calendar-heat-base: 0.06;
+  --calendar-heat-range: 0.18;
+  --calendar-heat-border: #2e3038;
+  --selection-bg: rgba(204, 145, 102, 0.28);
+  --selection-text: #ffffff;
 
   --radius-card: 10px;
   --radius-panel: 10px;
@@ -130,20 +171,19 @@
 
   --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
   --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-display-weight: 400;
   --tracking-display: 0.01em;
-  --tracking-eyebrow: -0.02em;
-  --eyebrow-transform: none;
 
   --sem-positive: #6db89a;
   --sem-positive-bg: transparent;
-  --sem-positive-border: rgba(109, 184, 154, 0.35);
-  --sem-warning: #cc9166;
+  --sem-positive-border: rgba(109, 184, 154, 0.38);
+  --sem-warning: #d49b72;
   --sem-warning-bg: transparent;
-  --sem-warning-border: rgba(204, 145, 102, 0.35);
-  --sem-danger: #d97777;
+  --sem-warning-border: rgba(212, 155, 114, 0.38);
+  --sem-danger: #e08282;
   --sem-danger-bg: transparent;
-  --sem-danger-border: rgba(217, 119, 119, 0.35);
+  --sem-danger-border: rgba(224, 130, 130, 0.38);
 
   --backdrop-modal: rgba(4, 4, 6, 0.8);
 }

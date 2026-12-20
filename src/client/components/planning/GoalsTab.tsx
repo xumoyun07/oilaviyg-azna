@@ -352,7 +352,21 @@ export function GoalsTab({
       payload: { deletedAt: nowIso },
       clientUpdatedAt: nowIso,
     });
-    showToast({ message: t('goals.deleted') });
+    showToast({
+      message: t('goals.deleted'),
+      actionLabel: t('tx.undo'),
+      durationMs: 5000,
+      onAction: () => {
+        const restoredAt = new Date().toISOString();
+        void sync.writeLocalAndQueue({
+          entityType: 'savings_goal',
+          entityId: goal.id,
+          action: 'upsert',
+          payload: { ...goal, deletedAt: null, updatedAt: restoredAt },
+          clientUpdatedAt: restoredAt,
+        });
+      },
+    });
   };
 
   const handleSaveContribution = async (event: React.FormEvent) => {

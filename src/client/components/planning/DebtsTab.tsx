@@ -722,7 +722,21 @@ export function DebtsTab({
       payload: { deletedAt: nowIso },
       clientUpdatedAt: nowIso,
     });
-    showToast({ message: t('debts.deleted') });
+    showToast({
+      message: t('debts.deleted'),
+      actionLabel: t('tx.undo'),
+      durationMs: 5000,
+      onAction: () => {
+        const restoredAt = new Date().toISOString();
+        void sync.writeLocalAndQueue({
+          entityType: 'debt',
+          entityId: debt.id,
+          action: 'upsert',
+          payload: { ...debt, deletedAt: null, updatedAt: restoredAt },
+          clientUpdatedAt: restoredAt,
+        });
+      },
+    });
   };
 
   const handleSavePayment = async (event: React.FormEvent) => {

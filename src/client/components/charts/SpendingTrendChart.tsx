@@ -185,12 +185,12 @@ export function SpendingTrendChart({
     );
   }
 
-  const gridStroke = isDark ? '#1c1d22' : '#e7e7e7';
-  const axisColor = isDark ? '#9194a1' : '#888888';
-  const paceStroke = isDark ? '#5e616e' : '#b0b0b0';
+  const gridStroke = 'var(--chart-grid)';
+  const axisColor = 'var(--chart-axis)';
+  const paceStroke = 'var(--chart-pace)';
   const actualStroke = isDark ? `url(#${gradientId})` : '#594ff4';
-  const dotFill = isDark ? '#fff0cc' : '#594ff4';
-  const dotBorder = isDark ? '#040406' : '#ffffff';
+  const dotFill = 'var(--chart-dot-fill)';
+  const dotBorder = 'var(--chart-dot-stroke)';
 
   const activePoint =
     hoveredIdx !== null && chartModel.points[hoveredIdx]
@@ -256,9 +256,7 @@ export function SpendingTrendChart({
                 width: '16px',
                 height: '2.5px',
                 borderRadius: '2px',
-                background: isDark
-                  ? 'linear-gradient(90deg, #ae9357, #fff0cc 40%, #ae9357 70%)'
-                  : '#594ff4',
+                background: 'var(--chart-gradient)',
               }}
             />
             <span>{t('analytics.actualSpendLine')}</span>

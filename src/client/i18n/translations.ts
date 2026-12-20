@@ -37,8 +37,12 @@ const UZ_TRANSLATIONS = {
   'app.copied': 'Nusxalandi',
   'app.none': "Yo'q",
   'app.optional': 'Ixtiyoriy',
+  'app.skipToContent': "Asosiy qismga o'tish",
+  'app.dismissNotification': 'Bildirishnomani yopish',
 
   // Navigation
+  'nav.primaryLabel': 'Asosiy navigatsiya',
+  'nav.mobileLabel': 'Mobil navigatsiya',
   'nav.dashboard': 'Asosiy',
   'nav.feed': 'Amallar',
   'nav.quickAdd': "Tez qo'shish",
@@ -424,7 +428,11 @@ const RU_TRANSLATIONS: TranslationDict = {
   'app.copied': 'Скопировано',
   'app.none': 'Нет',
   'app.optional': 'Необязательно',
+  'app.skipToContent': 'Перейти к содержимому',
+  'app.dismissNotification': 'Закрыть уведомление',
 
+  'nav.primaryLabel': 'Основная навигация',
+  'nav.mobileLabel': 'Мобильная навигация',
   'nav.dashboard': 'Обзор',
   'nav.feed': 'Операции',
   'nav.quickAdd': 'Быстрый ввод',
@@ -793,7 +801,11 @@ const EN_TRANSLATIONS: TranslationDict = {
   'app.copied': 'Copied',
   'app.none': 'None',
   'app.optional': 'Optional',
+  'app.skipToContent': 'Skip to main content',
+  'app.dismissNotification': 'Dismiss notification',
 
+  'nav.primaryLabel': 'Primary navigation',
+  'nav.mobileLabel': 'Mobile navigation',
   'nav.dashboard': 'Dashboard',
   'nav.feed': 'Feed',
   'nav.quickAdd': 'Quick Add',

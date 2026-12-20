@@ -13,12 +13,19 @@
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
     scrollbar-gutter: stable;
+    scrollbar-color: var(--border-strong) transparent;
+    accent-color: var(--accent-editorial);
     background-color: var(--bg-page);
     color: var(--text-primary);
     font-family: var(--font-sans);
     font-feature-settings: 'ss01' on, 'cv11' on;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-text);
   }
 
   body {
@@ -32,21 +39,34 @@
     line-height: 1.5;
   }
 
+  [data-theme='dark'] body {
+    line-height: 1.55;
+    letter-spacing: 0.004em;
+  }
+
   h1,
   h2,
   h3,
   h4 {
     margin: 0;
     color: var(--text-heading);
+    text-wrap: balance;
   }
 
   p {
     margin: 0;
+    text-wrap: pretty;
   }
 
   a {
     color: inherit;
     text-decoration: none;
+    text-underline-offset: 0.2em;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--accent-editorial);
   }
 
   button,
@@ -81,14 +101,41 @@
   }
 }
 
-/* Display typography — serif/sans collision in Slash Dark, geometric bold in Shares Light */
+/* Display typography — serif/sans collision in Slash Dark (>=28px only), geometric bold in Shares Light */
 .og-display-hero {
   font-family: var(--font-display);
   font-weight: var(--font-display-weight);
-  font-size: clamp(28px, 4vw, 44px);
+  font-size: clamp(30px, 3.8vw, 44px);
   line-height: 1.12;
   letter-spacing: var(--tracking-display);
   color: var(--text-heading);
+  text-wrap: balance;
+}
+
+/* Fixed, non-fluid Operate surface page heading (>=28px so Slash serif threshold is respected) */
+.og-page-title {
+  font-family: var(--font-display);
+  font-weight: var(--font-display-weight);
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: var(--tracking-display);
+  color: var(--text-heading);
+  text-wrap: balance;
+}
+
+@media (max-width: 639px) {
+  .og-page-title {
+    font-size: 28px;
+  }
+}
+
+.og-page-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 
 .og-display-kpi {
@@ -108,6 +155,18 @@
   line-height: 1.18;
   letter-spacing: var(--tracking-display);
   color: var(--text-heading);
+  text-wrap: balance;
+}
+
+/* Operate modal title in UI sans (20px) — never shrinks display serif below 28px */
+.og-modal-title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: var(--text-heading);
+  text-wrap: balance;
 }
 
 .og-subheading {
@@ -116,15 +175,45 @@
   font-size: 18px;
   line-height: 1.35;
   color: var(--text-heading);
+  text-wrap: balance;
 }
 
-.og-eyebrow {
+.og-section-label {
   font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+/* Skip to main content keyboard accessibility link */
+.og-skip-link {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  z-index: 100;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  background-color: var(--cta-bg);
+  color: var(--cta-text);
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: var(--eyebrow-transform);
-  color: var(--accent-editorial);
+  transform: translateY(-160%);
+  transition: transform 140ms var(--ease-out);
+}
+
+.og-skip-link:focus,
+.og-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* Calm dimension-preserving hydration skeleton */
+.og-skeleton {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-input-box);
 }
 
 .tabular-nums {
@@ -980,6 +1069,14 @@
     background-color 140ms ease;
 }
 
+.og-pill-control[aria-pressed='true'],
+.og-pill-control--active {
+  background-color: var(--pill-active-bg);
+  color: var(--pill-active-text);
+  border-color: var(--pill-active-border);
+  font-weight: 600;
+}
+
 .og-pill-control:active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -1153,7 +1250,7 @@
     background-color: var(--bg-panel);
   }
 
-  .og-pill-control:hover:not(:disabled) {
+  .og-pill-control:hover:not(:disabled):not([aria-pressed='true']) {
     color: var(--text-heading);
     border-color: var(--border-strong);
   }

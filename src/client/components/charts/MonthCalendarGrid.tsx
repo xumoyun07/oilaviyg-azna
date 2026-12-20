@@ -110,19 +110,19 @@ export function MonthCalendarGrid({
               ? point.expenseUzsMinor / maxDailyExpenseUzs
               : 0;
 
-          let backgroundColor = isDark ? 'transparent' : 'var(--bg-page)';
+          let backgroundColor = 'var(--calendar-cell-bg)';
           let borderColor = 'var(--border-hairline)';
 
           if (isSelected) {
-            backgroundColor = isDark
-              ? 'rgba(204, 145, 102, 0.16)'
-              : 'rgba(89, 79, 244, 0.12)';
-            borderColor = isDark ? '#cc9166' : '#594ff4';
+            backgroundColor = 'var(--calendar-selected-bg)';
+            borderColor = 'var(--calendar-selected-border)';
           } else if (hasExpense) {
-            backgroundColor = isDark
-              ? `rgba(174, 147, 87, ${(0.06 + intensity * 0.18).toFixed(3)})`
-              : `rgba(89, 79, 244, ${(0.04 + intensity * 0.14).toFixed(3)})`;
-            borderColor = isDark ? '#2e3038' : 'var(--border-hairline)';
+            const alpha = (
+              (isDark ? 0.06 : 0.04) +
+              intensity * (isDark ? 0.18 : 0.14)
+            ).toFixed(3);
+            backgroundColor = `rgba(var(--calendar-heat-rgb), ${alpha})`;
+            borderColor = 'var(--calendar-heat-border)';
           }
 
           return (

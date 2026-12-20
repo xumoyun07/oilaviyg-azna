@@ -420,10 +420,11 @@ export function DashboardPage({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span className="og-eyebrow">{user?.familyName ?? t('app.name')}</span>
-          <h1 className="og-display-hero">{formatMonth(currentMonthKey)}</h1>
-          <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            {t('nav.dashboard')}
+          <h1 className="og-page-title">{formatMonth(currentMonthKey)}</h1>
+          <span className="og-page-meta">
+            {user?.familyName
+              ? `${user.familyName} · ${t('nav.dashboard')}`
+              : t('nav.dashboard')}
           </span>
         </div>
 
@@ -454,9 +455,7 @@ export function DashboardPage({
                 style={{
                   height: '28px',
                   padding: '0 10px',
-                  border: active ? '1px solid var(--border-strong)' : '1px solid transparent',
-                  backgroundColor: active ? 'var(--cta-bg)' : 'transparent',
-                  color: active ? 'var(--cta-text)' : 'var(--text-secondary)',
+                  ...(active ? {} : { borderColor: 'transparent' }),
                 }}
               >
                 {code}
@@ -615,9 +614,11 @@ export function DashboardPage({
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span className="og-eyebrow">{t('analytics.monthlyTrend')}</span>
-            <h2 className="og-subheading">{formatMonth(currentMonthKey)}</h2>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
+            <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {formatMonth(currentMonthKey)}
+            </span>
           </div>
 
           <Link
@@ -1044,7 +1045,13 @@ export function DashboardPage({
           </Link>
         </div>
 
-        {recentTransactions.length === 0 ? (
+        {!liveData ? (
+          <div
+            className="og-skeleton"
+            aria-hidden="true"
+            style={{ height: '132px', width: '100%' }}
+          />
+        ) : recentTransactions.length === 0 ? (
           <EmptyState
             icon={<Plus size={20} strokeWidth={1.75} />}
             title={t('dashboard.recentTransactions')}

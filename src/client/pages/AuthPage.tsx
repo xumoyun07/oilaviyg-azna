@@ -382,8 +382,7 @@ export function AuthPage(): React.ReactElement {
         {/* Editorial Left Column */}
         <section style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <span className="og-eyebrow">{t('app.name')}</span>
-            <h1 className="og-display-hero" style={{ maxWidth: '18ch' }}>
+            <h1 className="og-display-hero" style={{ maxWidth: '22ch' }}>
               {t('app.tagline')}
             </h1>
           </div>
@@ -448,15 +447,17 @@ export function AuthPage(): React.ReactElement {
           <Card padding="lg">
             {pendingRegistration ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-                    <span className="og-eyebrow">{pendingRegistration.user.familyName}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <h2 className="og-heading">{t('auth.recoveryCodesTitle')}</h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <Badge tone="neutral" size="md">
+                      {pendingRegistration.user.familyName}
+                    </Badge>
                     <Badge tone="accent" size="md">
                       {t('family.familyCode')}: {pendingRegistration.user.familyCode}
                     </Badge>
                   </div>
-                  <h2 className="og-heading">{t('auth.recoveryCodesTitle')}</h2>
-                  <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                  <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}>
                     {t('auth.recoveryCodesWarning')}
                   </p>
                 </div>

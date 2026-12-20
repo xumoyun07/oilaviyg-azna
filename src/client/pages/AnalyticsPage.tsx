@@ -423,8 +423,10 @@ export function AnalyticsPage({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span className="og-eyebrow">{user?.familyName ?? t('app.name')}</span>
-          <h1 className="og-display-hero">{t('analytics.title')}</h1>
+          <h1 className="og-page-title">{t('analytics.title')}</h1>
+          {user?.familyName ? (
+            <span className="og-page-meta">{user.familyName}</span>
+          ) : null}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -522,15 +524,6 @@ export function AnalyticsPage({
                   aria-pressed={active}
                   onClick={() => setDisplayCurrency(code)}
                   className="og-pill-control tabular-nums"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--cta-bg)',
-                          color: 'var(--cta-text)',
-                          borderColor: 'var(--cta-bg)',
-                        }
-                      : undefined
-                  }
                 >
                   {code}
                 </button>
@@ -551,15 +544,6 @@ export function AnalyticsPage({
                 aria-pressed={memberFilterId === null}
                 onClick={() => setMemberFilterId(null)}
                 className="og-pill-control"
-                style={
-                  memberFilterId === null
-                    ? {
-                        backgroundColor: 'var(--cta-bg)',
-                        color: 'var(--cta-text)',
-                        borderColor: 'var(--cta-bg)',
-                      }
-                    : undefined
-                }
               >
                 {t('app.all')}
               </button>
@@ -572,15 +556,6 @@ export function AnalyticsPage({
                     aria-pressed={active}
                     onClick={() => setMemberFilterId(member.id)}
                     className="og-pill-control"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--cta-bg)',
-                            color: 'var(--cta-text)',
-                            borderColor: 'var(--cta-bg)',
-                          }
-                        : undefined
-                    }
                   >
                     {member.displayName}
                   </button>
@@ -713,9 +688,19 @@ export function AnalyticsPage({
         padding="md"
         style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span className="og-eyebrow">{t('analytics.monthlyTrend')}</span>
-          <h2 className="og-subheading">{formatMonth(monthKey)}</h2>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
+          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            {formatMonth(monthKey)}
+          </span>
         </div>
 
         <SpendingTrendChart
@@ -734,10 +719,7 @@ export function AnalyticsPage({
         data-testid="analytics-category-breakdown"
         style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span className="og-eyebrow">{t('analytics.topCategories')}</span>
-          <h2 className="og-subheading">{t('analytics.spendingByCategory')}</h2>
-        </div>
+        <h2 className="og-subheading">{t('analytics.spendingByCategory')}</h2>
 
         {summary.categoryBreakdown.length === 0 ? (
           <p style={{ fontSize: '14px', color: 'var(--text-muted)', padding: '12px 0' }}>
@@ -1168,10 +1150,7 @@ export function AnalyticsPage({
           data-testid="analytics-member-breakdown"
           style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span className="og-eyebrow">{t('family.members')}</span>
-            <h2 className="og-subheading">{t('analytics.memberBreakdown')}</h2>
-          </div>
+          <h2 className="og-subheading">{t('analytics.memberBreakdown')}</h2>
 
           {summary.memberBreakdown.length === 0 ? (
             <p style={{ fontSize: '14px', color: 'var(--text-muted)' }}>

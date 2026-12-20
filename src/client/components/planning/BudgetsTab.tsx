@@ -505,7 +505,21 @@ export function BudgetsTab({
       payload: { deletedAt: nowIso },
       clientUpdatedAt: nowIso,
     });
-    showToast({ message: t('budgets.deleted') });
+    showToast({
+      message: t('budgets.deleted'),
+      actionLabel: t('tx.undo'),
+      durationMs: 5000,
+      onAction: () => {
+        const restoredAt = new Date().toISOString();
+        void sync.writeLocalAndQueue({
+          entityType: 'budget',
+          entityId: budget.id,
+          action: 'upsert',
+          payload: { ...budget, deletedAt: null, updatedAt: restoredAt },
+          clientUpdatedAt: restoredAt,
+        });
+      },
+    });
   };
 
   const handleCopyFromPrevMonth = async () => {
@@ -601,8 +615,14 @@ export function BudgetsTab({
         ) : null}
       </div>
 
-      {/* Empty State */}
-      {!hasAnyBudgets ? (
+      {/* Hydration Skeleton / Empty State / Cards */}
+      {!liveData ? (
+        <div
+          className="og-skeleton"
+          aria-hidden="true"
+          style={{ height: '148px', width: '100%' }}
+        />
+      ) : !hasAnyBudgets ? (
         <Card padding="lg">
           <EmptyState
             icon={<Target size={20} strokeWidth={1.75} />}
@@ -637,7 +657,7 @@ export function BudgetsTab({
 
           {budgetedCategoryItems.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <span className="og-eyebrow">{t('budgets.categoryBudgetsHeading')}</span>
+              <h3 className="og-section-label">{t('budgets.categoryBudgetsHeading')}</h3>
               <div
                 style={{
                   display: 'grid',
@@ -727,16 +747,16 @@ export function BudgetsTab({
               {SUPPORTED_CURRENCIES.map((cur) => {
                 const active = currency === cur;
                 return (
-                  <Button
+                  <button
                     key={cur}
                     type="button"
-                    size="sm"
-                    variant={active ? 'primary' : 'secondary'}
+                    className="og-pill-control tabular-nums"
                     aria-pressed={active}
                     onClick={() => setCurrency(cur)}
+                    style={{ height: '36px', padding: '0 14px' }}
                   >
                     {cur}
-                  </Button>
+                  </button>
                 );
               })}
             </div>

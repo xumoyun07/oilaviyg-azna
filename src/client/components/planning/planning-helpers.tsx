@@ -209,19 +209,25 @@ export function CurrencyPickerPills({
         {SUPPORTED_CURRENCIES.map((cur) => {
           const active = value === cur;
           return (
-            <Button
+            <button
               key={cur}
               type="button"
-              size="sm"
-              variant={active ? 'primary' : 'secondary'}
+              className="og-pill-control tabular-nums"
               aria-pressed={active}
               disabled={disabled}
               onClick={() => {
                 if (!disabled) onChange(cur);
               }}
+              style={{
+                height: '36px',
+                padding: '0 14px',
+                ...(disabled
+                  ? { opacity: active ? 0.75 : 0.45, cursor: 'not-allowed' }
+                  : {}),
+              }}
             >
               {cur}
-            </Button>
+            </button>
           );
         })}
       </div>

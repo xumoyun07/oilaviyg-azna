@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ChevronLeft,
@@ -109,6 +109,39 @@ export function FeedPage({
   const [pendingLinkedDelete, setPendingLinkedDelete] = useState<Transaction | null>(
     null,
   );
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSlashSearch = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.key !== '/' ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', handleSlashSearch);
+    return () => window.removeEventListener('keydown', handleSlashSearch);
+  }, []);
 
   const liveData = useLiveQuery(
     async () => {
@@ -498,8 +531,10 @@ export function FeedPage({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span className="og-eyebrow">{user?.familyName ?? t('app.name')}</span>
-          <h1 className="og-display-hero">{t('feed.title')}</h1>
+          <h1 className="og-page-title">{t('feed.title')}</h1>
+          {user?.familyName ? (
+            <span className="og-page-meta">{user.familyName}</span>
+          ) : null}
         </div>
 
         <div
@@ -621,11 +656,31 @@ export function FeedPage({
             }}
           >
             <Input
+              ref={searchInputRef}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('feed.searchPlaceholder')}
               aria-label={t('app.search')}
               leftIcon={<Search size={15} strokeWidth={1.75} />}
+              rightSlot={
+                searchQuery.length === 0 ? (
+                  <kbd
+                    aria-hidden="true"
+                    className="og-desktop-only"
+                    style={{
+                      padding: '2px 6px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border-hairline)',
+                      backgroundColor: 'var(--bg-panel)',
+                      fontSize: '11px',
+                      fontFamily: 'var(--font-mono)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    /
+                  </kbd>
+                ) : undefined
+              }
               boxRadius
             />
 
@@ -658,13 +713,15 @@ export function FeedPage({
             ) : null}
           </div>
 
-          {/* Filter Pills Row */}
+          {/* Filter Pills Row — subdued active state preserves primary CTA visual hierarchy */}
           <div
             style={{
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: '12px',
+              gap: '10px',
+              paddingTop: '10px',
+              borderTop: '1px solid var(--border-hairline)',
             }}
           >
             <div
@@ -687,15 +744,6 @@ export function FeedPage({
                     aria-pressed={active}
                     onClick={() => setTypeFilter(opt.id)}
                     className="og-pill-control"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--cta-bg)',
-                            color: 'var(--cta-text)',
-                            borderColor: 'var(--cta-bg)',
-                          }
-                        : undefined
-                    }
                   >
                     {opt.label}
                   </button>
@@ -717,15 +765,6 @@ export function FeedPage({
                     aria-pressed={active}
                     onClick={() => setCurrencyFilter(code)}
                     className="og-pill-control tabular-nums"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--cta-bg)',
-                            color: 'var(--cta-text)',
-                            borderColor: 'var(--cta-bg)',
-                          }
-                        : undefined
-                    }
                   >
                     {code === 'all' ? t('app.all') : code}
                   </button>
@@ -753,15 +792,6 @@ export function FeedPage({
                     aria-pressed={active}
                     onClick={() => setPaymentFilter(opt.id)}
                     className="og-pill-control"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--cta-bg)',
-                            color: 'var(--cta-text)',
-                            borderColor: 'var(--cta-bg)',
-                          }
-                        : undefined
-                    }
                   >
                     {opt.label}
                   </button>
@@ -779,7 +809,13 @@ export function FeedPage({
       </Card>
 
       {/* Date-Grouped Transaction Feed */}
-      {dateGroups.length === 0 ? (
+      {!liveData ? (
+        <div
+          className="og-skeleton"
+          aria-hidden="true"
+          style={{ height: '164px', width: '100%' }}
+        />
+      ) : dateGroups.length === 0 ? (
         <Card padding="lg">
           <EmptyState
             icon={<ListFilter size={20} strokeWidth={1.75} />}

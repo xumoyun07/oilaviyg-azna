@@ -205,16 +205,16 @@ export function JoinPage({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <span className="og-eyebrow">
-                    {inviteInfo.purpose === 'reset_pin'
-                      ? t('family.resetPin')
-                      : t('auth.joinFamily')}
-                  </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <h1 className="og-heading">
                     {t('auth.inviteTitle', { familyName: inviteInfo.familyName })}
                   </h1>
-                  <div style={{ paddingTop: '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <Badge tone="accent" size="md">
+                      {inviteInfo.purpose === 'reset_pin'
+                        ? t('family.resetPin')
+                        : t('auth.joinFamily')}
+                    </Badge>
                     <Badge tone="neutral" size="md">
                       <UserCheck size={14} strokeWidth={1.75} aria-hidden="true" />
                       <span>{inviteInfo.displayName}</span>

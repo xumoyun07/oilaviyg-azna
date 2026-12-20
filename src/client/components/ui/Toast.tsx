@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '../../i18n/use-i18n';
 
 export interface ToastOptions {
   message: string;
@@ -31,6 +32,7 @@ interface DragState {
   pointerId: number;
   startY: number;
   startTime: number;
+  element: HTMLDivElement;
 }
 
 export interface ToastContextValue {
@@ -51,6 +53,7 @@ export function ToastProvider({
 }: {
   children: React.ReactNode;
 }): React.ReactElement {
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<ActiveToast[]>([]);
   const timerMetaRef = useRef<Map<string, ToastTimerMeta>>(new Map());
   const isHoveredRef = useRef(false);
@@ -113,6 +116,23 @@ export function ToastProvider({
     }
   }, [startSingleTimer]);
 
+  const cancelActiveDrag = useCallback(() => {
+    const active = dragRef.current;
+    if (!active) return;
+    dragRef.current = null;
+    isDraggingRef.current = false;
+    delete active.element.dataset.dragging;
+    active.element.style.removeProperty('--toast-drag-y');
+    try {
+      if (active.element.hasPointerCapture?.(active.pointerId)) {
+        active.element.releasePointerCapture(active.pointerId);
+      }
+    } catch {
+      // Ignore in synthetic jsdom environments
+    }
+    maybeResumeAllTimers();
+  }, [maybeResumeAllTimers]);
+
   const showToast = useCallback(
     (options: ToastOptions): string => {
       const id = crypto.randomUUID();
@@ -155,22 +175,29 @@ export function ToastProvider({
   );
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        cancelActiveDrag();
         pauseAllTimers();
       } else {
         maybeResumeAllTimers();
       }
     };
+    const handleWindowBlur = () => {
+      cancelActiveDrag();
+    };
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [maybeResumeAllTimers, pauseAllTimers]);
+  }, [cancelActiveDrag, maybeResumeAllTimers, pauseAllTimers]);
 
   useEffect(() => {
     if (toasts.length === 0) {
+      dragRef.current = null;
       isHoveredRef.current = false;
       isFocusedRef.current = false;
       isDraggingRef.current = false;
@@ -195,6 +222,7 @@ export function ToastProvider({
     id: string,
   ) => {
     if (!Number.isFinite(event.clientY)) return;
+    if (dragRef.current !== null) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button')) return;
     dragRef.current = {
@@ -202,6 +230,7 @@ export function ToastProvider({
       pointerId: event.pointerId ?? 0,
       startY: event.clientY,
       startTime: Date.now(),
+      element: event.currentTarget,
     };
     isDraggingRef.current = true;
     pauseAllTimers();
@@ -223,7 +252,6 @@ export function ToastProvider({
       return;
     }
     const rawDelta = event.clientY - active.startY;
-    // Downward drag tracks 1:1; upward drag damps with rising rubber-band friction
     const dampedY = rawDelta >= 0 ? rawDelta : rawDelta * 0.22;
     event.currentTarget.style.setProperty('--toast-drag-y', `${dampedY.toFixed(1)}px`);
   };
@@ -248,7 +276,7 @@ export function ToastProvider({
       // Ignore in synthetic jsdom pointer events
     }
 
-    if (!cancelled) {
+    if (!cancelled && Number.isFinite(event.clientY)) {
       const deltaY = event.clientY - active.startY;
       const elapsedMs = Math.max(1, Date.now() - active.startTime);
       const velocityY = deltaY / elapsedMs;
@@ -307,6 +335,7 @@ export function ToastProvider({
               onPointerMove={(e) => handleToastPointerMove(e, toast.id)}
               onPointerUp={(e) => finishToastDrag(e, toast.id, false)}
               onPointerCancel={(e) => finishToastDrag(e, toast.id, true)}
+              onLostPointerCapture={(e) => finishToastDrag(e, toast.id, true)}
             >
               <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                 {toast.message}
@@ -328,7 +357,7 @@ export function ToastProvider({
                   type="button"
                   className="og-toast__close"
                   onClick={() => dismissToast(toast.id)}
-                  aria-label="Dismiss notification"
+                  aria-label={t('app.dismissNotification')}
                 >
                   <X size={14} strokeWidth={1.75} />
                 </button>
