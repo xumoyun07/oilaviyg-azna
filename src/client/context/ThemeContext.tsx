@@ -73,6 +73,15 @@ function applyThemeToDom(resolved: ResolvedTheme): void {
       resolved === 'dark' ? '#08080a' : '#ffffff',
     );
   }
+  const appleStatusBar = document.querySelector(
+    'meta[name="apple-mobile-web-app-status-bar-style"]',
+  );
+  if (appleStatusBar) {
+    appleStatusBar.setAttribute(
+      'content',
+      resolved === 'dark' ? 'black-translucent' : 'default',
+    );
+  }
 }
 
 const defaultThemeContext: ThemeContextValue = {

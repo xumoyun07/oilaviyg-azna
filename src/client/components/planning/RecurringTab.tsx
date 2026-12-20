@@ -846,7 +846,7 @@ export function RecurringTab({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 132px), 1fr))',
               gap: '12px',
             }}
           >

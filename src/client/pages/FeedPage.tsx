@@ -6,6 +6,7 @@ import {
   ListFilter,
   Pencil,
   Search,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import {
@@ -37,6 +38,7 @@ import {
 import { useDisplayCurrency } from '../context/DisplayCurrencyContext';
 import { useSession } from '../context/SessionContext';
 import { localDb, type OilaviyLocalDb } from '../db/local-db';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useI18n } from '../i18n/use-i18n';
 import { syncManager, type SyncManager } from '../sync/sync-manager';
 
@@ -109,6 +111,8 @@ export function FeedPage({
   const [pendingLinkedDelete, setPendingLinkedDelete] = useState<Transaction | null>(
     null,
   );
+  const isCompactMobile = useMediaQuery('(max-width: 719px)');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -354,13 +358,18 @@ export function FeedPage({
   const todayIso = getLocalDateIso(0);
   const yesterdayIso = getLocalDateIso(-1);
 
+  const secondaryFilterCount =
+    (categoryFilter !== '' ? 1 : 0) +
+    (!restrictedOwnMember && memberFilter !== '' ? 1 : 0) +
+    (currencyFilter !== 'all' ? 1 : 0) +
+    (paymentFilter !== 'all' ? 1 : 0);
+
+  const showSecondaryFilters = !isCompactMobile || mobileFiltersOpen;
+
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     typeFilter !== 'all' ||
-    categoryFilter !== '' ||
-    memberFilter !== '' ||
-    currencyFilter !== 'all' ||
-    paymentFilter !== 'all';
+    secondaryFilterCount > 0;
 
   const clearAllFilters = () => {
     setSearchQuery('');
@@ -589,54 +598,61 @@ export function FeedPage({
       {/* Unified Summary + Filter Command Strip */}
       <Card variant="bordered" padding="sm">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {/* Monthly Totals Strip */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
-              gap: '12px',
-              paddingBottom: '12px',
-              borderBottom: '1px solid var(--border-hairline)',
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          {/* Monthly Totals Strip (compact 3-col on mobile, zero vertical bloat) */}
+          <div className="og-feed-summary-strip">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+              <span
+                className="og-feed-summary-strip__label"
+                style={{ fontSize: '12px', color: 'var(--text-muted)' }}
+              >
                 {t('dashboard.monthlyIncome')}
               </span>
               <span
-                className="tabular-nums"
+                className="tabular-nums og-feed-summary-strip__val"
                 style={{
                   fontSize: '16px',
                   fontWeight: 600,
                   color: 'var(--sem-positive)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 +{formatMoney(monthlyTotals.incomeMinor, monthlyTotals.currency, locale)}
               </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+              <span
+                className="og-feed-summary-strip__label"
+                style={{ fontSize: '12px', color: 'var(--text-muted)' }}
+              >
                 {t('dashboard.monthlyExpense')}
               </span>
               <span
-                className="tabular-nums"
+                className="tabular-nums og-feed-summary-strip__val"
                 style={{
                   fontSize: '16px',
                   fontWeight: 600,
                   color: 'var(--text-heading)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 -{formatMoney(monthlyTotals.expenseMinor, monthlyTotals.currency, locale)}
               </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+              <span
+                className="og-feed-summary-strip__label"
+                style={{ fontSize: '12px', color: 'var(--text-muted)' }}
+              >
                 {t('dashboard.monthlyNet')}
               </span>
               <span
-                className="tabular-nums"
+                className="tabular-nums og-feed-summary-strip__val"
                 style={{
                   fontSize: '16px',
                   fontWeight: 600,
@@ -644,6 +660,9 @@ export function FeedPage({
                     monthlyTotals.netMinor >= 0
                       ? 'var(--sem-positive)'
                       : 'var(--sem-danger)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {monthlyTotals.netMinor > 0 ? '+' : ''}
@@ -652,86 +671,51 @@ export function FeedPage({
             </div>
           </div>
 
-          {/* Aligned Search + Category + Member Controls */}
-          <div className="og-feed-filter-row">
-            <Input
-              ref={searchInputRef}
-              label={t('app.search')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('feed.searchPlaceholder')}
-              aria-label={t('app.search')}
-              inputMode="search"
-              enterKeyHint="search"
-              clearable
-              onClear={() => setSearchQuery('')}
-              clearLabel={t('app.close')}
-              leftIcon={<Search size={15} strokeWidth={1.75} />}
-              rightSlot={
-                searchQuery.length === 0 ? (
-                  <kbd
-                    aria-hidden="true"
-                    className="og-desktop-only"
-                    style={{
-                      padding: '2px 6px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border-hairline)',
-                      backgroundColor: 'var(--bg-panel)',
-                      fontSize: '11px',
-                      fontFamily: 'var(--font-mono)',
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    /
-                  </kbd>
-                ) : undefined
-              }
-              boxRadius
-            />
+          {/* Search + Category + Member Controls (collapsed into 1-tap toggle on phones so transactions sit above the fold) */}
+          {isCompactMobile ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="og-feed-mobile-bar">
+                <Input
+                  ref={searchInputRef}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('feed.searchPlaceholder')}
+                  aria-label={t('app.search')}
+                  inputMode="search"
+                  enterKeyHint="search"
+                  clearable
+                  onClear={() => setSearchQuery('')}
+                  clearLabel={t('app.close')}
+                  leftIcon={<Search size={15} strokeWidth={1.75} />}
+                  boxRadius
+                />
 
-            <Select
-              label={t('feed.filterByCategory')}
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-            >
-              <option value="">{t('app.all')}</option>
-              {sortedCategories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {getCategoryLabel(cat)}
-                </option>
-              ))}
-            </Select>
+                <button
+                  type="button"
+                  className="og-pill-control"
+                  aria-expanded={mobileFiltersOpen}
+                  aria-pressed={mobileFiltersOpen || secondaryFilterCount > 0}
+                  onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                  style={{ height: '44px', padding: '0 12px', flexShrink: 0 }}
+                >
+                  <SlidersHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{t('app.filter')}</span>
+                  {secondaryFilterCount > 0 ? (
+                    <Badge size="sm" tone="accent">
+                      {secondaryFilterCount}
+                    </Badge>
+                  ) : null}
+                </button>
+              </div>
 
-            {!restrictedOwnMember ? (
-              <Select
-                label={t('feed.filterByMember')}
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-              >
-                <option value="">{t('app.all')}</option>
-                {sortedMembers.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.displayName}
-                  </option>
-                ))}
-              </Select>
-            ) : null}
-          </div>
-
-          {/* Labeled Filter Pill Groups (eliminates 3 unlabeled "All" buttons in a row) */}
-          <div
-            className="og-filter-groups"
-            style={{
-              paddingTop: '12px',
-              borderTop: '1px solid var(--border-hairline)',
-            }}
-          >
-            <div className="og-filter-group">
-              <span className="og-filter-group__label">{t('feed.filterByType')}</span>
               <div
                 role="group"
                 aria-label={t('feed.filterByType')}
-                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '6px',
+                }}
               >
                 {(
                   [
@@ -739,103 +723,237 @@ export function FeedPage({
                     { id: 'expense', label: t('tx.expense') },
                     { id: 'income', label: t('tx.income') },
                   ] as const
-                ).map((opt) => {
-                  const active = typeFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setTypeFilter(opt.id)}
-                      className="og-pill-control"
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={typeFilter === opt.id}
+                    onClick={() => setTypeFilter(opt.id)}
+                    className="og-pill-control"
+                    style={{ justifyContent: 'center' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
+          ) : null}
 
-            <div className="og-filter-group">
-              <span className="og-filter-group__label">{t('tx.currency')}</span>
-              <div
-                role="group"
-                aria-label={t('tx.currency')}
-                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
-              >
-                {(['all', ...SUPPORTED_CURRENCIES] as const).map((code) => {
-                  const active = currencyFilter === code;
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setCurrencyFilter(code)}
-                      className="og-pill-control tabular-nums"
-                    >
-                      {code === 'all' ? t('app.all') : code}
-                    </button>
-                  );
-                })}
+          {showSecondaryFilters ? (
+            <>
+              <div className="og-feed-filter-row">
+                {!isCompactMobile ? (
+                  <Input
+                    ref={searchInputRef}
+                    label={t('app.search')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t('feed.searchPlaceholder')}
+                    aria-label={t('app.search')}
+                    inputMode="search"
+                    enterKeyHint="search"
+                    clearable
+                    onClear={() => setSearchQuery('')}
+                    clearLabel={t('app.close')}
+                    leftIcon={<Search size={15} strokeWidth={1.75} />}
+                    rightSlot={
+                      searchQuery.length === 0 ? (
+                        <kbd
+                          aria-hidden="true"
+                          className="og-desktop-only"
+                          style={{
+                            padding: '2px 6px',
+                            borderRadius: '6px',
+                            border: '1px solid var(--border-hairline)',
+                            backgroundColor: 'var(--bg-panel)',
+                            fontSize: '11px',
+                            fontFamily: 'var(--font-mono)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          /
+                        </kbd>
+                      ) : undefined
+                    }
+                    boxRadius
+                  />
+                ) : null}
+
+                <Select
+                  label={t('feed.filterByCategory')}
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="">{t('app.all')}</option>
+                  {sortedCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {getCategoryLabel(cat)}
+                    </option>
+                  ))}
+                </Select>
+
+                {!restrictedOwnMember ? (
+                  <Select
+                    label={t('feed.filterByMember')}
+                    value={memberFilter}
+                    onChange={(e) => setMemberFilter(e.target.value)}
+                  >
+                    <option value="">{t('app.all')}</option>
+                    {sortedMembers.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.displayName}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
               </div>
-            </div>
 
-            <div className="og-filter-group">
-              <span className="og-filter-group__label">{t('tx.paymentMethod')}</span>
+              {/* Labeled Filter Pill Groups (eliminates 3 unlabeled "All" buttons in a row) */}
               <div
-                role="group"
-                aria-label={t('tx.paymentMethod')}
-                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
-              >
-                {(
-                  [
-                    { id: 'all', label: t('app.all') },
-                    { id: 'cash', label: t('tx.cash') },
-                    { id: 'card', label: t('tx.card') },
-                  ] as const
-                ).map((opt) => {
-                  const active = paymentFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setPaymentFilter(opt.id)}
-                      className="og-pill-control"
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {hasActiveFilters ? (
-              <div
+                className="og-filter-groups"
                 style={{
-                  marginLeft: 'auto',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  flexWrap: 'wrap',
+                  paddingTop: '12px',
+                  borderTop: '1px solid var(--border-hairline)',
                 }}
               >
-                <span
-                  className="tabular-nums"
-                  data-testid="feed-filtered-totals"
-                  style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
-                >
-                  {t('feed.filteredTotals', {
-                    shown: filteredTransactions.length,
-                    total: monthTotalCount,
-                  })}
-                </span>
-                <Button variant="ghost" size="sm" onClick={clearAllFilters}>
-                  {t('feed.clearFilters')}
-                </Button>
+                {!isCompactMobile ? (
+                  <div className="og-filter-group">
+                    <span className="og-filter-group__label">{t('feed.filterByType')}</span>
+                    <div
+                      role="group"
+                      aria-label={t('feed.filterByType')}
+                      style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+                    >
+                      {(
+                        [
+                          { id: 'all', label: t('app.all') },
+                          { id: 'expense', label: t('tx.expense') },
+                          { id: 'income', label: t('tx.income') },
+                        ] as const
+                      ).map((opt) => {
+                        const active = typeFilter === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setTypeFilter(opt.id)}
+                            className="og-pill-control"
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="og-filter-group">
+                  <span className="og-filter-group__label">{t('tx.currency')}</span>
+                  <div
+                    role="group"
+                    aria-label={t('tx.currency')}
+                    style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+                  >
+                    {(['all', ...SUPPORTED_CURRENCIES] as const).map((code) => {
+                      const active = currencyFilter === code;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setCurrencyFilter(code)}
+                          className="og-pill-control tabular-nums"
+                        >
+                          {code === 'all' ? t('app.all') : code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="og-filter-group">
+                  <span className="og-filter-group__label">{t('tx.paymentMethod')}</span>
+                  <div
+                    role="group"
+                    aria-label={t('tx.paymentMethod')}
+                    style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+                  >
+                    {(
+                      [
+                        { id: 'all', label: t('app.all') },
+                        { id: 'cash', label: t('tx.cash') },
+                        { id: 'card', label: t('tx.card') },
+                      ] as const
+                    ).map((opt) => {
+                      const active = paymentFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setPaymentFilter(opt.id)}
+                          className="og-pill-control"
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {hasActiveFilters ? (
+                  <div
+                    style={{
+                      marginLeft: 'auto',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span
+                      className="tabular-nums"
+                      data-testid="feed-filtered-totals"
+                      style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
+                    >
+                      {t('feed.filteredTotals', {
+                        shown: filteredTransactions.length,
+                        total: monthTotalCount,
+                      })}
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                      {t('feed.clearFilters')}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            </>
+          ) : hasActiveFilters ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span
+                className="tabular-nums"
+                data-testid="feed-filtered-totals"
+                style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
+              >
+                {t('feed.filteredTotals', {
+                  shown: filteredTransactions.length,
+                  total: monthTotalCount,
+                })}
+              </span>
+              <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                {t('feed.clearFilters')}
+              </Button>
+            </div>
+          ) : null}
         </div>
       </Card>
 
@@ -916,7 +1034,7 @@ export function FeedPage({
                   return (
                     <div
                       key={tx.id}
-                      className="og-interactive-row og-ledger-row"
+                      className="og-interactive-row og-ledger-row og-ledger-row--feed"
                       data-clickable={allowed && onEditTransaction ? 'true' : undefined}
                       role={allowed && onEditTransaction ? 'button' : undefined}
                       tabIndex={allowed && onEditTransaction ? 0 : undefined}
@@ -940,6 +1058,7 @@ export function FeedPage({
                       }}
                     >
                       <div
+                        className="og-ledger-row__main"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -1030,7 +1149,16 @@ export function FeedPage({
                               </span>
                             ) : null}
                             {member ? (
-                              <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
+                              <span
+                                style={{
+                                  color: 'var(--text-muted)',
+                                  flexShrink: 0,
+                                  maxWidth: '96px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
                                 {member.displayName}
                               </span>
                             ) : null}
@@ -1039,70 +1167,63 @@ export function FeedPage({
                       </div>
 
                       <div
+                        className="og-ledger-row__tail"
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
-                          gap: '12px',
+                          flexDirection: 'column',
+                          alignItems: 'flex-end',
+                          gap: '2px',
                           flexShrink: 0,
                         }}
                       >
-                        <div
+                        <span
+                          className="tabular-nums"
                           style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-end',
-                            gap: '2px',
+                            fontSize: '15px',
+                            fontWeight: 600,
+                            color:
+                              tx.type === 'income'
+                                ? 'var(--sem-positive)'
+                                : 'var(--text-heading)',
                           }}
                         >
+                          {tx.type === 'income' ? '+' : '-'}
+                          {formatMoney(tx.amountMinor, tx.currency, locale)}
+                        </span>
+
+                        {convertedMinor !== null ? (
                           <span
                             className="tabular-nums"
-                            style={{
-                              fontSize: '15px',
-                              fontWeight: 600,
-                              color:
-                                tx.type === 'income'
-                                  ? 'var(--sem-positive)'
-                                  : 'var(--text-heading)',
-                            }}
+                            style={{ fontSize: '11px', color: 'var(--text-muted)' }}
                           >
-                            {tx.type === 'income' ? '+' : '-'}
-                            {formatMoney(tx.amountMinor, tx.currency, locale)}
+                            ≈ {formatMoney(convertedMinor, displayCurrency, locale)}
                           </span>
-
-                          {convertedMinor !== null ? (
-                            <span
-                              className="tabular-nums"
-                              style={{ fontSize: '11px', color: 'var(--text-muted)' }}
-                            >
-                              ≈ {formatMoney(convertedMinor, displayCurrency, locale)}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {allowed ? (
-                          <div className="og-row-actions og-row-actions--subtle">
-                            <button
-                              type="button"
-                              className="og-icon-btn og-icon-btn--compact"
-                              aria-label={t('app.edit')}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onEditTransaction?.(tx);
-                              }}
-                            >
-                              <Pencil size={13} strokeWidth={1.75} />
-                            </button>
-                            <button
-                              type="button"
-                              className="og-icon-btn og-icon-btn--compact"
-                              aria-label={t('app.delete')}
-                              onClick={(e) => handleDeleteClick(e, tx)}
-                            >
-                              <Trash2 size={13} strokeWidth={1.75} />
-                            </button>
-                          </div>
                         ) : null}
                       </div>
+
+                      {allowed ? (
+                        <div className="og-row-actions og-row-actions--subtle">
+                          <button
+                            type="button"
+                            className="og-icon-btn og-icon-btn--compact"
+                            aria-label={t('app.edit')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditTransaction?.(tx);
+                            }}
+                          >
+                            <Pencil size={13} strokeWidth={1.75} />
+                          </button>
+                          <button
+                            type="button"
+                            className="og-icon-btn og-icon-btn--compact"
+                            aria-label={t('app.delete')}
+                            onClick={(e) => handleDeleteClick(e, tx)}
+                          >
+                            <Trash2 size={13} strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}

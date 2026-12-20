@@ -35,6 +35,10 @@
           if (metaTheme) {
             metaTheme.setAttribute('content', theme === 'dark' ? '#08080a' : '#ffffff');
           }
+          var appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (appleStatus) {
+            appleStatus.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
+          }
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'light');
         }

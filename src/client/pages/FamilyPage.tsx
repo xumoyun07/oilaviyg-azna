@@ -36,12 +36,14 @@ import {
   Input,
   Modal,
   Select,
+  Tabs,
   useToast,
 } from '../components/ui';
 import { useDisplayCurrency } from '../context/DisplayCurrencyContext';
 import { useSession } from '../context/SessionContext';
 import { useTheme } from '../context/ThemeContext';
 import { localDb, type OilaviyLocalDb } from '../db/local-db';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useI18n } from '../i18n/use-i18n';
 import { ApiError, createFamilyApi, familyApi } from '../sync/api-client';
 import { syncManager, type SyncManager } from '../sync/sync-manager';
@@ -184,6 +186,14 @@ export function FamilyPage({
 
   // Logout pending confirmation when outbox has unsynced items
   const [confirmLogout, setConfirmLogout] = useState(false);
+
+  // Mobile-only segmented hub (keeps all sections mounted on Desktop & jsdom)
+  const isMobileHub = useMediaQuery('(max-width: 719px)');
+  const [mobileSection, setMobileSection] = useState<'profile' | 'members' | 'categories'>('profile');
+
+  const showProfileSection = !isMobileHub || !isAdminOrOwner || mobileSection === 'profile';
+  const showMembersSection = !isMobileHub || mobileSection === 'members';
+  const showCategoriesSection = !isMobileHub || mobileSection === 'categories';
 
   const membersList = serverMembers ?? localMembers;
 
@@ -642,11 +652,12 @@ export function FamilyPage({
 
         {/* Family Code Card (owner / admin) */}
         {isAdminOrOwner ? (
-          <Card padding="sm" variant="elevated">
+          <Card padding="sm" variant="elevated" className="og-family-code-card">
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'space-between',
                 gap: '14px',
                 flexWrap: 'wrap',
               }}
@@ -696,7 +707,26 @@ export function FamilyPage({
         ) : null}
       </div>
 
+      {/* Mobile-only 3-segment hub switcher (cuts 5-screen scroll to ~1.3 screens per tab on phones) */}
+      {isMobileHub && isAdminOrOwner ? (
+        <Tabs
+          fullWidth
+          variant="pill"
+          activeTab={mobileSection}
+          onChange={(next) =>
+            setMobileSection(next as 'profile' | 'members' | 'categories')
+          }
+          ariaLabel={t('family.title')}
+          tabs={[
+            { id: 'profile', label: t('nav.settings') },
+            { id: 'members', label: t('family.members') },
+            { id: 'categories', label: t('family.categories') },
+          ]}
+        />
+      ) : null}
+
       {/* Personal Preferences + Sync & Account (visible to all roles) */}
+      {showProfileSection ? (
       <div
         style={{
           display: 'grid',
@@ -884,12 +914,15 @@ export function FamilyPage({
           </div>
         </Card>
       </div>
+      ) : null}
 
       {/* Admin & Owner Sections */}
       {isAdminOrOwner ? (
         <>
-          {/* Member Management */}
-          <Card padding="md">
+          {/* Member Management + Exchange Rates */}
+          {showMembersSection ? (
+            <>
+              <Card padding="md">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div
                 style={{
@@ -1050,14 +1083,7 @@ export function FamilyPage({
                         </span>
                       </div>
 
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          flexWrap: 'wrap',
-                        }}
-                      >
+                      <div className="og-member-controls-grid">
                         <div style={{ minWidth: '120px' }}>
                           <Select
                             aria-label={t('family.memberRole')}
@@ -1238,9 +1264,12 @@ export function FamilyPage({
                 })}
               </div>
             </div>
-          </Card>
+              </Card>
+            </>
+          ) : null}
 
           {/* Custom Categories Manager */}
+          {showCategoriesSection ? (
           <Card padding="md">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div
@@ -1382,6 +1411,17 @@ export function FamilyPage({
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="og-cat-archive-btn"
+                        aria-label={
+                          cat.isArchived
+                            ? t('family.restoreCategory')
+                            : t('family.archiveCategory')
+                        }
+                        title={
+                          cat.isArchived
+                            ? t('family.restoreCategory')
+                            : t('family.archiveCategory')
+                        }
                         onClick={() => void handleToggleArchiveCategory(cat)}
                         icon={
                           cat.isArchived ? (
@@ -1391,9 +1431,11 @@ export function FamilyPage({
                           )
                         }
                       >
-                        {cat.isArchived
-                          ? t('family.restoreCategory')
-                          : t('family.archiveCategory')}
+                        <span className="og-cat-archive-label">
+                          {cat.isArchived
+                            ? t('family.restoreCategory')
+                            : t('family.archiveCategory')}
+                        </span>
                       </Button>
                     </div>
                   </div>
@@ -1401,11 +1443,12 @@ export function FamilyPage({
               </div>
             </div>
           </Card>
+          ) : null}
         </>
       ) : null}
 
       {/* Owner-Only Recovery Codes Regenerator */}
-      {isOwner ? (
+      {isOwner && showProfileSection ? (
         <Card padding="md">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div
@@ -1440,13 +1483,7 @@ export function FamilyPage({
 
             {recoveryCodes ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
-                    gap: '10px',
-                  }}
-                >
+                <div className="og-recovery-grid">
                   {recoveryCodes.map((code) => (
                     <div
                       key={code}

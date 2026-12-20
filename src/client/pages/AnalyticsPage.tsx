@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ChevronLeft,
@@ -101,6 +101,17 @@ export function AnalyticsPage({
   );
   const [exportingExcel, setExportingExcel] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const dayInspectorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedDate || typeof window === 'undefined') return;
+    if (typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia('(max-width: 1079px)').matches) return;
+    const node = dayInspectorRef.current;
+    if (node && typeof node.scrollIntoView === 'function') {
+      node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [selectedDate]);
 
   const isOwnRestricted = isRestrictedOwnMember(user);
   const todayIso = getTodayLocalIso();
@@ -423,7 +434,7 @@ export function AnalyticsPage({
       >
         <h1 className="og-page-title">{t('analytics.title')}</h1>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="og-export-actions">
           <Button
             variant="secondary"
             size="sm"
@@ -432,7 +443,16 @@ export function AnalyticsPage({
             onClick={handleExportExcel}
             icon={<FileSpreadsheet size={15} strokeWidth={1.75} />}
           >
-            {exportingExcel ? t('export.generating') : t('export.exportXlsx')}
+            {exportingExcel ? (
+              t('export.generating')
+            ) : (
+              <>
+                <span className="og-export-btn-full">{t('export.exportXlsx')}</span>
+                <span className="og-export-btn-short" aria-hidden="true">
+                  Excel (.xlsx)
+                </span>
+              </>
+            )}
           </Button>
           <Button
             variant="secondary"
@@ -442,7 +462,16 @@ export function AnalyticsPage({
             onClick={handleExportPdf}
             icon={<FileText size={15} strokeWidth={1.75} />}
           >
-            {exportingPdf ? t('export.generating') : t('export.exportPdf')}
+            {exportingPdf ? (
+              t('export.generating')
+            ) : (
+              <>
+                <span className="og-export-btn-full">{t('export.exportPdf')}</span>
+                <span className="og-export-btn-short" aria-hidden="true">
+                  PDF
+                </span>
+              </>
+            )}
           </Button>
         </div>
       </div>
@@ -525,13 +554,13 @@ export function AnalyticsPage({
             })}
           </div>
 
-          {/* Member Filter Pills (hidden for own-scoped non-admin) */}
+          {/* Member Filter Pills (hidden for own-scoped non-admin; horizontal scroll on mobile) */}
           {!isOwnRestricted ? (
             <div
               role="group"
               aria-label={t('feed.filterByMember')}
               data-testid="analytics-member-filter"
-              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+              className="og-scroll-pills"
             >
               <button
                 type="button"
@@ -560,29 +589,29 @@ export function AnalyticsPage({
         </div>
       </Card>
 
-      {/* Monthly KPI Strip (responsive 5/3/2/1 — zero orphan card, UI sans >= 20px so Slash serif stays >= 28px) */}
+      {/* Monthly KPI Strip (responsive 5/3/2 — 2+2+1 full-span on phones, zero orphan card) */}
       <div data-testid="analytics-kpi-strip" className="og-kpi-grid-5">
         {/* Total Income */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyIncome')}
           </span>
           <span
-            className="og-kpi-figure tabular-nums"
-            style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
+            className="og-kpi-figure og-kpi-value tabular-nums"
+            style={{ color: 'var(--text-heading)' }}
           >
             {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
           </span>
         </Card>
 
         {/* Total Expense + savings sub-caption */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyExpense')}
           </span>
           <span
-            className="og-kpi-figure tabular-nums"
-            style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
+            className="og-kpi-figure og-kpi-value tabular-nums"
+            style={{ color: 'var(--text-heading)' }}
           >
             {formatMoney(expenseDisplayMinor, effectiveCurrency, locale)}
           </span>
@@ -596,15 +625,13 @@ export function AnalyticsPage({
         </Card>
 
         {/* Net Balance */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.netBalance')}
           </span>
           <span
-            className="og-kpi-figure tabular-nums"
+            className="og-kpi-figure og-kpi-value tabular-nums"
             style={{
-              fontSize: '20px',
-              fontWeight: 700,
               color:
                 summary.netBalanceUzsMinor < 0
                   ? 'var(--sem-danger)'
@@ -616,20 +643,20 @@ export function AnalyticsPage({
         </Card>
 
         {/* Daily Average Spend */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('analytics.dailyAverage')}
           </span>
           <span
-            className="og-kpi-figure tabular-nums"
-            style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
+            className="og-kpi-figure og-kpi-value tabular-nums"
+            style={{ color: 'var(--text-heading)' }}
           >
             {formatMoney(dailyAvgDisplayMinor, effectiveCurrency, locale)}
           </span>
         </Card>
 
         {/* MoM Expense Delta */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('analytics.momDelta')}
           </span>
@@ -940,6 +967,7 @@ export function AnalyticsPage({
         {/* Right: Selected Day Inspector + Member Breakdown stacked beside Calendar */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
           {selectedDate ? (
+            <div ref={dayInspectorRef} style={{ scrollMarginTop: '72px' }}>
             <Card
               variant="bordered"
               padding="md"
@@ -1114,6 +1142,7 @@ export function AnalyticsPage({
               </div>
             )}
           </Card>
+            </div>
           ) : null}
 
           {/* Member Breakdown Card (shown ONLY for family scope / owner / admin) */}
@@ -1131,7 +1160,78 @@ export function AnalyticsPage({
               {t('feed.empty')}
             </p>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
+            <>
+              {/* Mobile hairline rows (< 640px) — zero horizontal overflow */}
+              <div className="og-mobile-member-list" aria-hidden="true">
+                {summary.memberBreakdown.map((item, idx) => {
+                  const member = memberMap.get(item.memberId);
+                  const incMinor = convertUzsMinorForDisplay(
+                    item.incomeUzsMinor,
+                    effectiveCurrency,
+                    effectiveRateToUzs,
+                  );
+                  const expMinor = convertUzsMinorForDisplay(
+                    item.expenseUzsMinor,
+                    effectiveCurrency,
+                    effectiveRateToUzs,
+                  );
+                  return (
+                    <div
+                      key={item.memberId}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        padding: '12px 0',
+                        borderTop: idx > 0 ? '1px solid var(--border-hairline)' : undefined,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-heading)' }}>
+                          {member?.displayName ?? item.memberId}
+                        </span>
+                        <span className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                          {t('analytics.transactionsCount', { count: item.txCount })} · {item.sharePct.toFixed(1)}%
+                        </span>
+                      </div>
+                      <div
+                        className="tabular-nums"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          fontSize: '13px',
+                        }}
+                      >
+                        <span
+                          style={{
+                            color:
+                              item.incomeUzsMinor > 0
+                                ? 'var(--sem-positive)'
+                                : 'var(--text-muted)',
+                          }}
+                        >
+                          +{formatMoney(incMinor, effectiveCurrency, locale)}
+                        </span>
+                        <span style={{ fontWeight: 600, color: 'var(--text-heading)' }}>
+                          -{formatMoney(expMinor, effectiveCurrency, locale)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop full tabular breakdown (>= 640px & tests) */}
+              <div className="og-desktop-member-table" style={{ overflowX: 'auto' }}>
               <table className="og-table">
                 <thead>
                   <tr>
@@ -1279,7 +1379,8 @@ export function AnalyticsPage({
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </Card>
           ) : null}

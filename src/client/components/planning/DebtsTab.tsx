@@ -131,10 +131,10 @@ function DebtCard({
           alignItems: 'flex-start',
           justifyContent: 'space-between',
           gap: '12px',
-          flexWrap: 'wrap',
+          flexWrap: 'nowrap',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-heading)' }}>
               {debt.title}
@@ -162,7 +162,7 @@ function DebtCard({
         </div>
 
         {canManage ? (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
             <button
               type="button"
               className="og-icon-btn"
@@ -921,37 +921,31 @@ export function DebtsTab({
       </div>
 
       {/* Summary KPI Row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
-          gap: '12px',
-        }}
-      >
-        <Card variant="elevated" padding="sm">
+      <div className="og-debts-summary-grid">
+        <Card variant="elevated" padding="sm" className="og-kpi-card">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
               {t('debts.iOwe')}
             </span>
             <span
-              className="tabular-nums"
+              className="tabular-nums og-kpi-value"
               data-testid="debts-kpi-i-owe"
-              style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
+              style={{ color: 'var(--text-heading)' }}
             >
               {formatMoney(summaryTotals.iOweMinor, summaryTotals.currency, locale)}
             </span>
           </div>
         </Card>
 
-        <Card variant="elevated" padding="sm">
+        <Card variant="elevated" padding="sm" className="og-kpi-card">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
               {t('debts.owedToMe')}
             </span>
             <span
-              className="tabular-nums"
+              className="tabular-nums og-kpi-value"
               data-testid="debts-kpi-owed-to-me"
-              style={{ fontSize: '20px', fontWeight: 700, color: 'var(--sem-positive)' }}
+              style={{ color: 'var(--sem-positive)' }}
             >
               {formatMoney(summaryTotals.owedToMeMinor, summaryTotals.currency, locale)}
             </span>
@@ -1156,7 +1150,7 @@ export function DebtsTab({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 132px), 1fr))',
                 gap: '12px',
               }}
             >
@@ -1182,7 +1176,7 @@ export function DebtsTab({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 132px), 1fr))',
               gap: '12px',
             }}
           >

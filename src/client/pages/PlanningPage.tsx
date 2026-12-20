@@ -110,7 +110,7 @@ export function PlanningPage({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <h1 className="og-page-title">{t('planning.title')}</h1>
-          <p className="og-page-meta" style={{ maxWidth: '65ch' }}>
+          <p className="og-page-meta og-hide-mobile" style={{ maxWidth: '65ch' }}>
             {t('planning.subtitle')}
           </p>
         </div>

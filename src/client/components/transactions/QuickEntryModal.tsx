@@ -504,8 +504,8 @@ export function QuickEntryModal({
         />
 
         <div className="og-quick-entry-grid">
-          {/* Left Column: Amount, Currency, Rate, Date/Payment, Note */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+          {/* Primary Block: Amount, Chips, Currency & Foreign Rate (top on mobile, top-left on desktop) */}
+          <div className="og-qe-amount">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <Input
                 label={t('tx.amount')}
@@ -541,9 +541,9 @@ export function QuickEntryModal({
               />
 
               {!isLinkedEdit ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="og-chip-scroll">
                   {currency === 'UZS' ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    <>
                       <button
                         type="button"
                         className="og-pill-control tabular-nums"
@@ -561,34 +561,36 @@ export function QuickEntryModal({
                           {preset.label}
                         </button>
                       ))}
-                    </div>
+                    </>
                   ) : null}
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {MATH_OPERATORS.map((op) => (
-                      <button
-                        key={op}
-                        type="button"
-                        aria-label={op}
-                        className="og-pill-control tabular-nums"
-                        onClick={() => handleInsertOperator(op)}
-                        style={{
-                          minWidth: '36px',
-                          justifyContent: 'center',
-                          fontFamily: 'var(--font-mono)',
-                        }}
-                      >
-                        {op}
-                      </button>
-                    ))}
-                  </div>
+                  {MATH_OPERATORS.map((op) => (
+                    <button
+                      key={op}
+                      type="button"
+                      aria-label={op}
+                      className="og-pill-control tabular-nums"
+                      onClick={() => handleInsertOperator(op)}
+                      style={{
+                        minWidth: '36px',
+                        justifyContent: 'center',
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                    >
+                      {op}
+                    </button>
+                  ))}
                 </div>
               ) : null}
 
               <div
                 role="group"
                 aria-label={t('tx.currency')}
-                style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gap: '6px',
+                }}
               >
                 {SUPPORTED_CURRENCIES.map((code) => {
                   const selected = currency === code;
@@ -600,11 +602,12 @@ export function QuickEntryModal({
                       disabled={isLinkedEdit}
                       onClick={() => handleCurrencySelect(code)}
                       className="og-pill-control tabular-nums"
-                      style={
-                        isLinkedEdit
+                      style={{
+                        justifyContent: 'center',
+                        ...(isLinkedEdit
                           ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
-                          : undefined
-                      }
+                          : {}),
+                      }}
                     >
                       {code}
                     </button>
@@ -724,75 +727,10 @@ export function QuickEntryModal({
                 ) : null}
               </div>
             ) : null}
-
-            {/* Date & Payment method row */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
-                gap: '12px',
-                alignItems: 'end',
-              }}
-            >
-              <Input
-                type="date"
-                label={t('tx.date')}
-                value={occurredOn}
-                onChange={(e) => setOccurredOn(e.target.value)}
-                boxRadius
-                tabular
-              />
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <span className="og-field__label">{t('tx.paymentMethod')}</span>
-                <div
-                  role="group"
-                  aria-label={t('tx.paymentMethod')}
-                  style={{ display: 'flex', gap: '6px', height: '44px', alignItems: 'center' }}
-                >
-                  {(
-                    [
-                      { value: null, label: '--', ariaLabel: t('app.none') },
-                      { value: 'cash', label: t('tx.cash'), ariaLabel: t('tx.cash') },
-                      { value: 'card', label: t('tx.card'), ariaLabel: t('tx.card') },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = paymentMethod === opt.value;
-                    return (
-                      <button
-                        key={opt.ariaLabel}
-                        type="button"
-                        aria-label={opt.ariaLabel}
-                        aria-pressed={selected}
-                        onClick={() => setPaymentMethod(opt.value)}
-                        className="og-pill-control"
-                        style={{
-                          flex: 1,
-                          justifyContent: 'center',
-                          height: '44px',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <Input
-              type="text"
-              label={`${t('tx.note')} (${t('app.optional')})`}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t('tx.note')}
-              boxRadius
-              maxLength={240}
-            />
           </div>
 
-          {/* Right Column: 1-tap Category Grid */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+          {/* 1-Tap Category Grid (immediately reachable after Amount on phones, right column on desktop) */}
+          <div className="og-qe-categories">
             <span className="og-field__label">{t('tx.category')}</span>
             <div
               role="group"
@@ -870,6 +808,73 @@ export function QuickEntryModal({
                 );
               })}
             </div>
+          </div>
+
+          {/* Secondary Meta Block: Date, Payment Method & Note (bottom on mobile, bottom-left on desktop) */}
+          <div className="og-qe-meta">
+            <div className="og-date-payment-row">
+              <Input
+                type="date"
+                label={t('tx.date')}
+                value={occurredOn}
+                onChange={(e) => setOccurredOn(e.target.value)}
+                boxRadius
+                tabular
+              />
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+                <span className="og-field__label">{t('tx.paymentMethod')}</span>
+                <div
+                  role="group"
+                  aria-label={t('tx.paymentMethod')}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: '6px',
+                    height: '44px',
+                    alignItems: 'center',
+                  }}
+                >
+                  {(
+                    [
+                      { value: null, label: '--', ariaLabel: t('app.none') },
+                      { value: 'cash', label: t('tx.cash'), ariaLabel: t('tx.cash') },
+                      { value: 'card', label: t('tx.card'), ariaLabel: t('tx.card') },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = paymentMethod === opt.value;
+                    return (
+                      <button
+                        key={opt.ariaLabel}
+                        type="button"
+                        aria-label={opt.ariaLabel}
+                        aria-pressed={selected}
+                        onClick={() => setPaymentMethod(opt.value)}
+                        className="og-pill-control"
+                        style={{
+                          justifyContent: 'center',
+                          height: '44px',
+                          padding: '0 6px',
+                          minWidth: 0,
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <Input
+              type="text"
+              label={`${t('tx.note')} (${t('app.optional')})`}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t('tx.note')}
+              boxRadius
+              maxLength={240}
+            />
           </div>
         </div>
 

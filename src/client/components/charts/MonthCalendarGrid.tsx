@@ -5,7 +5,10 @@ import type { CurrencyCode, Locale } from '../../../shared/types';
 import { useTheme } from '../../context/ThemeContext';
 import { useI18n } from '../../i18n/use-i18n';
 import { getTodayLocalIso } from '../planning/planning-helpers';
-import { convertUzsMinorForDisplay } from './chart-utils';
+import {
+  convertUzsMinorForDisplay,
+  formatCompactAxisAmount,
+} from './chart-utils';
 
 export interface MonthCalendarGridProps {
   monthKey: string;
@@ -101,6 +104,9 @@ export function MonthCalendarGrid({
           const formattedSpend = hasExpense
             ? formatMoney(convertedExpense, safeCurrency, locale)
             : '--';
+          const compactSpend = hasExpense
+            ? formatCompactAxisAmount(convertedExpense, safeCurrency, locale)
+            : '--';
 
           const intensity =
             maxDailyExpenseUzs > 0
@@ -184,7 +190,7 @@ export function MonthCalendarGrid({
               </div>
 
               <span
-                className="tabular-nums"
+                className="tabular-nums og-cal-amount--full"
                 style={{
                   width: '100%',
                   fontSize: '11px',
@@ -196,6 +202,20 @@ export function MonthCalendarGrid({
                 }}
               >
                 {formattedSpend}
+              </span>
+              <span
+                aria-hidden="true"
+                className="tabular-nums og-cal-amount--compact"
+                style={{
+                  width: '100%',
+                  fontWeight: hasExpense ? 600 : 400,
+                  color: hasExpense ? 'var(--text-heading)' : 'var(--text-muted)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {compactSpend}
               </span>
             </button>
           );

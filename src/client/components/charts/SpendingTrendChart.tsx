@@ -3,6 +3,7 @@ import type { DailySeriesPoint } from '../../../shared/analytics';
 import { formatMoney } from '../../../shared/money';
 import type { CurrencyCode } from '../../../shared/types';
 import { useTheme } from '../../context/ThemeContext';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useI18n } from '../../i18n/use-i18n';
 import { getTodayLocalIso } from '../planning/planning-helpers';
 import {
@@ -36,10 +37,21 @@ export function SpendingTrendChart({
 }: SpendingTrendChartProps): React.ReactElement {
   const { resolvedTheme } = useTheme();
   const { locale, t, formatDate } = useI18n();
+  const isNarrowMobile = useMediaQuery('(max-width: 639px)');
   const rawId = useId();
   const gradientId = `og-gilded-gradient-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const svgW = isNarrowMobile ? 380 : SVG_W;
+  const svgH = isNarrowMobile ? 216 : SVG_H;
+  const padLeft = isNarrowMobile ? 52 : PAD_LEFT;
+  const padRight = isNarrowMobile ? 12 : PAD_RIGHT;
+  const padTop = PAD_TOP;
+  const padBottom = PAD_BOTTOM;
+  const plotW = svgW - padLeft - padRight;
+  const plotH = svgH - padTop - padBottom;
+  const axisFontSize = isNarrowMobile ? 11.5 : 11;
 
   const isDark = resolvedTheme === 'dark';
   const safeCurrency: CurrencyCode =
@@ -112,9 +124,9 @@ export function SpendingTrendChart({
     const maxVal = rawMax > 0 ? Math.ceil(rawMax * 1.08) : defaultEmptyScale;
 
     const getX = (idx: number) =>
-      n > 1 ? PAD_LEFT + (idx / (n - 1)) * PLOT_W : PAD_LEFT + PLOT_W / 2;
+      n > 1 ? padLeft + (idx / (n - 1)) * plotW : padLeft + plotW / 2;
     const getY = (val: number) =>
-      PAD_TOP + PLOT_H - Math.min(1, Math.max(0, val / maxVal)) * PLOT_H;
+      padTop + plotH - Math.min(1, Math.max(0, val / maxVal)) * plotH;
 
     const actualSlice = points.slice(0, lastActualIdx + 1);
     const actualPath = actualSlice
@@ -153,7 +165,7 @@ export function SpendingTrendChart({
       ]),
     ).filter((idx) => idx >= 0 && idx < n);
 
-    const hitWidth = n > 1 ? PLOT_W / (n - 1) : PLOT_W;
+    const hitWidth = n > 1 ? plotW / (n - 1) : plotW;
 
     return {
       points,
@@ -168,7 +180,17 @@ export function SpendingTrendChart({
       getX,
       getY,
     };
-  }, [dailySeries, effectiveTodayIso, locale, safeCurrency, safeRate]);
+  }, [
+    dailySeries,
+    effectiveTodayIso,
+    locale,
+    padLeft,
+    padTop,
+    plotH,
+    plotW,
+    safeCurrency,
+    safeRate,
+  ]);
 
   if (!chartModel) {
     return (
@@ -286,20 +308,30 @@ export function SpendingTrendChart({
       <div style={{ width: '100%' }}>
         <svg
           data-testid="spending-trend-svg"
-          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+          viewBox={`0 0 ${svgW} ${svgH}`}
           width="100%"
           preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={t('analytics.monthlyTrend')}
           style={{ display: 'block', overflow: 'visible', touchAction: 'pan-y' }}
           onMouseLeave={() => setHoveredIdx(null)}
+          onPointerDown={(e) => {
+            if (e.pointerType !== 'touch') return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const svgX = ((e.clientX - rect.left) / rect.width) * svgW;
+            const n = chartModel.points.length;
+            const ratio = Math.min(1, Math.max(0, (svgX - padLeft) / plotW));
+            const idx = n > 1 ? Math.round(ratio * (n - 1)) : 0;
+            setHoveredIdx(idx);
+          }}
           onPointerMove={(e) => {
             if (e.pointerType !== 'touch') return;
             const rect = e.currentTarget.getBoundingClientRect();
             if (rect.width <= 0) return;
-            const svgX = ((e.clientX - rect.left) / rect.width) * SVG_W;
+            const svgX = ((e.clientX - rect.left) / rect.width) * svgW;
             const n = chartModel.points.length;
-            const ratio = Math.min(1, Math.max(0, (svgX - PAD_LEFT) / PLOT_W));
+            const ratio = Math.min(1, Math.max(0, (svgX - padLeft) / plotW));
             const idx = n > 1 ? Math.round(ratio * (n - 1)) : 0;
             setHoveredIdx(idx);
           }}
@@ -322,18 +354,18 @@ export function SpendingTrendChart({
           {chartModel.yTicks.map((tick, i) => (
             <g key={`y-${i}`}>
               <line
-                x1={PAD_LEFT}
+                x1={padLeft}
                 y1={tick.y}
-                x2={SVG_W - PAD_RIGHT}
+                x2={svgW - padRight}
                 y2={tick.y}
                 stroke={gridStroke}
                 strokeWidth="1"
               />
               <text
-                x={PAD_LEFT - 10}
+                x={padLeft - 8}
                 y={tick.y + 4}
                 textAnchor="end"
-                fontSize="11"
+                fontSize={axisFontSize}
                 fill={axisColor}
                 style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono)' }}
               >
@@ -349,9 +381,9 @@ export function SpendingTrendChart({
               <text
                 key={`x-${point.raw.day}`}
                 x={chartModel.getX(idx)}
-                y={SVG_H - 6}
+                y={svgH - 6}
                 textAnchor="middle"
-                fontSize="11"
+                fontSize={axisFontSize}
                 fill={axisColor}
                 style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono)' }}
               >
@@ -364,9 +396,9 @@ export function SpendingTrendChart({
           {hoveredIdx !== null ? (
             <line
               x1={activeX}
-              y1={PAD_TOP}
+              y1={padTop}
               x2={activeX}
-              y2={PAD_TOP + PLOT_H}
+              y2={padTop + plotH}
               stroke={gridStroke}
               strokeWidth="1"
             />
@@ -413,18 +445,18 @@ export function SpendingTrendChart({
           {/* Interactive Hit Targets per Day */}
           {chartModel.points.map((point) => {
             const xCenter = chartModel.getX(point.idx);
-            const rectX = Math.max(PAD_LEFT, xCenter - chartModel.hitWidth / 2);
+            const rectX = Math.max(padLeft, xCenter - chartModel.hitWidth / 2);
             const rectW = Math.min(
-              SVG_W - PAD_RIGHT - rectX,
+              svgW - padRight - rectX,
               chartModel.hitWidth,
             );
             return (
               <rect
                 key={`hit-${point.raw.date}`}
                 x={rectX}
-                y={PAD_TOP}
+                y={padTop}
                 width={Math.max(4, rectW)}
-                height={PLOT_H}
+                height={plotH}
                 fill="transparent"
                 style={{ cursor: onSelectDay ? 'pointer' : 'crosshair' }}
                 onMouseEnter={() => setHoveredIdx(point.idx)}

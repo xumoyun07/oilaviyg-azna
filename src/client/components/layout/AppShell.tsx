@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
   AlertTriangle,
   ArrowLeftRight,
   BarChart3,
   CalendarClock,
+  ChevronDown,
   LayoutGrid,
   Lock,
   Moon,
@@ -16,13 +17,13 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { SUPPORTED_CURRENCIES } from '../../../shared/money';
-import type { CurrencyCode, Locale } from '../../../shared/types';
+import type { CurrencyCode, Locale, ThemePreference } from '../../../shared/types';
 import { useDisplayCurrency } from '../../context/DisplayCurrencyContext';
 import { useSession } from '../../context/SessionContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useI18n } from '../../i18n/use-i18n';
 import { familyApi } from '../../sync/api-client';
-import { Button } from '../ui';
+import { Button, Modal } from '../ui';
 import { ReauthModal } from './ReauthModal';
 
 const PLANNING_LABELS: Record<Locale, { desktop: string; mobile: string }> = {
@@ -78,9 +79,10 @@ export function AppShell({
 }: AppShellProps): React.ReactElement {
   const [location] = useLocation();
   const { user, syncSnapshot, syncNow, updateLocalPreferences } = useSession();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
   const { locale, setLocale, t } = useI18n();
+  const [quickControlsOpen, setQuickControlsOpen] = useState(false);
 
   const planningLabel = PLANNING_LABELS[locale] ?? PLANNING_LABELS.uz;
 
@@ -150,14 +152,28 @@ export function AppShell({
     }
   };
 
-  const renderSyncPill = () => {
+  const handleThemeSelect = (nextTheme: ThemePreference) => {
+    setTheme(nextTheme);
+    void updateLocalPreferences({ theme: nextTheme });
+    if (
+      user &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      syncSnapshot.status !== 'offline'
+    ) {
+      void familyApi.updatePreferences({ theme: nextTheme }).catch(() => undefined);
+    }
+  };
+
+  const renderSyncPill = (compactMobile = false) => {
     const status = syncSnapshot.status;
+    const textCls = compactMobile ? 'og-mobile-sync-text' : undefined;
+    const compactCls = compactMobile ? ' og-mobile-sync-compact' : '';
 
     if (status === 'syncing') {
       return (
-        <span className="og-pill-control" title={t('sync.syncing')}>
+        <span className={`og-pill-control${compactCls}`} title={t('sync.syncing')}>
           <RefreshCw size={13} strokeWidth={1.75} className="og-spin" aria-hidden="true" />
-          <span>{t('sync.syncing')}</span>
+          <span className={textCls}>{t('sync.syncing')}</span>
         </span>
       );
     }
@@ -199,9 +215,9 @@ export function AppShell({
 
     if (status === 'offline') {
       return (
-        <span className="og-pill-control" title={t('sync.offline')}>
+        <span className={`og-pill-control${compactCls}`} title={t('sync.offline')}>
           <WifiOff size={13} strokeWidth={1.75} aria-hidden="true" />
-          <span>{t('sync.offline')}</span>
+          <span className={textCls}>{t('sync.offline')}</span>
         </span>
       );
     }
@@ -227,20 +243,21 @@ export function AppShell({
     return (
       <button
         type="button"
-        className="og-pill-control"
+        className={`og-pill-control${compactCls}`}
         onClick={() => void syncNow()}
         title={t('sync.syncNow')}
       >
         <span
           style={{
-            width: '6px',
-            height: '6px',
+            width: '7px',
+            height: '7px',
             borderRadius: '9999px',
             backgroundColor: 'var(--sem-positive)',
+            flexShrink: 0,
           }}
           aria-hidden="true"
         />
-        <span>{t('sync.synced')}</span>
+        <span className={textCls}>{t('sync.synced')}</span>
       </button>
     );
   };
@@ -397,82 +414,59 @@ export function AppShell({
       </aside>
 
       <div className="og-workspace">
-        {/* Mobile Compact Header (< 1024px) */}
+        {/* Mobile Compact Header (< 1024px) — clean 3-group rhythm, zero overlap on 360px */}
         <header className="og-header og-header--mobile-only">
           <div className="og-header__inner">
-            <Link
-              href="/"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '10px',
-                minWidth: 0,
-              }}
-            >
+            <Link href="/" className="og-header__brand">
               <BrandMark />
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <span
-                  style={{
-                    fontWeight: 600,
-                    fontSize: '15px',
-                    color: 'var(--text-heading)',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {t('app.name')}
-                </span>
+              <div className="og-header__brand-text">
+                <span className="og-header__brand-title">{t('app.name')}</span>
                 {user ? (
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      color: 'var(--text-muted)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {user.familyName}
-                  </span>
+                  <span className="og-header__brand-sub">{user.familyName}</span>
                 ) : null}
               </div>
             </Link>
 
             <div className="og-header-controls">
-              {renderSyncPill()}
+              {renderSyncPill(true)}
 
               <button
                 type="button"
-                className="og-icon-btn"
-                onClick={toggleTheme}
-                aria-label={t('family.theme')}
+                className="og-pill-control tabular-nums"
+                onClick={() => setQuickControlsOpen(true)}
+                aria-label={t('nav.settings')}
+                aria-haspopup="dialog"
+                style={{ padding: '0 10px', gap: '4px', color: 'var(--text-heading)' }}
               >
-                {resolvedTheme === 'dark' ? (
-                  <Sun size={16} strokeWidth={1.75} />
-                ) : (
-                  <Moon size={16} strokeWidth={1.75} />
-                )}
+                <span>{displayCurrency}</span>
+                <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
               </button>
 
               <Link
                 href="/family"
                 aria-label={t('nav.family')}
-                className="og-pill-control"
+                className="og-pill-control og-mobile-profile-btn"
                 title={user?.displayName ?? t('nav.family')}
                 style={{
-                  padding: '0 10px',
-                  maxWidth: '132px',
-                  minWidth: 0,
                   color: isRouteActive('/family')
-                    ? 'var(--text-heading)'
+                    ? 'var(--accent-editorial)'
                     : 'var(--text-secondary)',
+                  borderColor: isRouteActive('/family')
+                    ? 'var(--pill-active-border)'
+                    : 'var(--border-hairline)',
+                  backgroundColor: isRouteActive('/family')
+                    ? 'var(--pill-active-bg)'
+                    : 'transparent',
                 }}
               >
-                <User size={14} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <User size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
                 <span
+                  className="og-mobile-profile-name"
                   style={{
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
+                    maxWidth: '96px',
                   }}
                 >
                   {user?.displayName ?? t('nav.family')}
@@ -534,6 +528,97 @@ export function AppShell({
           );
         })}
       </div>
+
+      {/* Mobile Quick Controls Sheet (Currency + Language + Theme + Sync in 1 tap) */}
+      <Modal
+        open={quickControlsOpen}
+        onClose={() => setQuickControlsOpen(false)}
+        title={t('nav.settings')}
+        subtitle={user ? `${user.familyName} · ${user.displayName}` : undefined}
+        size="sm"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span className="og-section-kicker">{t('tx.currency')}</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px' }}>
+              {SUPPORTED_CURRENCIES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={displayCurrency === code}
+                  className="og-pill-control tabular-nums"
+                  style={{ justifyContent: 'center', height: '40px' }}
+                  onClick={() => setDisplayCurrency(code)}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span className="og-section-kicker">{t('family.theme')}</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+              {(
+                [
+                  { id: 'light', label: t('family.themeLight') },
+                  { id: 'dark', label: t('family.themeDark') },
+                  { id: 'system', label: t('family.themeSystem') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={theme === opt.id}
+                  className="og-pill-control"
+                  style={{ justifyContent: 'center', height: '40px' }}
+                  onClick={() => handleThemeSelect(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span className="og-section-kicker">{t('family.language')}</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+              {LOCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={locale === opt.value}
+                  className="og-pill-control"
+                  style={{ justifyContent: 'center', height: '40px' }}
+                  onClick={() => handleLocaleChange(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              paddingTop: '12px',
+              borderTop: '1px solid var(--border-hairline)',
+            }}
+          >
+            {renderSyncPill(false)}
+            <Link
+              href="/family"
+              className="og-btn og-btn--secondary og-btn--sm"
+              onClick={() => setQuickControlsOpen(false)}
+            >
+              {t('nav.family')}
+            </Link>
+          </div>
+        </div>
+      </Modal>
 
       <ReauthModal />
     </div>

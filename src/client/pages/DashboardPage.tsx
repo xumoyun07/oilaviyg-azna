@@ -420,7 +420,7 @@ export function DashboardPage({
 
         <Link
           href="/analytics"
-          className="og-pill-control"
+          className="og-pill-control og-desktop-only"
           style={{ color: 'var(--text-heading)' }}
         >
           <span>{t('nav.analytics')}</span>
@@ -428,10 +428,10 @@ export function DashboardPage({
         </Link>
       </div>
 
-      {/* Hero KPI Strip (strict 4-col on desktop, 2-col on tablet, zero orphan row) */}
+      {/* Hero KPI Strip (strict 4-col on desktop, 2x2 bento on mobile — zero orphan row) */}
       <div data-testid="dashboard-kpi-strip" className="og-kpi-grid-4">
         {/* 1. Total Income */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyIncome')}
           </span>
@@ -446,7 +446,7 @@ export function DashboardPage({
         </Card>
 
         {/* 2. Total Expense */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyExpense')}
           </span>
@@ -467,19 +467,26 @@ export function DashboardPage({
             }}
           >
             <span>
-              {summary.savingsDepositUzsMinor > 0
-                ? t('dashboard.ofWhichToGoals', {
-                    amount: formatMoney(
-                      savingsDepositDisplayMinor,
-                      effectiveCurrency,
-                      locale,
-                    ),
-                  })
-                : `${t('analytics.dailyAverage')}: ${formatMoney(
-                    dailyAvgDisplayMinor,
+              {summary.savingsDepositUzsMinor > 0 ? (
+                t('dashboard.ofWhichToGoals', {
+                  amount: formatMoney(
+                    savingsDepositDisplayMinor,
                     effectiveCurrency,
                     locale,
-                  )}`}
+                  ),
+                })
+              ) : (
+                <>
+                  {t('analytics.dailyAverage')}:{' '}
+                  <span style={{ whiteSpace: 'nowrap' }}>
+                    {formatMoney(
+                      dailyAvgDisplayMinor,
+                      effectiveCurrency,
+                      locale,
+                    )}
+                  </span>
+                </>
+              )}
             </span>
             {momDeltaBadge ? (
               <Badge tone={momDeltaBadge.tone} size="sm">
@@ -490,7 +497,7 @@ export function DashboardPage({
         </Card>
 
         {/* 3. Net Remaining Balance */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.netBalance')}
           </span>
@@ -511,7 +518,7 @@ export function DashboardPage({
         </Card>
 
         {/* 4. Safe Daily Allowance */}
-        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {safeDailyDisplay.label}
           </span>
@@ -723,7 +730,17 @@ export function DashboardPage({
                               </span>
                             ) : null}
                             {!isOwnRestricted && member ? (
-                              <span style={{ flexShrink: 0 }}>{member.displayName}</span>
+                              <span
+                                style={{
+                                  flexShrink: 1,
+                                  maxWidth: '92px',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {member.displayName}
+                              </span>
                             ) : null}
                           </div>
                         </div>
@@ -964,6 +981,7 @@ export function DashboardPage({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
+                            flexWrap: 'wrap',
                             gap: '8px',
                             padding: '8px 12px',
                             borderRadius: 'var(--radius-inner)',
@@ -1062,7 +1080,8 @@ export function DashboardPage({
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
-                              gap: '8px',
+                              flexWrap: 'wrap',
+                              gap: '6px 8px',
                               fontSize: '13px',
                             }}
                           >

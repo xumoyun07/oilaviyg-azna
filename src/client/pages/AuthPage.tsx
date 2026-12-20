@@ -382,7 +382,7 @@ export function AuthPage(): React.ReactElement {
         >
           {/* Real Product Ledger Specimen (theme-aware Shares Light / Slash Dark) */}
           <div
-            className="og-card og-card--bordered"
+            className="og-card og-card--bordered og-auth-specimen-card"
             aria-hidden="true"
             style={{
               padding: '20px 24px',
