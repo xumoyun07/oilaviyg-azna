@@ -410,23 +410,18 @@ export function AnalyticsPage({
     : 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Header + Export Actions */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'flex-end',
+          alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '16px',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <h1 className="og-page-title">{t('analytics.title')}</h1>
-          {user?.familyName ? (
-            <span className="og-page-meta">{user.familyName}</span>
-          ) : null}
-        </div>
+        <h1 className="og-page-title">{t('analytics.title')}</h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <Button
@@ -565,41 +560,34 @@ export function AnalyticsPage({
         </div>
       </Card>
 
-      {/* Monthly KPI Strip */}
-      <div
-        data-testid="analytics-kpi-strip"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
-          gap: '16px',
-        }}
-      >
+      {/* Monthly KPI Strip (responsive 5/3/2/1 — zero orphan card, UI sans >= 20px so Slash serif stays >= 28px) */}
+      <div data-testid="analytics-kpi-strip" className="og-kpi-grid-5">
         {/* Total Income */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyIncome')}
           </span>
           <span
-            className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'break-word' }}
+            className="og-kpi-figure tabular-nums"
+            style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
           >
             {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
           </span>
         </Card>
 
         {/* Total Expense + savings sub-caption */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyExpense')}
           </span>
           <span
-            className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'break-word' }}
+            className="og-kpi-figure tabular-nums"
+            style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
           >
             {formatMoney(expenseDisplayMinor, effectiveCurrency, locale)}
           </span>
           {summary.savingsDepositUzsMinor > 0 ? (
-            <span className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span className="tabular-nums" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
               {t('dashboard.ofWhichToGoals', {
                 amount: formatMoney(savingsDisplayMinor, effectiveCurrency, locale),
               })}
@@ -608,15 +596,15 @@ export function AnalyticsPage({
         </Card>
 
         {/* Net Balance */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.netBalance')}
           </span>
           <span
-            className="og-display-kpi og-kpi-figure tabular-nums"
+            className="og-kpi-figure tabular-nums"
             style={{
-              fontSize: 'clamp(22px, 2.2vw, 28px)',
-              overflowWrap: 'anywhere',
+              fontSize: '20px',
+              fontWeight: 700,
               color:
                 summary.netBalanceUzsMinor < 0
                   ? 'var(--sem-danger)'
@@ -628,29 +616,30 @@ export function AnalyticsPage({
         </Card>
 
         {/* Daily Average Spend */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('analytics.dailyAverage')}
           </span>
           <span
-            className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', overflowWrap: 'break-word' }}
+            className="og-kpi-figure tabular-nums"
+            style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-heading)' }}
           >
             {formatMoney(dailyAvgDisplayMinor, effectiveCurrency, locale)}
           </span>
         </Card>
 
         {/* MoM Expense Delta */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('analytics.momDelta')}
           </span>
           <div>
             {momDelta ? (
               <span
-                className="og-display-kpi og-kpi-figure tabular-nums"
+                className="og-kpi-figure tabular-nums"
                 style={{
-                  fontSize: 'clamp(22px, 2.2vw, 28px)',
+                  fontSize: '20px',
+                  fontWeight: 700,
                   color:
                     momDelta.tone === 'positive'
                       ? 'var(--sem-positive)'
@@ -665,15 +654,15 @@ export function AnalyticsPage({
               </span>
             ) : (
               <span
-                className="og-display-kpi og-kpi-figure tabular-nums"
-                style={{ fontSize: 'clamp(22px, 2.2vw, 28px)', color: 'var(--text-muted)' }}
+                className="og-kpi-figure tabular-nums"
+                style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-muted)' }}
               >
                 --
               </span>
             )}
           </div>
           {summary.prevMonthExpenseUzsMinor > 0 ? (
-            <span className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span className="tabular-nums" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
               {formatMonth(prevMonthKey)}:{' '}
               {formatMoney(prevExpenseDisplayMinor, effectiveCurrency, locale)}
             </span>
@@ -681,44 +670,48 @@ export function AnalyticsPage({
         </Card>
       </div>
 
-      {/* Cumulative Spending & Pacing Chart */}
-      <Card
-        variant="bordered"
-        padding="md"
-        style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
+      {/* Desktop 2-Column Analytical Core: Trend Chart + Category Breakdown side-by-side */}
+      <div className="og-analytics-split">
+        {/* Cumulative Spending & Pacing Chart */}
+        <Card
+          variant="bordered"
+          padding="md"
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}
         >
-          <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
-          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-            {formatMonth(monthKey)}
-          </span>
-        </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              {formatMonth(monthKey)}
+            </span>
+          </div>
 
-        <SpendingTrendChart
-          dailySeries={summary.dailySeries}
-          displayCurrency={effectiveCurrency}
-          rateToUzs={effectiveRateToUzs}
-          todayIso={todayIso}
-          onSelectDay={(point) => setSelectedDate(point.date)}
-        />
-      </Card>
+          <div className="og-chart-frame">
+            <SpendingTrendChart
+              dailySeries={summary.dailySeries}
+              displayCurrency={effectiveCurrency}
+              rateToUzs={effectiveRateToUzs}
+              todayIso={todayIso}
+              onSelectDay={(point) => setSelectedDate(point.date)}
+            />
+          </div>
+        </Card>
 
-      {/* Category Breakdown Card */}
-      <Card
-        variant="bordered"
-        padding="md"
-        data-testid="analytics-category-breakdown"
-        style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-      >
-        <h2 className="og-subheading">{t('analytics.spendingByCategory')}</h2>
+        {/* Category Breakdown Card */}
+        <Card
+          variant="bordered"
+          padding="md"
+          data-testid="analytics-category-breakdown"
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}
+        >
+          <h2 className="og-subheading">{t('analytics.spendingByCategory')}</h2>
 
         {summary.categoryBreakdown.length === 0 ? (
           <p style={{ fontSize: '14px', color: 'var(--text-muted)', padding: '12px 0' }}>
@@ -914,54 +907,45 @@ export function AnalyticsPage({
           </div>
         )}
       </Card>
+      </div>
 
-      {/* Day-by-Day Calendar Card */}
-      <Card
-        variant="bordered"
-        padding="md"
-        data-testid="analytics-calendar-card"
-        style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '10px',
-          }}
+      {/* Desktop 2-Column Calendar + Day Inspector / Member Breakdown Split */}
+      <div className="og-calendar-split">
+        {/* Left: Day-by-Day Calendar Card */}
+        <Card
+          variant="bordered"
+          padding="md"
+          data-testid="analytics-calendar-card"
+          style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <h2 className="og-subheading">{t('analytics.dailyCalendar')}</h2>
-            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
               {t('analytics.selectDayHint')}
             </span>
           </div>
-        </div>
 
-        <MonthCalendarGrid
-          monthKey={monthKey}
-          dailySeries={summary.dailySeries}
-          displayCurrency={effectiveCurrency}
-          rateToUzs={effectiveRateToUzs}
-          selectedDate={selectedDate}
-          onSelectDate={(date) =>
-            setSelectedDate((prev) => (prev === date ? null : date))
-          }
-        />
+          <MonthCalendarGrid
+            monthKey={monthKey}
+            dailySeries={summary.dailySeries}
+            displayCurrency={effectiveCurrency}
+            rateToUzs={effectiveRateToUzs}
+            selectedDate={selectedDate}
+            onSelectDate={(date) =>
+              setSelectedDate((prev) => (prev === date ? null : date))
+            }
+          />
+        </Card>
 
-        {/* Selected Date Itemized Transactions */}
-        {selectedDate ? (
-          <div
-            data-testid="calendar-day-transactions"
-            style={{
-              borderTop: '1px solid var(--border-hairline)',
-              paddingTop: '16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-            }}
-          >
+        {/* Right: Selected Day Inspector + Member Breakdown stacked beside Calendar */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+          {selectedDate ? (
+            <Card
+              variant="bordered"
+              padding="md"
+              data-testid="calendar-day-transactions"
+              style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}
+            >
             <div
               style={{
                 display: 'flex',
@@ -1129,18 +1113,17 @@ export function AnalyticsPage({
                 })}
               </div>
             )}
-          </div>
-        ) : null}
-      </Card>
+          </Card>
+          ) : null}
 
-      {/* Member Breakdown Card (shown ONLY for family scope / owner / admin) */}
-      {!isOwnRestricted ? (
-        <Card
-          variant="bordered"
-          padding="md"
-          data-testid="analytics-member-breakdown"
-          style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-        >
+          {/* Member Breakdown Card (shown ONLY for family scope / owner / admin) */}
+          {!isOwnRestricted ? (
+            <Card
+              variant="bordered"
+              padding="md"
+              data-testid="analytics-member-breakdown"
+              style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}
+            >
           <h2 className="og-subheading">{t('analytics.memberBreakdown')}</h2>
 
           {summary.memberBreakdown.length === 0 ? (
@@ -1244,7 +1227,8 @@ export function AnalyticsPage({
                           style={{
                             padding: '12px 8px',
                             textAlign: 'right',
-                            fontSize: '14px',
+                            fontSize: '13px',
+                            whiteSpace: 'nowrap',
                             color:
                               item.incomeUzsMinor > 0
                                 ? 'var(--sem-positive)'
@@ -1258,8 +1242,9 @@ export function AnalyticsPage({
                           style={{
                             padding: '12px 8px',
                             textAlign: 'right',
-                            fontSize: '14px',
+                            fontSize: '13px',
                             fontWeight: 600,
+                            whiteSpace: 'nowrap',
                             color: 'var(--text-heading)',
                           }}
                         >
@@ -1271,6 +1256,7 @@ export function AnalyticsPage({
                             padding: '12px 8px',
                             textAlign: 'right',
                             fontSize: '13px',
+                            whiteSpace: 'nowrap',
                             color: 'var(--text-secondary)',
                           }}
                         >
@@ -1282,6 +1268,7 @@ export function AnalyticsPage({
                             padding: '12px 0 12px 8px',
                             textAlign: 'right',
                             fontSize: '13px',
+                            whiteSpace: 'nowrap',
                             color: 'var(--text-secondary)',
                           }}
                         >
@@ -1295,7 +1282,9 @@ export function AnalyticsPage({
             </div>
           )}
         </Card>
-      ) : null}
+          ) : null}
+        </div>
+      </div>
 
       {/* Category Drill-Down Modal */}
       <Modal

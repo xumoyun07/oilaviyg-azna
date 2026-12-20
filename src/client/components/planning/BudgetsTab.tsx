@@ -8,7 +8,6 @@ import {
   type PacingStatus,
 } from '../../../shared/analytics';
 import {
-  SUPPORTED_CURRENCIES,
   evaluateAmountExpression,
   formatMoney,
   fromMinor,
@@ -41,6 +40,7 @@ import {
   useToast,
   type BadgeTone,
 } from '../ui';
+import { CurrencyPickerPills } from './planning-helpers';
 
 export interface BudgetsTabProps {
   monthKey: string;
@@ -741,26 +741,11 @@ export function BudgetsTab({
             ))}
           </Select>
 
-          <div className="og-field og-field--full">
-            <span className="og-field__label">{t('tx.currency')}</span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {SUPPORTED_CURRENCIES.map((cur) => {
-                const active = currency === cur;
-                return (
-                  <button
-                    key={cur}
-                    type="button"
-                    className="og-pill-control tabular-nums"
-                    aria-pressed={active}
-                    onClick={() => setCurrency(cur)}
-                    style={{ height: '36px', padding: '0 14px' }}
-                  >
-                    {cur}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <CurrencyPickerPills
+            value={currency}
+            onChange={setCurrency}
+            label={t('tx.currency')}
+          />
 
           <Input
             label={t('budgets.limit')}

@@ -59,15 +59,14 @@ export function MonthCalendarGrid({
   const weekdays = WEEKDAY_LABELS[locale] ?? WEEKDAY_LABELS.uz;
 
   return (
-    <div style={{ overflowX: 'auto', width: '100%' }}>
-      <div
-        style={{
-          minWidth: '520px',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-          gap: '6px',
-        }}
-      >
+    <div
+      style={{
+        width: '100%',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+        gap: '4px',
+      }}
+    >
         {weekdays.map((dayName) => (
           <div
             key={dayName}
@@ -101,7 +100,7 @@ export function MonthCalendarGrid({
             : 0;
           const formattedSpend = hasExpense
             ? formatMoney(convertedExpense, safeCurrency, locale)
-            : '—';
+            : '--';
 
           const intensity =
             maxDailyExpenseUzs > 0
@@ -138,13 +137,14 @@ export function MonthCalendarGrid({
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 alignItems: 'flex-start',
-                gap: '8px',
-                minHeight: '64px',
-                padding: '8px 10px',
-                borderRadius: isDark ? '8px' : '14px',
+                gap: '6px',
+                minHeight: '56px',
+                padding: '6px 8px',
+                borderRadius: 'var(--radius-inner)',
                 border: `1px solid ${borderColor}`,
                 backgroundColor,
                 textAlign: 'left',
+                minWidth: 0,
               }}
             >
               <div
@@ -200,7 +200,6 @@ export function MonthCalendarGrid({
             </button>
           );
         })}
-      </div>
     </div>
   );
 }

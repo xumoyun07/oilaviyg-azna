@@ -529,30 +529,25 @@ export function FeedPage({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Header + Month Selector */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Compact Header + Month Selector */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '16px',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <h1 className="og-page-title">{t('feed.title')}</h1>
-          {user?.familyName ? (
-            <span className="og-page-meta">{user.familyName}</span>
-          ) : null}
-        </div>
+        <h1 className="og-page-title">{t('feed.title')}</h1>
 
         <div
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            padding: '4px 6px',
+            padding: '4px 8px',
             borderRadius: 'var(--radius-pill)',
             border: '1px solid var(--border-hairline)',
             backgroundColor: 'var(--bg-panel)',
@@ -591,105 +586,77 @@ export function FeedPage({
         </div>
       </div>
 
-      {/* Compact Monthly Summary Bar */}
-      <Card variant="elevated" padding="sm">
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-            gap: '12px',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              {t('dashboard.monthlyIncome')}
-            </span>
-            <span
-              className="tabular-nums"
-              style={{
-                fontSize: '17px',
-                fontWeight: 600,
-                color: 'var(--sem-positive)',
-              }}
-            >
-              +{formatMoney(monthlyTotals.incomeMinor, monthlyTotals.currency, locale)}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              {t('dashboard.monthlyExpense')}
-            </span>
-            <span
-              className="tabular-nums"
-              style={{
-                fontSize: '17px',
-                fontWeight: 600,
-                color: 'var(--text-heading)',
-              }}
-            >
-              -{formatMoney(monthlyTotals.expenseMinor, monthlyTotals.currency, locale)}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              {t('dashboard.monthlyNet')}
-            </span>
-            <span
-              className="tabular-nums"
-              style={{
-                fontSize: '17px',
-                fontWeight: 600,
-                color:
-                  monthlyTotals.netMinor >= 0
-                    ? 'var(--sem-positive)'
-                    : 'var(--sem-danger)',
-              }}
-            >
-              {monthlyTotals.netMinor > 0 ? '+' : ''}
-              {formatMoney(monthlyTotals.netMinor, monthlyTotals.currency, locale)}
-            </span>
-          </div>
-        </div>
-        {hasActiveFilters ? (
-          <div
-            style={{
-              marginTop: '12px',
-              paddingTop: '12px',
-              borderTop: '1px solid var(--border-hairline)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              flexWrap: 'wrap',
-              fontSize: '12px',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <span className="tabular-nums" data-testid="feed-filtered-totals">
-              {t('feed.filteredTotals', {
-                shown: filteredTransactions.length,
-                total: monthTotalCount,
-              })}
-            </span>
-          </div>
-        ) : null}
-      </Card>
-
-      {/* Search & Filter Bar */}
+      {/* Unified Summary + Filter Command Strip */}
       <Card variant="bordered" padding="sm">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {/* Monthly Totals Strip */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
-              gap: '10px',
-              alignItems: 'end',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+              gap: '12px',
+              paddingBottom: '12px',
+              borderBottom: '1px solid var(--border-hairline)',
             }}
           >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {t('dashboard.monthlyIncome')}
+              </span>
+              <span
+                className="tabular-nums"
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  color: 'var(--sem-positive)',
+                }}
+              >
+                +{formatMoney(monthlyTotals.incomeMinor, monthlyTotals.currency, locale)}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {t('dashboard.monthlyExpense')}
+              </span>
+              <span
+                className="tabular-nums"
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  color: 'var(--text-heading)',
+                }}
+              >
+                -{formatMoney(monthlyTotals.expenseMinor, monthlyTotals.currency, locale)}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {t('dashboard.monthlyNet')}
+              </span>
+              <span
+                className="tabular-nums"
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  color:
+                    monthlyTotals.netMinor >= 0
+                      ? 'var(--sem-positive)'
+                      : 'var(--sem-danger)',
+                }}
+              >
+                {monthlyTotals.netMinor > 0 ? '+' : ''}
+                {formatMoney(monthlyTotals.netMinor, monthlyTotals.currency, locale)}
+              </span>
+            </div>
+          </div>
+
+          {/* Aligned Search + Category + Member Controls */}
+          <div className="og-feed-filter-row">
             <Input
               ref={searchInputRef}
+              label={t('app.search')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('feed.searchPlaceholder')}
@@ -751,102 +718,128 @@ export function FeedPage({
             ) : null}
           </div>
 
-          {/* Filter Pills Row — subdued active state preserves primary CTA visual hierarchy */}
+          {/* Labeled Filter Pill Groups (eliminates 3 unlabeled "All" buttons in a row) */}
           <div
+            className="og-filter-groups"
             style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: '10px',
-              paddingTop: '10px',
+              paddingTop: '12px',
               borderTop: '1px solid var(--border-hairline)',
             }}
           >
-            <div
-              role="group"
-              aria-label={t('feed.filterByType')}
-              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
-            >
-              {(
-                [
-                  { id: 'all', label: t('app.all') },
-                  { id: 'expense', label: t('tx.expense') },
-                  { id: 'income', label: t('tx.income') },
-                ] as const
-              ).map((opt) => {
-                const active = typeFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTypeFilter(opt.id)}
-                    className="og-pill-control"
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div className="og-filter-group">
+              <span className="og-filter-group__label">{t('feed.filterByType')}</span>
+              <div
+                role="group"
+                aria-label={t('feed.filterByType')}
+                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+              >
+                {(
+                  [
+                    { id: 'all', label: t('app.all') },
+                    { id: 'expense', label: t('tx.expense') },
+                    { id: 'income', label: t('tx.income') },
+                  ] as const
+                ).map((opt) => {
+                  const active = typeFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setTypeFilter(opt.id)}
+                      className="og-pill-control"
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div
-              role="group"
-              aria-label={t('tx.currency')}
-              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
-            >
-              {(['all', ...SUPPORTED_CURRENCIES] as const).map((code) => {
-                const active = currencyFilter === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCurrencyFilter(code)}
-                    className="og-pill-control tabular-nums"
-                  >
-                    {code === 'all' ? t('app.all') : code}
-                  </button>
-                );
-              })}
+            <div className="og-filter-group">
+              <span className="og-filter-group__label">{t('tx.currency')}</span>
+              <div
+                role="group"
+                aria-label={t('tx.currency')}
+                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+              >
+                {(['all', ...SUPPORTED_CURRENCIES] as const).map((code) => {
+                  const active = currencyFilter === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCurrencyFilter(code)}
+                      className="og-pill-control tabular-nums"
+                    >
+                      {code === 'all' ? t('app.all') : code}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div
-              role="group"
-              aria-label={t('tx.paymentMethod')}
-              style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
-            >
-              {(
-                [
-                  { id: 'all', label: t('app.all') },
-                  { id: 'cash', label: t('tx.cash') },
-                  { id: 'card', label: t('tx.card') },
-                ] as const
-              ).map((opt) => {
-                const active = paymentFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setPaymentFilter(opt.id)}
-                    className="og-pill-control"
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div className="og-filter-group">
+              <span className="og-filter-group__label">{t('tx.paymentMethod')}</span>
+              <div
+                role="group"
+                aria-label={t('tx.paymentMethod')}
+                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+              >
+                {(
+                  [
+                    { id: 'all', label: t('app.all') },
+                    { id: 'cash', label: t('tx.cash') },
+                    { id: 'card', label: t('tx.card') },
+                  ] as const
+                ).map((opt) => {
+                  const active = paymentFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setPaymentFilter(opt.id)}
+                      className="og-pill-control"
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {hasActiveFilters ? (
-              <Button variant="ghost" size="sm" onClick={clearAllFilters}>
-                {t('feed.clearFilters')}
-              </Button>
+              <div
+                style={{
+                  marginLeft: 'auto',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span
+                  className="tabular-nums"
+                  data-testid="feed-filtered-totals"
+                  style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
+                >
+                  {t('feed.filteredTotals', {
+                    shown: filteredTransactions.length,
+                    total: monthTotalCount,
+                  })}
+                </span>
+                <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                  {t('feed.clearFilters')}
+                </Button>
+              </div>
             ) : null}
           </div>
         </div>
       </Card>
 
-      {/* Date-Grouped Transaction Feed */}
+      {/* Unified Hairline Ledger Card (RYZE / balashdesign density — one container, crisp date bands) */}
       {!liveData ? (
         <div
           className="og-skeleton"
@@ -868,22 +861,15 @@ export function FeedPage({
           />
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {dateGroups.map((group) => (
+        <Card variant="bordered" padding="none" style={{ overflow: 'hidden' }}>
+          {dateGroups.map((group, groupIdx) => (
             <section
               key={group.date}
-              style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+              style={{
+                borderTop: groupIdx > 0 ? '1px solid var(--border-hairline)' : undefined,
+              }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0 6px',
-                  gap: '12px',
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="og-ledger-group-head">
                 <h2
                   style={{
                     fontSize: '13px',
@@ -899,7 +885,7 @@ export function FeedPage({
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '10px',
+                    gap: '12px',
                     fontSize: '12px',
                     color: 'var(--text-muted)',
                   }}
@@ -917,8 +903,8 @@ export function FeedPage({
                 </div>
               </div>
 
-              <Card variant="bordered" padding="none">
-                {group.items.map((tx, idx) => {
+              <div>
+                {group.items.map((tx) => {
                   const category = categoryMap.get(tx.categoryId);
                   const member = memberMap.get(tx.memberId);
                   const allowed = canModifyTx(tx);
@@ -930,7 +916,7 @@ export function FeedPage({
                   return (
                     <div
                       key={tx.id}
-                      className="og-interactive-row"
+                      className="og-interactive-row og-ledger-row"
                       data-clickable={allowed && onEditTransaction ? 'true' : undefined}
                       role={allowed && onEditTransaction ? 'button' : undefined}
                       tabIndex={allowed && onEditTransaction ? 0 : undefined}
@@ -950,13 +936,6 @@ export function FeedPage({
                         }
                       }}
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '12px',
-                        padding: '12px 16px',
-                        borderTop:
-                          idx > 0 ? '1px solid var(--border-hairline)' : undefined,
                         cursor: allowed && onEditTransaction ? 'pointer' : 'default',
                       }}
                     >
@@ -971,8 +950,8 @@ export function FeedPage({
                       >
                         <div
                           style={{
-                            width: '38px',
-                            height: '38px',
+                            width: '36px',
+                            height: '36px',
                             borderRadius: '9999px',
                             border: '1px solid var(--border-hairline)',
                             backgroundColor: 'var(--bg-panel)',
@@ -983,15 +962,16 @@ export function FeedPage({
                             flexShrink: 0,
                           }}
                         >
-                          <CategoryIcon name={category?.icon} size={18} />
+                          <CategoryIcon name={category?.icon} size={17} />
                         </div>
 
                         <div
                           style={{
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: '3px',
+                            gap: '2px',
                             minWidth: 0,
+                            flex: 1,
                           }}
                         >
                           <div
@@ -1034,7 +1014,7 @@ export function FeedPage({
                               gap: '8px',
                               fontSize: '12px',
                               color: 'var(--text-secondary)',
-                              flexWrap: 'wrap',
+                              minWidth: 0,
                             }}
                           >
                             {tx.note ? (
@@ -1043,15 +1023,15 @@ export function FeedPage({
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
                                   whiteSpace: 'nowrap',
-                                  maxWidth: '320px',
+                                  minWidth: 0,
                                 }}
                               >
                                 {tx.note}
                               </span>
                             ) : null}
                             {member ? (
-                              <span style={{ color: 'var(--text-muted)' }}>
-                                {tx.note ? `· ${member.displayName}` : member.displayName}
+                              <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
+                                {member.displayName}
                               </span>
                             ) : null}
                           </div>
@@ -1062,7 +1042,7 @@ export function FeedPage({
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '10px',
+                          gap: '12px',
                           flexShrink: 0,
                         }}
                       >
@@ -1100,7 +1080,7 @@ export function FeedPage({
                         </div>
 
                         {allowed ? (
-                          <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <div className="og-row-actions og-row-actions--subtle">
                             <button
                               type="button"
                               className="og-icon-btn og-icon-btn--compact"
@@ -1126,10 +1106,10 @@ export function FeedPage({
                     </div>
                   );
                 })}
-              </Card>
+              </div>
             </section>
           ))}
-        </div>
+        </Card>
       )}
 
       {/* Linked transaction delete confirmation */}

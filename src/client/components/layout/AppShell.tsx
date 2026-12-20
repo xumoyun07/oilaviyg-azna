@@ -246,75 +246,108 @@ export function AppShell({
   };
 
   return (
-    <div className="og-shell">
+    <div className="og-shell og-shell--app">
       <a href="#og-main-content" className="og-skip-link">
         {t('app.skipToContent')}
       </a>
-      <header className="og-header">
-        <div className="og-header__inner">
-          {/* Brand */}
-          <Link
-            href="/"
+
+      {/* Desktop Left Hairline Rail (>= 1024px) */}
+      <aside className="og-rail" aria-label={t('app.name')}>
+        <Link href="/" className="og-rail__brand">
+          <BrandMark />
+          <span
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '10px',
-              minWidth: 0,
+              fontWeight: 600,
+              fontSize: '15px',
+              color: 'var(--text-heading)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
           >
-            <BrandMark />
-            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            {t('app.name')}
+          </span>
+        </Link>
+
+        {user ? (
+          <Link
+            href="/family"
+            className="og-rail__identity"
+            title={`${user.familyName}: ${user.displayName}`}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
               <span
                 style={{
+                  fontSize: '13px',
                   fontWeight: 600,
-                  fontSize: '15px',
                   color: 'var(--text-heading)',
                   whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
-                {t('app.name')}
+                {user.familyName}
               </span>
-              {user ? (
+              <span
+                style={{
+                  fontSize: '12px',
+                  color: 'var(--text-muted)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {user.displayName}
+              </span>
+            </div>
+            <User size={15} strokeWidth={1.75} style={{ color: 'var(--text-muted)', flexShrink: 0 }} aria-hidden="true" />
+          </Link>
+        ) : null}
+
+        <Button
+          variant="primary"
+          size="md"
+          fullWidth
+          onClick={onQuickAdd}
+          title={`${t('app.add')} (N)`}
+          icon={<Plus size={16} strokeWidth={1.75} />}
+          style={{ justifyContent: 'space-between' }}
+        >
+          <span>{t('app.add')}</span>
+          <kbd className="og-kbd-hint" aria-hidden="true">
+            N
+          </kbd>
+        </Button>
+
+        <nav aria-label={t('nav.primaryLabel')} className="og-rail__nav">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = isRouteActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`og-rail__link ${active ? 'og-rail__link--active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+              >
+                <Icon size={17} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
                 <span
-                  className="og-mobile-only"
                   style={{
-                    fontSize: '11px',
-                    color: 'var(--text-muted)',
-                    whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  {user.familyName}
+                  {item.label}
                 </span>
-              ) : null}
-            </div>
-          </Link>
+              </Link>
+            );
+          })}
+        </nav>
 
-          {/* Desktop Center Navigation */}
-          <nav
-            aria-label={t('nav.primaryLabel')}
-            className="og-nav-desktop og-desktop-only"
-          >
-            {navItems.map((item) => {
-              const active = isRouteActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`og-nav-link ${active ? 'og-nav-link--active' : ''}`}
-                  aria-current={active ? 'page' : undefined}
-                >
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+        <div className="og-rail__footer">
+          <div className="og-rail__sync-wrap">{renderSyncPill()}</div>
 
-          {/* Desktop Controls */}
-          <div className="og-header-controls og-desktop-only">
-            {renderSyncPill()}
-
+          <div className="og-rail__controls">
             <select
               aria-label={t('tx.currency')}
               className="og-select-compact tabular-nums"
@@ -359,67 +392,100 @@ export function AppShell({
                 <Moon size={16} strokeWidth={1.75} />
               )}
             </button>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onQuickAdd}
-              title={`${t('app.add')} (N)`}
-              icon={<Plus size={16} strokeWidth={1.75} />}
-            >
-              {t('app.add')}
-            </Button>
-          </div>
-
-          {/* Mobile Compact Header Controls */}
-          <div className="og-header-controls og-mobile-only">
-            {renderSyncPill()}
-
-            <button
-              type="button"
-              className="og-icon-btn"
-              onClick={toggleTheme}
-              aria-label={t('family.theme')}
-            >
-              {resolvedTheme === 'dark' ? (
-                <Sun size={16} strokeWidth={1.75} />
-              ) : (
-                <Moon size={16} strokeWidth={1.75} />
-              )}
-            </button>
-
-            <Link
-              href="/family"
-              aria-label={t('nav.family')}
-              className="og-pill-control"
-              title={user?.displayName ?? t('nav.family')}
-              style={{
-                padding: '0 10px',
-                maxWidth: '132px',
-                minWidth: 0,
-                color: isRouteActive('/family')
-                  ? 'var(--text-heading)'
-                  : 'var(--text-secondary)',
-              }}
-            >
-              <User size={14} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
-              <span
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {user?.displayName ?? t('nav.family')}
-              </span>
-            </Link>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main id="og-main-content" tabIndex={-1} className="og-main">
-        {children}
-      </main>
+      <div className="og-workspace">
+        {/* Mobile Compact Header (< 1024px) */}
+        <header className="og-header og-header--mobile-only">
+          <div className="og-header__inner">
+            <Link
+              href="/"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '10px',
+                minWidth: 0,
+              }}
+            >
+              <BrandMark />
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <span
+                  style={{
+                    fontWeight: 600,
+                    fontSize: '15px',
+                    color: 'var(--text-heading)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {t('app.name')}
+                </span>
+                {user ? (
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      color: 'var(--text-muted)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {user.familyName}
+                  </span>
+                ) : null}
+              </div>
+            </Link>
+
+            <div className="og-header-controls">
+              {renderSyncPill()}
+
+              <button
+                type="button"
+                className="og-icon-btn"
+                onClick={toggleTheme}
+                aria-label={t('family.theme')}
+              >
+                {resolvedTheme === 'dark' ? (
+                  <Sun size={16} strokeWidth={1.75} />
+                ) : (
+                  <Moon size={16} strokeWidth={1.75} />
+                )}
+              </button>
+
+              <Link
+                href="/family"
+                aria-label={t('nav.family')}
+                className="og-pill-control"
+                title={user?.displayName ?? t('nav.family')}
+                style={{
+                  padding: '0 10px',
+                  maxWidth: '132px',
+                  minWidth: 0,
+                  color: isRouteActive('/family')
+                    ? 'var(--text-heading)'
+                    : 'var(--text-secondary)',
+                }}
+              >
+                <User size={14} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span
+                  style={{
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {user?.displayName ?? t('nav.family')}
+                </span>
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main id="og-main-content" tabIndex={-1} className="og-main">
+          {children}
+        </main>
+      </div>
 
       {/* Mobile Bottom Navigation */}
       <div role="region" aria-label={t('nav.mobileLabel')} className="og-bottom-nav">

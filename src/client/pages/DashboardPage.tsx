@@ -12,7 +12,7 @@ import {
   getPreviousMonthKey,
   type PacingStatus,
 } from '../../shared/analytics';
-import { SUPPORTED_CURRENCIES, formatMoney } from '../../shared/money';
+import { formatMoney } from '../../shared/money';
 import type {
   Budget,
   Category,
@@ -90,7 +90,7 @@ export function DashboardPage({
   db = localDb,
 }: DashboardPageProps): React.ReactElement {
   const { user } = useSession();
-  const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
+  const { displayCurrency } = useDisplayCurrency();
   const { locale, t, formatDate, formatMonth, getCategoryLabel } = useI18n();
 
   const isOwnRestricted = isRestrictedOwnMember(user);
@@ -402,81 +402,40 @@ export function DashboardPage({
       : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Header */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Compact Header — family & currency live cleanly in the left rail */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'flex-end',
+          alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '16px',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
           <h1 className="og-page-title">{formatMonth(currentMonthKey)}</h1>
-          <span className="og-page-meta">
-            {user?.familyName
-              ? `${user.familyName} · ${t('nav.dashboard')}`
-              : t('nav.dashboard')}
-          </span>
+          <span className="og-page-meta">{t('nav.dashboard')}</span>
         </div>
 
-        {/* Quick Currency Switcher Pill Display */}
-        <div
-          role="group"
-          aria-label={t('tx.currency')}
-          data-testid="dashboard-currency-switcher"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            padding: '4px',
-            borderRadius: 'var(--radius-pill)',
-            border: '1px solid var(--border-hairline)',
-            backgroundColor: 'var(--bg-panel)',
-          }}
+        <Link
+          href="/analytics"
+          className="og-pill-control"
+          style={{ color: 'var(--text-heading)' }}
         >
-          {SUPPORTED_CURRENCIES.map((code) => {
-            const active = displayCurrency === code;
-            return (
-              <button
-                key={code}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setDisplayCurrency(code)}
-                className="og-pill-control tabular-nums"
-                style={{
-                  height: '28px',
-                  padding: '0 10px',
-                  ...(active ? {} : { borderColor: 'transparent' }),
-                }}
-              >
-                {code}
-              </button>
-            );
-          })}
-        </div>
+          <span>{t('nav.analytics')}</span>
+          <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
+        </Link>
       </div>
 
-      {/* Hero KPI Strip (4 cards) */}
-      <div
-        data-testid="dashboard-kpi-strip"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
-          gap: '16px',
-        }}
-      >
+      {/* Hero KPI Strip (strict 4-col on desktop, 2-col on tablet, zero orphan row) */}
+      <div data-testid="dashboard-kpi-strip" className="og-kpi-grid-4">
         {/* 1. Total Income */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.monthlyIncome')}
           </span>
-          <div
-            className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ overflowWrap: 'anywhere' }}
-          >
+          <div className="og-kpi-value og-kpi-figure tabular-nums">
             {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
           </div>
           <div className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -486,51 +445,58 @@ export function DashboardPage({
           </div>
         </Card>
 
-        {/* 2. Total Expense (+ savings sub-caption & MoM delta badge with reference) */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              {t('dashboard.monthlyExpense')}
-            </span>
-            {momDeltaBadge ? (
-              <Badge tone={momDeltaBadge.tone} size="sm">
-                {momDeltaBadge.label} · {t('analytics.vsPrevMonth')}
-              </Badge>
-            ) : null}
-          </div>
-          <div
-            className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ overflowWrap: 'anywhere' }}
-          >
+        {/* 2. Total Expense */}
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+            {t('dashboard.monthlyExpense')}
+          </span>
+          <div className="og-kpi-value og-kpi-figure tabular-nums">
             {formatMoney(expenseDisplayMinor, effectiveCurrency, locale)}
           </div>
           <div
             className="tabular-nums"
-            style={{ fontSize: '12px', color: 'var(--text-muted)', minHeight: '16px' }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              minHeight: '20px',
+            }}
           >
-            {summary.savingsDepositUzsMinor > 0
-              ? t('dashboard.ofWhichToGoals', {
-                  amount: formatMoney(
-                    savingsDepositDisplayMinor,
+            <span>
+              {summary.savingsDepositUzsMinor > 0
+                ? t('dashboard.ofWhichToGoals', {
+                    amount: formatMoney(
+                      savingsDepositDisplayMinor,
+                      effectiveCurrency,
+                      locale,
+                    ),
+                  })
+                : `${t('analytics.dailyAverage')}: ${formatMoney(
+                    dailyAvgDisplayMinor,
                     effectiveCurrency,
                     locale,
-                  ),
-                })
-              : t('analytics.dailyAverage') +
-                ': ' +
-                formatMoney(dailyAvgDisplayMinor, effectiveCurrency, locale)}
+                  )}`}
+            </span>
+            {momDeltaBadge ? (
+              <Badge tone={momDeltaBadge.tone} size="sm">
+                {momDeltaBadge.label} {t('analytics.vsPrevMonth')}
+              </Badge>
+            ) : null}
           </div>
         </Card>
 
         {/* 3. Net Remaining Balance */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t('dashboard.netBalance')}
           </span>
           <div
-            className="og-display-kpi og-kpi-figure tabular-nums"
+            className="og-kpi-value og-kpi-figure tabular-nums"
             style={{
-              overflowWrap: 'anywhere',
               color:
                 summary.netBalanceUzsMinor < 0
                   ? 'var(--sem-danger)'
@@ -544,15 +510,12 @@ export function DashboardPage({
           </div>
         </Card>
 
-        {/* 4. Safe Daily Allowance (or Daily Average) */}
-        <Card padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+        {/* 4. Safe Daily Allowance */}
+        <Card padding="sm" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
             {safeDailyDisplay.label}
           </span>
-          <div
-            className="og-display-kpi og-kpi-figure tabular-nums"
-            style={{ overflowWrap: 'anywhere' }}
-          >
+          <div className="og-kpi-value og-kpi-figure tabular-nums">
             {safeDailyDisplay.amountText}
           </div>
           <div className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -561,53 +524,42 @@ export function DashboardPage({
         </Card>
       </div>
 
-      {/* Spending Trend Card */}
-      <Card variant="bordered" padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
-            <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
-            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {formatMonth(currentMonthKey)}
-            </span>
-          </div>
+      {/* Desktop 2-Column Command Workspace (Trend + Recent Ledger left, Attention Rail right) */}
+      <div className={!isOwnRestricted ? 'og-command-grid' : undefined} style={isOwnRestricted ? { display: 'flex', flexDirection: 'column', gap: '20px' } : undefined}>
+        {/* Primary Column: Compact Spending Trend + Recent Activity */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
+          <Card variant="bordered" padding="md" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {formatMonth(currentMonthKey)}
+              </span>
+            </div>
 
-          <Link
-            href="/analytics"
-            className="og-pill-control"
-            style={{ color: 'var(--text-heading)' }}
-          >
-            <span>{t('nav.analytics')}</span>
-            <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-        </div>
+            <div className="og-chart-frame">
+              <SpendingTrendChart
+                dailySeries={summary.dailySeries}
+                displayCurrency={effectiveCurrency}
+                rateToUzs={effectiveRateToUzs}
+                todayIso={todayIso}
+              />
+            </div>
+          </Card>
 
-        <SpendingTrendChart
-          dailySeries={summary.dailySeries}
-          displayCurrency={effectiveCurrency}
-          rateToUzs={effectiveRateToUzs}
-          todayIso={todayIso}
-        />
-      </Card>
-
-      {/* Actionable Highlights Row (asymmetric editorial split, hidden for own-scoped non-admin) */}
-      {!isOwnRestricted ? (
-        <div
-          data-testid="dashboard-highlights-row"
-          className="og-dashboard-split"
-        >
-          {/* Left: Upcoming / Overdue Recurring Bills */}
+          {/* Recent Activity Card (Last 5 transactions in RYZE 1px hairline list) */}
           <Card
             variant="bordered"
-            padding="md"
-            style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+            padding="none"
+            data-testid="dashboard-recent-transactions"
+            style={{ overflow: 'hidden' }}
           >
             <div
               style={{
@@ -615,541 +567,547 @@ export function DashboardPage({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: '12px',
+                padding: '16px 20px',
+                borderBottom: '1px solid var(--border-hairline)',
               }}
             >
-              <h2 className="og-subheading" style={{ fontSize: '16px' }}>
-                {t('dashboard.upcomingBills')}
-              </h2>
-
+              <h2 className="og-subheading">{t('dashboard.recentTransactions')}</h2>
               <Link
-                href="/planning"
+                href="/feed"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
-                  fontSize: '12px',
+                  fontSize: '13px',
                   fontWeight: 500,
                   color: 'var(--accent-editorial)',
                 }}
               >
-                <span>{t('dashboard.openPlanning')}</span>
-                <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('dashboard.viewAll')}</span>
+                <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Link>
             </div>
 
-            {upcomingBills.length === 0 ? (
-              <p style={{ fontSize: '13px', color: 'var(--text-muted)', padding: '8px 0' }}>
-                {t('dashboard.allBillsSettled')}
-              </p>
+            {!liveData ? (
+              <div style={{ padding: '16px 20px' }}>
+                <div
+                  className="og-skeleton"
+                  aria-hidden="true"
+                  style={{ height: '132px', width: '100%' }}
+                />
+              </div>
+            ) : recentTransactions.length === 0 ? (
+              <EmptyState
+                icon={<Plus size={20} strokeWidth={1.75} />}
+                title={t('dashboard.recentTransactions')}
+                description={t('dashboard.emptyState')}
+                action={
+                  onQuickAdd ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={onQuickAdd}
+                      icon={<Plus size={16} strokeWidth={1.75} />}
+                    >
+                      {t('tx.addTransaction')}
+                    </Button>
+                  ) : undefined
+                }
+              />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {upcomingBills.map(({ template, status }, idx) => {
-                  const cat = categoryMap.get(template.categoryId);
-                  const badgeTone: BadgeTone =
-                    status === 'overdue'
-                      ? 'danger'
-                      : status === 'due_soon'
-                        ? 'warning'
-                        : 'neutral';
-                  const badgeLabel =
-                    status === 'overdue'
-                      ? t('recurring.overdue')
-                      : status === 'due_soon'
-                        ? t('recurring.dueSoon')
-                        : t('recurring.upcoming');
+                {recentTransactions.map((tx) => {
+                  const cat = categoryMap.get(tx.categoryId);
+                  const member = memberMap.get(tx.memberId);
+                  const editable = Boolean(onEditTransaction && canModifyTx(tx));
+                  const convertedMinor =
+                    tx.currency !== effectiveCurrency
+                      ? convertUzsMinorForDisplay(
+                          tx.uzsEquivalentMinor,
+                          effectiveCurrency,
+                          effectiveRateToUzs,
+                        )
+                      : null;
 
                   return (
                     <div
-                      key={template.id}
+                      key={tx.id}
+                      className="og-interactive-row og-ledger-row"
+                      data-clickable={editable ? 'true' : undefined}
+                      role={editable ? 'button' : undefined}
+                      tabIndex={editable ? 0 : undefined}
+                      onClick={() => {
+                        if (editable) onEditTransaction?.(tx);
+                      }}
+                      onKeyDown={(e) => {
+                        if (!editable || e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onEditTransaction?.(tx);
+                        }
+                      }}
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '12px',
-                        padding: '10px 0',
-                        borderTop:
-                          idx > 0 ? '1px solid var(--border-hairline)' : undefined,
+                        cursor: editable ? 'pointer' : 'default',
                       }}
                     >
                       <div
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '10px',
+                          gap: '12px',
                           minWidth: 0,
+                          flex: 1,
                         }}
                       >
                         <div
                           style={{
-                            width: '32px',
-                            height: '32px',
+                            width: '34px',
+                            height: '34px',
                             borderRadius: '9999px',
                             border: '1px solid var(--border-hairline)',
                             backgroundColor: 'var(--bg-panel)',
+                            color: 'var(--text-heading)',
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexShrink: 0,
                           }}
                         >
-                          <CategoryIcon name={cat?.icon} size={15} />
+                          <CategoryIcon name={cat?.icon} size={16} />
                         </div>
+
                         <div
                           style={{
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '2px',
                             minWidth: 0,
+                            flex: 1,
                           }}
                         >
                           <span
                             style={{
                               fontSize: '14px',
-                              fontWeight: 500,
+                              fontWeight: 600,
                               color: 'var(--text-heading)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {template.title}
+                            {cat ? getCategoryLabel(cat) : t('tx.category')}
                           </span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <Badge tone={badgeTone} size="sm" dot>
-                              {badgeLabel}
-                            </Badge>
-                            <span
-                              className="tabular-nums"
-                              style={{ fontSize: '11px', color: 'var(--text-muted)' }}
-                            >
-                              {t('recurring.dayBadge', { day: template.dayOfMonth })}
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              fontSize: '12px',
+                              color: 'var(--text-muted)',
+                              minWidth: 0,
+                            }}
+                          >
+                            <span className="tabular-nums" style={{ flexShrink: 0 }}>
+                              {formatDate(tx.occurredOn)}
                             </span>
+                            {tx.note ? (
+                              <span
+                                style={{
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  minWidth: 0,
+                                }}
+                              >
+                                {tx.note}
+                              </span>
+                            ) : null}
+                            {!isOwnRestricted && member ? (
+                              <span style={{ flexShrink: 0 }}>{member.displayName}</span>
+                            ) : null}
                           </div>
                         </div>
                       </div>
 
-                      <span
-                        className="tabular-nums"
+                      <div
                         style={{
-                          fontSize: '14px',
-                          fontWeight: 600,
-                          color: 'var(--text-heading)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'flex-end',
+                          gap: '2px',
                           flexShrink: 0,
                         }}
                       >
-                        {formatMoney(
-                          template.expectedAmountMinor,
-                          template.currency,
-                          locale,
-                        )}
-                      </span>
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            fontSize: '14px',
+                            fontWeight: 600,
+                            color:
+                              tx.type === 'income'
+                                ? 'var(--sem-positive)'
+                                : 'var(--text-heading)',
+                          }}
+                        >
+                          {tx.type === 'income' ? '+' : '-'}
+                          {formatMoney(tx.amountMinor, tx.currency, locale)}
+                        </span>
+                        {convertedMinor !== null ? (
+                          <span
+                            className="tabular-nums"
+                            style={{ fontSize: '11px', color: 'var(--text-muted)' }}
+                          >
+                            ≈ {formatMoney(convertedMinor, effectiveCurrency, locale)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
           </Card>
+        </div>
 
-          {/* Right: Budget Alerts + Active Savings Goals Compact Summary */}
-          <Card
-            variant="bordered"
-            padding="md"
-            style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-          >
-            {/* Budget Alerts */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                }}
-              >
-                <h2 className="og-subheading" style={{ fontSize: '16px' }}>
-                  {t('dashboard.budgetAlerts')}
-                </h2>
-                <Link
-                  href="/planning"
+        {/* Right Attention & Planning Rail (hidden for own-scoped non-admin) */}
+        {!isOwnRestricted ? (
+          <div data-testid="dashboard-highlights-row" style={{ minWidth: 0 }}>
+            <Card
+              variant="bordered"
+              padding="md"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
+              {/* 1. Upcoming / Overdue Recurring Bills */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div
                   style={{
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    color: 'var(--accent-editorial)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
                   }}
                 >
-                  {t('nav.budgets')}
-                </Link>
+                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+                    {t('dashboard.upcomingBills')}
+                  </h2>
+
+                  <Link
+                    href="/planning?tab=recurring"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      color: 'var(--accent-editorial)',
+                    }}
+                  >
+                    <span>{t('dashboard.openPlanning')}</span>
+                    <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
+                  </Link>
+                </div>
+
+                {upcomingBills.length === 0 ? (
+                  <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                    {t('dashboard.allBillsSettled')}
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    {upcomingBills.map(({ template, status }, idx) => {
+                      const cat = categoryMap.get(template.categoryId);
+                      const badgeTone: BadgeTone =
+                        status === 'overdue'
+                          ? 'danger'
+                          : status === 'due_soon'
+                            ? 'warning'
+                            : 'neutral';
+                      const badgeLabel =
+                        status === 'overdue'
+                          ? t('recurring.overdue')
+                          : status === 'due_soon'
+                            ? t('recurring.dueSoon')
+                            : t('recurring.upcoming');
+
+                      return (
+                        <div
+                          key={template.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            padding: '8px 0',
+                            borderTop:
+                              idx > 0 ? '1px solid var(--border-hairline)' : undefined,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              minWidth: 0,
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: '30px',
+                                height: '30px',
+                                borderRadius: '9999px',
+                                border: '1px solid var(--border-hairline)',
+                                backgroundColor: 'var(--bg-panel)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <CategoryIcon name={cat?.icon} size={14} />
+                            </div>
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '2px',
+                                minWidth: 0,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: '13px',
+                                  fontWeight: 600,
+                                  color: 'var(--text-heading)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {template.title}
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <Badge tone={badgeTone} size="sm" dot>
+                                  {badgeLabel}
+                                </Badge>
+                                <span
+                                  className="tabular-nums"
+                                  style={{ fontSize: '11px', color: 'var(--text-muted)' }}
+                                >
+                                  {t('recurring.dayBadge', { day: template.dayOfMonth })}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <span
+                            className="tabular-nums"
+                            style={{
+                              fontSize: '13px',
+                              fontWeight: 600,
+                              color: 'var(--text-heading)',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {formatMoney(
+                              template.expectedAmountMinor,
+                              template.currency,
+                              locale,
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {budgetAlerts.length === 0 ? (
-                <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                  {hasAnyMonthBudgets
-                    ? t('dashboard.allBudgetsOnTrack')
-                    : t('budgets.noBudgets')}
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {budgetAlerts.map((alert) => {
-                    const meta = getPacingMeta(alert.status);
-                    return (
-                      <div
-                        key={alert.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '12px',
-                          padding: '8px 12px',
-                          borderRadius: 'var(--radius-inner)',
-                          border: '1px solid var(--border-hairline)',
-                          backgroundColor: 'var(--bg-panel)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                          {alert.iconName ? (
-                            <CategoryIcon name={alert.iconName} size={15} />
-                          ) : (
-                            <Target size={15} strokeWidth={1.75} aria-hidden="true" />
-                          )}
-                          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <div style={{ borderTop: '1px solid var(--border-hairline)' }} />
+
+              {/* 2. Budget Alerts */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                  }}
+                >
+                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+                    {t('dashboard.budgetAlerts')}
+                  </h2>
+                  <Link
+                    href="/planning?tab=budgets"
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      color: 'var(--accent-editorial)',
+                    }}
+                  >
+                    {t('nav.budgets')}
+                  </Link>
+                </div>
+
+                {budgetAlerts.length === 0 ? (
+                  <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                    {hasAnyMonthBudgets
+                      ? t('dashboard.allBudgetsOnTrack')
+                      : t('budgets.noBudgets')}
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {budgetAlerts.map((alert) => {
+                      const meta = getPacingMeta(alert.status);
+                      return (
+                        <div
+                          key={alert.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '8px 12px',
+                            borderRadius: 'var(--radius-inner)',
+                            border: '1px solid var(--border-hairline)',
+                            backgroundColor: 'var(--bg-panel)',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                            {alert.iconName ? (
+                              <CategoryIcon name={alert.iconName} size={15} />
+                            ) : (
+                              <Target size={15} strokeWidth={1.75} aria-hidden="true" />
+                            )}
+                            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                              <span
+                                style={{
+                                  fontSize: '13px',
+                                  fontWeight: 600,
+                                  color: 'var(--text-heading)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {alert.title}
+                              </span>
+                              <span
+                                className="tabular-nums"
+                                style={{ fontSize: '11px', color: 'var(--text-muted)' }}
+                              >
+                                {alert.spentText} / {alert.limitText}
+                              </span>
+                            </div>
+                          </div>
+
+                          <Badge tone={meta.tone} size="sm" dot>
+                            {t(meta.labelKey)} ({Math.round(alert.percentUsed)}%)
+                          </Badge>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border-hairline)' }} />
+
+              {/* 3. Active Savings Goals */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                  }}
+                >
+                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+                    {t('dashboard.activeGoals')}
+                  </h2>
+                  <Link
+                    href="/planning?tab=goals"
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      color: 'var(--accent-editorial)',
+                    }}
+                  >
+                    {t('nav.goals')}
+                  </Link>
+                </div>
+
+                {activeGoals.length === 0 ? (
+                  <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                    {t('goals.noGoals')}
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {activeGoals.map((goal) => {
+                      const pct =
+                        goal.targetAmountMinor > 0
+                          ? Math.min(
+                              100,
+                              Math.round(
+                                (goal.currentAmountMinor * 100) / goal.targetAmountMinor,
+                              ),
+                            )
+                          : 0;
+                      return (
+                        <div
+                          key={goal.id}
+                          style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              fontSize: '13px',
+                            }}
+                          >
                             <span
                               style={{
-                                fontSize: '13px',
-                                fontWeight: 600,
+                                fontWeight: 500,
                                 color: 'var(--text-heading)',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {alert.title}
+                              {goal.title}
                             </span>
                             <span
                               className="tabular-nums"
-                              style={{ fontSize: '11px', color: 'var(--text-muted)' }}
+                              style={{
+                                fontSize: '12px',
+                                color: 'var(--text-secondary)',
+                                flexShrink: 0,
+                              }}
                             >
-                              {alert.spentText} / {alert.limitText}
+                              {formatMoney(goal.currentAmountMinor, goal.currency, locale)} /{' '}
+                              {formatMoney(goal.targetAmountMinor, goal.currency, locale)} ({pct}%)
                             </span>
                           </div>
+                          <div className="og-progress-track og-progress-track--thin">
+                            <div
+                              className="og-progress-fill"
+                              style={{
+                                backgroundColor: 'var(--accent-editorial)',
+                                transform: `scaleX(${(pct / 100).toFixed(4)})`,
+                              }}
+                            />
+                          </div>
                         </div>
-
-                        <Badge tone={meta.tone} size="sm" dot>
-                          {t(meta.labelKey)} ({Math.round(alert.percentUsed)}%)
-                        </Badge>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div style={{ borderTop: '1px solid var(--border-hairline)' }} />
-
-            {/* Active Savings Goals */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                }}
-              >
-                <h2 className="og-subheading" style={{ fontSize: '16px' }}>
-                  {t('dashboard.activeGoals')}
-                </h2>
-                <Link
-                  href="/planning"
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    color: 'var(--accent-editorial)',
-                  }}
-                >
-                  {t('nav.goals')}
-                </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-
-              {activeGoals.length === 0 ? (
-                <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                  {t('goals.noGoals')}
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {activeGoals.map((goal) => {
-                    const pct =
-                      goal.targetAmountMinor > 0
-                        ? Math.min(
-                            100,
-                            Math.round(
-                              (goal.currentAmountMinor * 100) / goal.targetAmountMinor,
-                            ),
-                          )
-                        : 0;
-                    return (
-                      <div
-                        key={goal.id}
-                        style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            fontSize: '13px',
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontWeight: 500,
-                              color: 'var(--text-heading)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {goal.title}
-                          </span>
-                          <span
-                            className="tabular-nums"
-                            style={{
-                              fontSize: '12px',
-                              color: 'var(--text-secondary)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {formatMoney(goal.currentAmountMinor, goal.currency, locale)} /{' '}
-                            {formatMoney(goal.targetAmountMinor, goal.currency, locale)} ({pct}%)
-                          </span>
-                        </div>
-                        <div className="og-progress-track og-progress-track--thin">
-                          <div
-                            className="og-progress-fill"
-                            style={{
-                              backgroundColor: 'var(--accent-editorial)',
-                              transform: `scaleX(${(pct / 100).toFixed(4)})`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </Card>
-        </div>
-      ) : null}
-
-      {/* Recent Activity Card (Last 5 transactions) */}
-      <Card
-        variant="bordered"
-        padding="md"
-        data-testid="dashboard-recent-transactions"
-        style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <h2 className="og-subheading">{t('dashboard.recentTransactions')}</h2>
-          <Link
-            href="/feed"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '13px',
-              fontWeight: 500,
-              color: 'var(--accent-editorial)',
-            }}
-          >
-            <span>{t('dashboard.viewAll')}</span>
-            <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-        </div>
-
-        {!liveData ? (
-          <div
-            className="og-skeleton"
-            aria-hidden="true"
-            style={{ height: '132px', width: '100%' }}
-          />
-        ) : recentTransactions.length === 0 ? (
-          <EmptyState
-            icon={<Plus size={20} strokeWidth={1.75} />}
-            title={t('dashboard.recentTransactions')}
-            description={t('dashboard.emptyState')}
-            action={
-              onQuickAdd ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={onQuickAdd}
-                  icon={<Plus size={16} strokeWidth={1.75} />}
-                >
-                  {t('tx.addTransaction')}
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {recentTransactions.map((tx, idx) => {
-              const cat = categoryMap.get(tx.categoryId);
-              const member = memberMap.get(tx.memberId);
-              const editable = Boolean(onEditTransaction && canModifyTx(tx));
-              const convertedMinor =
-                tx.currency !== effectiveCurrency
-                  ? convertUzsMinorForDisplay(
-                      tx.uzsEquivalentMinor,
-                      effectiveCurrency,
-                      effectiveRateToUzs,
-                    )
-                  : null;
-
-              return (
-                <div
-                  key={tx.id}
-                  className="og-interactive-row"
-                  data-clickable={editable ? 'true' : undefined}
-                  role={editable ? 'button' : undefined}
-                  tabIndex={editable ? 0 : undefined}
-                  onClick={() => {
-                    if (editable) onEditTransaction?.(tx);
-                  }}
-                  onKeyDown={(e) => {
-                    if (!editable || e.target !== e.currentTarget) return;
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onEditTransaction?.(tx);
-                    }
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '12px 4px',
-                    borderTop:
-                      idx > 0 ? '1px solid var(--border-hairline)' : undefined,
-                    cursor: editable ? 'pointer' : 'default',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '12px',
-                      minWidth: 0,
-                      flex: 1,
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '36px',
-                        height: '36px',
-                        borderRadius: '9999px',
-                        border: '1px solid var(--border-hairline)',
-                        backgroundColor: 'var(--bg-panel)',
-                        color: 'var(--text-heading)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <CategoryIcon name={cat?.icon} size={17} />
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '2px',
-                        minWidth: 0,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: '14px',
-                          fontWeight: 600,
-                          color: 'var(--text-heading)',
-                        }}
-                      >
-                        {cat ? getCategoryLabel(cat) : t('tx.category')}
-                      </span>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          fontSize: '12px',
-                          color: 'var(--text-muted)',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <span className="tabular-nums">{formatDate(tx.occurredOn)}</span>
-                        {tx.note ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{tx.note}</span>
-                          </>
-                        ) : null}
-                        {!isOwnRestricted && member ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{member.displayName}</span>
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      gap: '2px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <span
-                      className="tabular-nums"
-                      style={{
-                        fontSize: '15px',
-                        fontWeight: 600,
-                        color:
-                          tx.type === 'income'
-                            ? 'var(--sem-positive)'
-                            : 'var(--text-heading)',
-                      }}
-                    >
-                      {tx.type === 'income' ? '+' : '-'}
-                      {formatMoney(tx.amountMinor, tx.currency, locale)}
-                    </span>
-                    {convertedMinor !== null ? (
-                      <span
-                        className="tabular-nums"
-                        style={{ fontSize: '11px', color: 'var(--text-muted)' }}
-                      >
-                        ≈ {formatMoney(convertedMinor, effectiveCurrency, locale)}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
+            </Card>
           </div>
-        )}
-      </Card>
+        ) : null}
+      </div>
     </div>
   );
 }

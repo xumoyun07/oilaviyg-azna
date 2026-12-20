@@ -913,7 +913,7 @@ export function DebtsTab({
             size="sm"
             disabled={!liveData}
             onClick={openCreateDebtModal}
-            icon={<Plus size={15} strokeWidth={2} />}
+            icon={<Plus size={15} strokeWidth={1.75} />}
           >
             {t('debts.addDebt')}
           </Button>
@@ -924,7 +924,7 @@ export function DebtsTab({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
           gap: '12px',
         }}
       >
@@ -959,18 +959,30 @@ export function DebtsTab({
         </Card>
       </div>
 
-      {/* Sub-filter */}
-      <Tabs
-        tabs={[
-          { id: 'all', label: t('app.all') },
-          { id: 'i_owe', label: t('debts.iOwe') },
-          { id: 'owed_to_me', label: t('debts.owedToMe') },
-        ]}
-        activeTab={filter}
-        onChange={(next) => setFilter(next as DebtFilter)}
-        variant="pill"
-        ariaLabel={t('app.filter')}
-      />
+      {/* Sub-filter (uses role="group" instead of nested duplicate role="tablist") */}
+      <div
+        role="group"
+        aria-label={t('app.filter')}
+        style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap' }}
+      >
+        {(
+          [
+            { id: 'all', label: t('app.all') },
+            { id: 'i_owe', label: t('debts.iOwe') },
+            { id: 'owed_to_me', label: t('debts.owedToMe') },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            className="og-pill-control"
+            aria-pressed={filter === opt.id}
+            onClick={() => setFilter(opt.id)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
 
       {/* Debt Cards */}
       {filteredDebts.length === 0 ? (
@@ -985,7 +997,7 @@ export function DebtsTab({
                   variant="primary"
                   disabled={!liveData}
                   onClick={openCreateDebtModal}
-                  icon={<Plus size={16} strokeWidth={2} />}
+                  icon={<Plus size={16} strokeWidth={1.75} />}
                 >
                   {t('debts.addDebt')}
                 </Button>
@@ -994,31 +1006,10 @@ export function DebtsTab({
           />
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {activeDebts.map((debt) => (
-            <DebtCard
-              key={debt.id}
-              debt={debt}
-              payments={paymentsByDebt.get(debt.id) ?? []}
-              memberMap={memberMap}
-              canManage={canManage}
-              canAddPayment={canAddPayment}
-              canModifyPayment={(p) => canModifyChildRecord(user, p.memberId)}
-              expanded={Boolean(expandedIds[debt.id])}
-              onToggleHistory={() =>
-                setExpandedIds((prev) => ({ ...prev, [debt.id]: !prev[debt.id] }))
-              }
-              onOpenPayment={openPaymentModal}
-              onEdit={openEditDebtModal}
-              onDelete={(d) => void handleDeleteDebt(d)}
-              onDeletePayment={(p) => void handleDeletePayment(p)}
-            />
-          ))}
-
-          {settledDebts.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <span className="og-eyebrow">{t('debts.settledSection')}</span>
-              {settledDebts.map((debt) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {activeDebts.length > 0 ? (
+            <div className="og-two-col-grid">
+              {activeDebts.map((debt) => (
                 <DebtCard
                   key={debt.id}
                   debt={debt}
@@ -1037,6 +1028,33 @@ export function DebtsTab({
                   onDeletePayment={(p) => void handleDeletePayment(p)}
                 />
               ))}
+            </div>
+          ) : null}
+
+          {settledDebts.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <span className="og-section-kicker">{t('debts.settledSection')}</span>
+              <div className="og-two-col-grid">
+                {settledDebts.map((debt) => (
+                  <DebtCard
+                    key={debt.id}
+                    debt={debt}
+                    payments={paymentsByDebt.get(debt.id) ?? []}
+                    memberMap={memberMap}
+                    canManage={canManage}
+                    canAddPayment={canAddPayment}
+                    canModifyPayment={(p) => canModifyChildRecord(user, p.memberId)}
+                    expanded={Boolean(expandedIds[debt.id])}
+                    onToggleHistory={() =>
+                      setExpandedIds((prev) => ({ ...prev, [debt.id]: !prev[debt.id] }))
+                    }
+                    onOpenPayment={openPaymentModal}
+                    onEdit={openEditDebtModal}
+                    onDelete={(d) => void handleDeleteDebt(d)}
+                    onDeletePayment={(p) => void handleDeletePayment(p)}
+                  />
+                ))}
+              </div>
             </div>
           ) : null}
         </div>
@@ -1138,7 +1156,7 @@ export function DebtsTab({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
                 gap: '12px',
               }}
             >

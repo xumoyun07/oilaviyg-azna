@@ -3,7 +3,6 @@ import {
   Check,
   Copy,
   Download,
-  KeyRound,
   Moon,
   Sun,
 } from 'lucide-react';
@@ -766,17 +765,6 @@ export function AuthPage(): React.ReactElement {
                       >
                         {t('auth.login')}
                       </Button>
-
-                      {signInMethod === 'password' ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => switchTab('recover')}
-                          icon={<KeyRound size={14} strokeWidth={1.75} />}
-                        >
-                          {t('auth.recoverOwner')}
-                        </Button>
-                      ) : null}
                     </form>
                   </div>
                 ) : null}

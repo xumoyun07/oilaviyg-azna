@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSearch } from 'wouter';
 import {
   CalendarClock,
   ChevronLeft,
@@ -31,6 +32,22 @@ export interface PlanningPageProps {
   sync?: SyncManager;
 }
 
+const VALID_PLANNING_TABS: readonly PlanningTabId[] = [
+  'budgets',
+  'recurring',
+  'debts',
+  'goals',
+];
+
+function parseTabFromSearch(search: string, fallback: PlanningTabId): PlanningTabId {
+  const params = new URLSearchParams(search);
+  const tab = params.get('tab');
+  if (tab && (VALID_PLANNING_TABS as readonly string[]).includes(tab)) {
+    return tab as PlanningTabId;
+  }
+  return fallback;
+}
+
 export function PlanningPage({
   initialTab = 'budgets',
   db = localDb,
@@ -38,8 +55,19 @@ export function PlanningPage({
 }: PlanningPageProps): React.ReactElement {
   const { user } = useSession();
   const { t, formatMonth } = useI18n();
-  const [activeTab, setActiveTab] = useState<PlanningTabId>(initialTab);
+  const search = useSearch();
+  const [activeTab, setActiveTab] = useState<PlanningTabId>(() =>
+    parseTabFromSearch(search, initialTab),
+  );
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
+
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    const tab = params.get('tab');
+    if (tab && (VALID_PLANNING_TABS as readonly string[]).includes(tab)) {
+      setActiveTab(tab as PlanningTabId);
+    }
+  }, [search]);
 
   const restricted = isRestrictedOwnMember(user);
   const showMonthNav =
@@ -83,9 +111,7 @@ export function PlanningPage({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <h1 className="og-page-title">{t('planning.title')}</h1>
           <p className="og-page-meta" style={{ maxWidth: '65ch' }}>
-            {user?.familyName
-              ? `${user.familyName} · ${t('planning.subtitle')}`
-              : t('planning.subtitle')}
+            {t('planning.subtitle')}
           </p>
         </div>
 
@@ -139,7 +165,7 @@ export function PlanningPage({
         <RestrictedPlanningEmptyState />
       ) : (
         <>
-          <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+          <div style={{ padding: '4px 0', maxWidth: '100%' }}>
             <Tabs
               tabs={tabs}
               activeTab={activeTab}

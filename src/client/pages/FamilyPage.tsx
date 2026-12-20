@@ -170,6 +170,7 @@ export function FamilyPage({
   );
 
   // Category modal state
+  const [catFilter, setCatFilter] = useState<'all' | TransactionType>('all');
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [catType, setCatType] = useState<TransactionType>('expense');
@@ -1057,9 +1058,10 @@ export function FamilyPage({
                           flexWrap: 'wrap',
                         }}
                       >
-                        <div style={{ width: '126px' }}>
+                        <div style={{ minWidth: '120px' }}>
                           <Select
                             aria-label={t('family.memberRole')}
+                            className="og-input--sm"
                             value={member.role}
                             disabled={isRowOwner || rowProtected || rowBusy}
                             onChange={(e) =>
@@ -1076,9 +1078,10 @@ export function FamilyPage({
                           </Select>
                         </div>
 
-                        <div style={{ width: '156px' }}>
+                        <div style={{ minWidth: '148px' }}>
                           <Select
                             aria-label={t('family.viewScope')}
+                            className="og-input--sm"
                             value={member.viewScope}
                             disabled={rowProtected || rowBusy}
                             onChange={(e) =>
@@ -1261,14 +1264,40 @@ export function FamilyPage({
               </div>
 
               <div
+                role="group"
+                aria-label={t('feed.filterByType')}
+                style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}
+              >
+                {(
+                  [
+                    { id: 'all', label: t('app.all') },
+                    { id: 'expense', label: t('tx.expense') },
+                    { id: 'income', label: t('tx.income') },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="og-pill-control"
+                    aria-pressed={catFilter === opt.id}
+                    onClick={() => setCatFilter(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div
                 style={{
                   display: 'grid',
                   gridTemplateColumns:
-                    'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+                    'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
                   gap: '10px',
                 }}
               >
-                {localCategories.map((cat) => (
+                {localCategories
+                  .filter((cat) => catFilter === 'all' || cat.type === catFilter)
+                  .map((cat) => (
                   <div
                     key={cat.id}
                     data-testid={`category-row-${cat.id}`}
@@ -1414,7 +1443,7 @@ export function FamilyPage({
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
                     gap: '10px',
                   }}
                 >
@@ -1481,8 +1510,29 @@ export function FamilyPage({
         onClose={() => setInviteOpen(false)}
         title={t('family.inviteMember')}
         size="sm"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setInviteOpen(false)}
+            >
+              {t('app.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="og-invite-member-form"
+              variant="primary"
+              size="sm"
+              loading={inviteSubmitting}
+            >
+              {t('app.confirm')}
+            </Button>
+          </>
+        }
       >
         <form
+          id="og-invite-member-form"
           onSubmit={(e) => void handleInviteSubmit(e)}
           style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
         >
@@ -1513,23 +1563,6 @@ export function FamilyPage({
             <option value="family">{t('family.scopeFamily')}</option>
             <option value="own">{t('family.scopeOwn')}</option>
           </Select>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setInviteOpen(false)}
-            >
-              {t('app.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              loading={inviteSubmitting}
-            >
-              {t('app.confirm')}
-            </Button>
-          </div>
         </form>
       </Modal>
 
@@ -1539,12 +1572,8 @@ export function FamilyPage({
         onClose={() => setConfirmRemoveMember(null)}
         title={t('family.removeMember')}
         size="sm"
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            {confirmRemoveMember?.displayName}
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+        footer={
+          <>
             <Button
               variant="ghost"
               size="sm"
@@ -1563,8 +1592,12 @@ export function FamilyPage({
             >
               {t('app.delete')}
             </Button>
-          </div>
-        </div>
+          </>
+        }
+      >
+        <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+          {confirmRemoveMember?.displayName}
+        </p>
       </Modal>
 
       {/* Create / Edit Category Modal */}
@@ -1577,8 +1610,29 @@ export function FamilyPage({
             : t('family.addCategory')
         }
         size="sm"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCatModalOpen(false)}
+            >
+              {t('app.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="og-category-form"
+              variant="primary"
+              size="sm"
+              loading={catSubmitting}
+            >
+              {t('app.save')}
+            </Button>
+          </>
+        }
       >
         <form
+          id="og-category-form"
           onSubmit={(e) => void handleCategorySubmit(e)}
           style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
         >
@@ -1600,35 +1654,38 @@ export function FamilyPage({
             required
           />
 
-          <Select
-            id="cat-icon"
-            label={t('family.categoryIcon')}
-            value={catIcon}
-            onChange={(e) => setCatIcon(e.target.value)}
-          >
-            {CATEGORY_ICON_OPTIONS.map((iconName) => (
-              <option key={iconName} value={iconName}>
-                {iconName}
-              </option>
-            ))}
-          </Select>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCatModalOpen(false)}
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Select
+                id="cat-icon"
+                label={t('family.categoryIcon')}
+                value={catIcon}
+                onChange={(e) => setCatIcon(e.target.value)}
+              >
+                {CATEGORY_ICON_OPTIONS.map((iconName) => (
+                  <option key={iconName} value={iconName}>
+                    {iconName}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <span
+              aria-hidden="true"
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: 'var(--radius-input-box)',
+                border: '1px solid var(--border-hairline)',
+                backgroundColor: 'var(--bg-panel)',
+                color: 'var(--accent-editorial)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
             >
-              {t('app.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              loading={catSubmitting}
-            >
-              {t('app.save')}
-            </Button>
+              <CategoryIcon name={catIcon} size={18} />
+            </span>
           </div>
         </form>
       </Modal>

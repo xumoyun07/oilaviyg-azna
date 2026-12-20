@@ -15,7 +15,7 @@ import type {
   TransactionType,
 } from '../../../shared/types';
 import { useI18n } from '../../i18n/use-i18n';
-import { Button, Card, EmptyState } from '../ui';
+import { Card, EmptyState } from '../ui';
 
 /** Return today's local calendar date in `YYYY-MM-DD` format. */
 export function getTodayLocalIso(): string {

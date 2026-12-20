@@ -439,11 +439,27 @@ export function QuickEntryModal({
       open={open}
       onClose={onClose}
       title={isEditing ? t('tx.editTransaction') : t('tx.quickEntry')}
-      size="md"
+      size="lg"
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t('app.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form="og-quick-entry-form"
+            variant="primary"
+            loading={isSubmitting}
+          >
+            {t('app.save')}
+          </Button>
+        </>
+      }
     >
       <form
+        id="og-quick-entry-form"
         onSubmit={(e) => void handleSubmit(e)}
-        style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}
+        style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
       >
         {isLinkedEdit ? (
           <div
@@ -487,352 +503,369 @@ export function QuickEntryModal({
           ariaLabel={t('feed.filterByType')}
         />
 
-        {/* Amount + Quick UZS Chips + Operator Chips + Currency Selector */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <Input
-            label={t('tx.amount')}
-            value={amountExpr}
-            onChange={(e) => {
-              if (isLinkedEdit) return;
-              setAmountExpr(e.target.value);
-              if (errorMessage) setErrorMessage(null);
-            }}
-            placeholder={t('tx.expressionHint')}
-            inputMode="text"
-            enterKeyHint="done"
-            disabled={isLinkedEdit}
-            tabular
-            autoFocus={!isLinkedEdit}
-            labelTrailing={
-              hasExpressionOperator && amountMinor !== null ? (
-                <span
-                  className="tabular-nums"
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: 'var(--accent-editorial)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  = {formatMoney(amountMinor, currency, locale)}
-                </span>
-              ) : undefined
-            }
-          />
-
-          {!isLinkedEdit ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {currency === 'UZS' ? (
-                <>
-                  <button
-                    type="button"
-                    className="og-pill-control tabular-nums"
-                    onClick={handleAppendZeros}
-                  >
-                    +000
-                  </button>
-                  {UZS_PRESETS.map((preset) => (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      className="og-pill-control tabular-nums"
-                      onClick={() => handlePresetChip(preset.value)}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </>
-              ) : null}
-
-              {MATH_OPERATORS.map((op) => (
-                <button
-                  key={op}
-                  type="button"
-                  aria-label={op}
-                  className="og-pill-control tabular-nums"
-                  onClick={() => handleInsertOperator(op)}
-                  style={{
-                    minWidth: '34px',
-                    justifyContent: 'center',
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                >
-                  {op}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          <div
-            role="group"
-            aria-label={t('tx.currency')}
-            style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
-          >
-            {SUPPORTED_CURRENCIES.map((code) => {
-              const selected = currency === code;
-              return (
-                <button
-                  key={code}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={isLinkedEdit}
-                  onClick={() => handleCurrencySelect(code)}
-                  className="og-pill-control tabular-nums"
-                  style={
-                    isLinkedEdit
-                      ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
-                      : undefined
-                  }
-                >
-                  {code}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Foreign currency rate & UZS equivalent */}
-        {currency !== 'UZS' ? (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              padding: '12px 14px',
-              borderRadius: 'var(--radius-input-box)',
-              backgroundColor: 'var(--bg-panel)',
-              border: '1px solid var(--border-hairline)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span
-                className="tabular-nums"
-                style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
-              >
-                {t('tx.rateLabel', {
-                  currency,
-                  rate: Number.isFinite(effectiveRate)
-                    ? formatRateNumber(effectiveRate)
-                    : '—',
-                })}
-              </span>
-
-              {!isLinkedEdit ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!showRateOverride && !hasEditedRate) {
-                      setCustomRateInput(
-                        Number.isFinite(effectiveRate) && effectiveRate > 0
-                          ? String(effectiveRate)
-                          : '',
-                      );
-                    }
-                    setShowRateOverride((prev) => !prev);
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    background: 'transparent',
-                    border: 'none',
-                    padding: 0,
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: 'var(--accent-editorial)',
-                  }}
-                >
-                  <span>{t('tx.changeRate')}</span>
-                  {showRateOverride ? (
-                    <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                </button>
-              ) : null}
-            </div>
-
-            {showRateOverride && !isLinkedEdit ? (
+        <div className="og-quick-entry-grid">
+          {/* Left Column: Amount, Currency, Rate, Date/Payment, Note */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <Input
-                label={t('tx.customRate', { currency })}
-                value={customRateInput}
+                label={t('tx.amount')}
+                value={amountExpr}
                 onChange={(e) => {
-                  setCustomRateInput(e.target.value);
-                  setHasEditedRate(true);
+                  if (isLinkedEdit) return;
+                  setAmountExpr(e.target.value);
                   if (errorMessage) setErrorMessage(null);
                 }}
-                hint={
-                  !Number.isFinite(effectiveRate) || effectiveRate <= 0
-                    ? t('tx.rateRequired', { currency })
-                    : undefined
-                }
-                inputMode="decimal"
+                placeholder={t('tx.expressionHint')}
+                inputMode="text"
+                enterKeyHint="done"
+                disabled={isLinkedEdit}
                 tabular
-                boxRadius
+                autoFocus={!isLinkedEdit}
+                labelTrailing={
+                  hasExpressionOperator && amountMinor !== null ? (
+                    <span
+                      className="tabular-nums"
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: 'var(--accent-editorial)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      = {formatMoney(amountMinor, currency, locale)}
+                    </span>
+                  ) : undefined
+                }
               />
-            ) : null}
 
-            {uzsEquivalentMinor !== null ? (
+              {!isLinkedEdit ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {currency === 'UZS' ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="og-pill-control tabular-nums"
+                        onClick={handleAppendZeros}
+                      >
+                        +000
+                      </button>
+                      {UZS_PRESETS.map((preset) => (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          className="og-pill-control tabular-nums"
+                          onClick={() => handlePresetChip(preset.value)}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {MATH_OPERATORS.map((op) => (
+                      <button
+                        key={op}
+                        type="button"
+                        aria-label={op}
+                        className="og-pill-control tabular-nums"
+                        onClick={() => handleInsertOperator(op)}
+                        style={{
+                          minWidth: '36px',
+                          justifyContent: 'center',
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {op}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div
+                role="group"
+                aria-label={t('tx.currency')}
+                style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+              >
+                {SUPPORTED_CURRENCIES.map((code) => {
+                  const selected = currency === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={isLinkedEdit}
+                      onClick={() => handleCurrencySelect(code)}
+                      className="og-pill-control tabular-nums"
+                      style={
+                        isLinkedEdit
+                          ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
+                          : undefined
+                      }
+                    >
+                      {code}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Foreign currency rate & UZS equivalent */}
+            {currency !== 'UZS' ? (
               <div
                 style={{
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  fontSize: '13px',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-input-box)',
+                  backgroundColor: 'var(--bg-panel)',
+                  border: '1px solid var(--border-hairline)',
                 }}
               >
-                <span style={{ color: 'var(--text-muted)' }}>
-                  {t('tx.uzsEquivalent')}
-                </span>
-                <span
-                  className="tabular-nums"
-                  style={{ fontWeight: 600, color: 'var(--text-heading)' }}
-                >
-                  {formatMoney(uzsEquivalentMinor, 'UZS', locale)}
-                </span>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* 1-tap Category Grid */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <span className="og-field__label">{t('tx.category')}</span>
-          <div
-            role="group"
-            aria-label={t('tx.category')}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
-              gap: '8px',
-            }}
-          >
-            {visibleCategories.map((cat) => {
-              const selected = cat.id === categoryId;
-              const label = getCategoryLabel(cat);
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={isLinkedEdit}
-                  className="og-category-tile"
-                  title={label}
-                  onClick={() => {
-                    if (isLinkedEdit) return;
-                    setCategoryId(cat.id);
-                    if (errorMessage) setErrorMessage(null);
-                  }}
+                <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '8px',
-                    padding: '9px 10px',
-                    borderRadius: 'var(--radius-input-box)',
-                    border: selected
-                      ? '1px solid var(--cta-bg)'
-                      : '1px solid var(--border-hairline)',
-                    backgroundColor: selected
-                      ? 'var(--accent-subtle-bg)'
-                      : 'var(--bg-page)',
-                    color: selected ? 'var(--text-heading)' : 'var(--text-secondary)',
-                    fontSize: '13px',
-                    fontWeight: selected ? 600 : 500,
-                    textAlign: 'left',
-                    opacity: isLinkedEdit ? (selected ? 0.85 : 0.45) : 1,
-                    cursor: isLinkedEdit ? 'not-allowed' : undefined,
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
                   }}
                 >
                   <span
+                    className="tabular-nums"
+                    style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
+                  >
+                    {t('tx.rateLabel', {
+                      currency,
+                      rate: Number.isFinite(effectiveRate)
+                        ? formatRateNumber(effectiveRate)
+                        : '--',
+                    })}
+                  </span>
+
+                  {!isLinkedEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!showRateOverride && !hasEditedRate) {
+                          setCustomRateInput(
+                            Number.isFinite(effectiveRate) && effectiveRate > 0
+                              ? String(effectiveRate)
+                              : '',
+                          );
+                        }
+                        setShowRateOverride((prev) => !prev);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: 'var(--accent-editorial)',
+                      }}
+                    >
+                      <span>{t('tx.changeRate')}</span>
+                      {showRateOverride ? (
+                        <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                    </button>
+                  ) : null}
+                </div>
+
+                {showRateOverride && !isLinkedEdit ? (
+                  <Input
+                    label={t('tx.customRate', { currency })}
+                    value={customRateInput}
+                    onChange={(e) => {
+                      setCustomRateInput(e.target.value);
+                      setHasEditedRate(true);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
+                    hint={
+                      !Number.isFinite(effectiveRate) || effectiveRate <= 0
+                        ? t('tx.rateRequired', { currency })
+                        : undefined
+                    }
+                    inputMode="decimal"
+                    tabular
+                    boxRadius
+                  />
+                ) : null}
+
+                {uzsEquivalentMinor !== null ? (
+                  <div
                     style={{
-                      display: 'inline-flex',
+                      display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '26px',
-                      height: '26px',
-                      borderRadius: '9999px',
-                      backgroundColor: 'var(--bg-panel)',
-                      color: selected
-                        ? 'var(--accent-editorial)'
-                        : 'var(--text-secondary)',
-                      flexShrink: 0,
+                      justifyContent: 'space-between',
+                      fontSize: '13px',
                     }}
                   >
-                    <CategoryIcon name={cat.icon} size={15} />
-                  </span>
-                  <span
-                    style={{
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      {t('tx.uzsEquivalent')}
+                    </span>
+                    <span
+                      className="tabular-nums"
+                      style={{ fontWeight: 600, color: 'var(--text-heading)' }}
+                    >
+                      {formatMoney(uzsEquivalentMinor, 'UZS', locale)}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Date & Payment method row */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+                gap: '12px',
+                alignItems: 'end',
+              }}
+            >
+              <Input
+                type="date"
+                label={t('tx.date')}
+                value={occurredOn}
+                onChange={(e) => setOccurredOn(e.target.value)}
+                boxRadius
+                tabular
+              />
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <span className="og-field__label">{t('tx.paymentMethod')}</span>
+                <div
+                  role="group"
+                  aria-label={t('tx.paymentMethod')}
+                  style={{ display: 'flex', gap: '6px', height: '44px', alignItems: 'center' }}
+                >
+                  {(
+                    [
+                      { value: null, label: '--', ariaLabel: t('app.none') },
+                      { value: 'cash', label: t('tx.cash'), ariaLabel: t('tx.cash') },
+                      { value: 'card', label: t('tx.card'), ariaLabel: t('tx.card') },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = paymentMethod === opt.value;
+                    return (
+                      <button
+                        key={opt.ariaLabel}
+                        type="button"
+                        aria-label={opt.ariaLabel}
+                        aria-pressed={selected}
+                        onClick={() => setPaymentMethod(opt.value)}
+                        className="og-pill-control"
+                        style={{
+                          flex: 1,
+                          justifyContent: 'center',
+                          height: '44px',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <Input
+              type="text"
+              label={`${t('tx.note')} (${t('app.optional')})`}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t('tx.note')}
+              boxRadius
+              maxLength={240}
+            />
           </div>
-        </div>
 
-        {/* Date & Payment method row */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: '12px',
-            alignItems: 'end',
-          }}
-        >
-          <Input
-            type="date"
-            label={t('tx.date')}
-            value={occurredOn}
-            onChange={(e) => setOccurredOn(e.target.value)}
-            boxRadius
-            tabular
-          />
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <span className="og-field__label">{t('tx.paymentMethod')}</span>
+          {/* Right Column: 1-tap Category Grid */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+            <span className="og-field__label">{t('tx.category')}</span>
             <div
               role="group"
-              aria-label={t('tx.paymentMethod')}
-              style={{ display: 'flex', gap: '6px', height: '44px', alignItems: 'center' }}
+              aria-label={t('tx.category')}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 132px), 1fr))',
+                gap: '8px',
+              }}
             >
-              {(
-                [
-                  { value: null, label: '—', ariaLabel: t('app.none') },
-                  { value: 'cash', label: t('tx.cash'), ariaLabel: t('tx.cash') },
-                  { value: 'card', label: t('tx.card'), ariaLabel: t('tx.card') },
-                ] as const
-              ).map((opt) => {
-                const selected = paymentMethod === opt.value;
+              {visibleCategories.map((cat) => {
+                const selected = cat.id === categoryId;
+                const label = getCategoryLabel(cat);
                 return (
                   <button
-                    key={opt.ariaLabel}
+                    key={cat.id}
                     type="button"
-                    aria-label={opt.ariaLabel}
                     aria-pressed={selected}
-                    onClick={() => setPaymentMethod(opt.value)}
-                    className="og-pill-control"
+                    disabled={isLinkedEdit}
+                    className="og-category-tile"
+                    title={label}
+                    onClick={() => {
+                      if (isLinkedEdit) return;
+                      setCategoryId(cat.id);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     style={{
-                      flex: 1,
-                      justifyContent: 'center',
-                      height: '38px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-input-box)',
+                      border: selected
+                        ? '1px solid var(--cta-bg)'
+                        : '1px solid var(--border-hairline)',
+                      backgroundColor: selected
+                        ? 'var(--accent-subtle-bg)'
+                        : 'var(--bg-page)',
+                      color: selected ? 'var(--text-heading)' : 'var(--text-secondary)',
+                      fontSize: '13px',
+                      fontWeight: selected ? 600 : 500,
+                      textAlign: 'left',
+                      opacity: isLinkedEdit ? (selected ? 0.85 : 0.45) : 1,
+                      cursor: isLinkedEdit ? 'not-allowed' : undefined,
+                      minWidth: 0,
                     }}
                   >
-                    {opt.label}
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '9999px',
+                        backgroundColor: 'var(--bg-panel)',
+                        color: selected
+                          ? 'var(--accent-editorial)'
+                          : 'var(--text-secondary)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <CategoryIcon name={cat.icon} size={15} />
+                    </span>
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {label}
+                    </span>
                   </button>
                 );
               })}
@@ -840,37 +873,11 @@ export function QuickEntryModal({
           </div>
         </div>
 
-        <Input
-          type="text"
-          label={`${t('tx.note')} (${t('app.optional')})`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={t('tx.note')}
-          boxRadius
-          maxLength={240}
-        />
-
         {errorMessage ? (
           <p className="og-field__error" role="alert">
             {errorMessage}
           </p>
         ) : null}
-
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: '10px',
-            marginTop: '4px',
-          }}
-        >
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t('app.cancel')}
-          </Button>
-          <Button type="submit" variant="primary" loading={isSubmitting}>
-            {t('app.save')}
-          </Button>
-        </div>
       </form>
     </Modal>
   );

@@ -54,14 +54,14 @@
   --selection-bg: rgba(89, 79, 244, 0.18);
   --selection-text: #1f1f1f;
 
-  --radius-card: 36px;
-  --radius-inner: 16px;
-  --radius-panel: 24px;
-  --radius-input: 16px;
-  --radius-input-box: 16px;
+  --radius-card: 24px;
+  --radius-inner: 14px;
+  --radius-panel: 20px;
+  --radius-input: 14px;
+  --radius-input-box: 14px;
   --radius-pill: 99px;
   --radius-nav-indicator: 99px;
-  --radius-modal: 36px;
+  --radius-modal: 28px;
 
   --font-display: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -88,8 +88,9 @@
   --sem-danger-border: rgba(184, 50, 50, 0.28);
 
   --backdrop-modal: rgba(31, 31, 31, 0.45);
-  --page-max-width: 1216px;
-  --nav-height: 68px;
+  --page-max-width: 1320px;
+  --rail-width: 236px;
+  --nav-height: 60px;
 
   /* Emil Kowalski Motion & Timing Tokens */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

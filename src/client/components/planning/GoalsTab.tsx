@@ -578,7 +578,7 @@ export function GoalsTab({
           />
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div className="og-two-col-grid">
           {sortedGoals.map((goal) => {
             const statusMeta = getGoalStatusMeta(goal.status);
             const remainingMinor = Math.max(
@@ -852,7 +852,7 @@ export function GoalsTab({
         open={goalModalOpen}
         onClose={() => setGoalModalOpen(false)}
         title={editingGoal ? t('goals.editGoal') : t('goals.addGoal')}
-        size="sm"
+        size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setGoalModalOpen(false)}>
@@ -956,7 +956,7 @@ export function GoalsTab({
               )}`
             : undefined
         }
-        size="sm"
+        size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setContribGoalId(null)}>

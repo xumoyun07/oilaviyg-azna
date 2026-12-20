@@ -590,7 +590,7 @@ export function RecurringTab({
           />
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div className="og-two-col-grid">
           {checklistItems.map(({ template, instance, status }) => {
             const cat = categoryMap.get(template.categoryId);
             const badgeMeta = getStatusBadgeMeta(status);
@@ -743,33 +743,35 @@ export function RecurringTab({
       )}
 
       {inactiveTemplates.length > 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', opacity: 0.72 }}>
-          <span className="og-eyebrow">{t('app.none')}</span>
-          {inactiveTemplates.map((tpl) => (
-            <Card key={tpl.id} variant="bordered" padding="sm">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                <span style={{ fontSize: '14px', fontWeight: 500 }}>{tpl.title}</span>
-                <div style={{ display: 'inline-flex', gap: '6px' }}>
-                  <button
-                    type="button"
-                    className="og-icon-btn"
-                    onClick={() => openEditModal(tpl)}
-                    aria-label={`${t('app.edit')}: ${tpl.title}`}
-                  >
-                    <Pencil size={14} strokeWidth={1.75} />
-                  </button>
-                  <button
-                    type="button"
-                    className="og-icon-btn"
-                    onClick={() => void handleDeleteTemplate(tpl)}
-                    aria-label={`${t('app.delete')}: ${tpl.title}`}
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} />
-                  </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', opacity: 0.78 }}>
+          <span className="og-section-kicker">{t('family.archivedBadge')}</span>
+          <div className="og-two-col-grid">
+            {inactiveTemplates.map((tpl) => (
+              <Card key={tpl.id} variant="bordered" padding="sm">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <span style={{ fontSize: '14px', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tpl.title}</span>
+                  <div style={{ display: 'inline-flex', gap: '4px', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="og-icon-btn og-icon-btn--compact"
+                      onClick={() => openEditModal(tpl)}
+                      aria-label={`${t('app.edit')}: ${tpl.title}`}
+                    >
+                      <Pencil size={14} strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      className="og-icon-btn og-icon-btn--compact"
+                      onClick={() => void handleDeleteTemplate(tpl)}
+                      aria-label={`${t('app.delete')}: ${tpl.title}`}
+                    >
+                      <Trash2 size={14} strokeWidth={1.75} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -844,7 +846,7 @@ export function RecurringTab({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
               gap: '12px',
             }}
           >
