@@ -152,6 +152,7 @@ export function FamilyPage({
 
   // Server-refreshed state (falls back seamlessly to Dexie when offline)
   const [serverMembers, setServerMembers] = useState<Member[] | null>(null);
+  const [serverSyncError, setServerSyncError] = useState(false);
   const [rateDrafts, setRateDrafts] = useState<Record<string, string>>({});
   const [rateBusyCurrency, setRateBusyCurrency] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -225,6 +226,7 @@ export function FamilyPage({
     async (isActive: () => boolean = () => true) => {
       if (!isAdminOrOwner || !familyId) return;
 
+      let hadError = false;
       await Promise.all([
         familyApiInstance
           .getMembers()
@@ -233,7 +235,9 @@ export function FamilyPage({
             setServerMembers(res.members);
             await db.members.bulkPut(res.members).catch(() => undefined);
           })
-          .catch(() => undefined),
+          .catch(() => {
+            hadError = true;
+          }),
         familyApiInstance
           .getRates()
           .then(async (res) => {
@@ -249,8 +253,13 @@ export function FamilyPage({
               return next;
             });
           })
-          .catch(() => undefined),
+          .catch(() => {
+            hadError = true;
+          }),
       ]);
+      if (isActive()) {
+        setServerSyncError(hadError);
+      }
     },
     [db, familyApiInstance, familyId, isAdminOrOwner],
   );
@@ -878,7 +887,9 @@ export function FamilyPage({
               }}
             >
               <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                {t('auth.logoutWarning')}
+                {syncSnapshot.pendingCount > 0
+                  ? `${t('sync.pendingCount', { count: syncSnapshot.pendingCount })}. ${t('auth.logoutWarning')}`
+                  : t('auth.logoutWarning')}
               </p>
               {confirmLogout ? (
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -895,7 +906,7 @@ export function FamilyPage({
                     onClick={() => void logout()}
                     icon={<LogOut size={14} strokeWidth={1.75} />}
                   >
-                    {t('app.confirm')}
+                    {t('auth.logout')}
                   </Button>
                 </div>
               ) : (
@@ -922,6 +933,24 @@ export function FamilyPage({
           {/* Member Management + Exchange Rates */}
           {showMembersSection ? (
             <>
+              {syncSnapshot.status === 'offline' ? (
+                <div className="og-partial-banner" role="status">
+                  <span>{t('family.offlineReadOnlyHint')}</span>
+                </div>
+              ) : serverSyncError ? (
+                <div className="og-partial-banner" role="alert">
+                  <span>{t('family.serverSyncError')}</span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void refreshFamilyFromServer()}
+                    icon={<RefreshCw size={13} strokeWidth={1.75} />}
+                  >
+                    {t('app.retry')}
+                  </Button>
+                </div>
+              ) : null}
+
               <Card padding="md">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div
@@ -938,7 +967,7 @@ export function FamilyPage({
                   <h2 className="og-subheading">{t('family.members')}</h2>
                 </div>
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setInviteOpen(true)}
                   icon={<UserPlus size={14} strokeWidth={1.75} />}
@@ -1224,6 +1253,8 @@ export function FamilyPage({
                       <Input
                         label={`${currency} (${t('family.effectiveRate')})`}
                         type="number"
+                        inputMode="decimal"
+                        enterKeyHint="done"
                         step="any"
                         min="0.01"
                         tabular
@@ -1239,7 +1270,7 @@ export function FamilyPage({
 
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                         <Button
-                          variant="primary"
+                          variant="secondary"
                           size="sm"
                           loading={busy}
                           onClick={() => void handleSaveRateOverride(currency)}
@@ -1316,6 +1347,31 @@ export function FamilyPage({
                 ))}
               </div>
 
+              {localCategories.filter(
+                (cat) => catFilter === 'all' || cat.type === catFilter,
+              ).length === 0 ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                    padding: '16px',
+                    borderRadius: 'var(--radius-inner)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                    {t('family.noCategoriesInFilter')}
+                  </span>
+                  {catFilter !== 'all' ? (
+                    <Button variant="secondary" size="sm" onClick={() => setCatFilter('all')}>
+                      {t('app.all')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
               <div
                 style={{
                   display: 'grid',
@@ -1441,6 +1497,7 @@ export function FamilyPage({
                   </div>
                 ))}
               </div>
+              )}
             </div>
           </Card>
           ) : null}
@@ -1578,6 +1635,8 @@ export function FamilyPage({
             label={t('auth.displayName')}
             value={inviteName}
             onChange={(e) => setInviteName(e.target.value)}
+            autoComplete="name"
+            enterKeyHint="done"
             required
           />
           <Select
@@ -1603,11 +1662,15 @@ export function FamilyPage({
         </form>
       </Modal>
 
-      {/* Confirm Remove Member Modal */}
+      {/* Confirm Remove Member Modal — names object & states exact consequence (§7) */}
       <Modal
         open={confirmRemoveMember !== null}
         onClose={() => setConfirmRemoveMember(null)}
-        title={t('family.removeMember')}
+        title={
+          confirmRemoveMember
+            ? `${confirmRemoveMember.displayName} — ${t('family.removeMember')}`
+            : t('family.removeMember')
+        }
         size="sm"
         footer={
           <>
@@ -1632,8 +1695,10 @@ export function FamilyPage({
           </>
         }
       >
-        <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-          {confirmRemoveMember?.displayName}
+        <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          {confirmRemoveMember
+            ? t('family.removeMemberConfirm', { name: confirmRemoveMember.displayName })
+            : ''}
         </p>
       </Modal>
 
@@ -1714,7 +1779,7 @@ export function FamilyPage({
                 borderRadius: 'var(--radius-input-box)',
                 border: '1px solid var(--border-hairline)',
                 backgroundColor: 'var(--bg-panel)',
-                color: 'var(--accent-editorial)',
+                color: 'var(--text-heading)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',

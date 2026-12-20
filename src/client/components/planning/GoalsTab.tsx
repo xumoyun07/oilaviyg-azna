@@ -71,7 +71,7 @@ function getGoalStatusMeta(status: SavingsGoalStatus): {
 } {
   if (status === 'completed') return { tone: 'positive', labelKey: 'goals.statusCompleted' };
   if (status === 'archived') return { tone: 'neutral', labelKey: 'goals.statusArchived' };
-  return { tone: 'accent', labelKey: 'goals.statusActive' };
+  return { tone: 'neutral', labelKey: 'goals.statusActive' };
 }
 
 function computeRecommendedMonthlyMinor(
@@ -509,8 +509,12 @@ export function GoalsTab({
       },
     ];
 
+    let linkedTxToRestore: Transaction | null = null;
     if (contrib.linkedTransactionId) {
       const linkedTx = await db.transactions.get(contrib.linkedTransactionId);
+      if (linkedTx && linkedTx.deletedAt === null) {
+        linkedTxToRestore = linkedTx;
+      }
       if (!linkedTx || linkedTx.deletedAt === null) {
         mutations.push({
           entityType: 'transaction',
@@ -523,7 +527,35 @@ export function GoalsTab({
     }
 
     await sync.writeBatchAndQueue(mutations);
-    showToast({ message: t('goals.contributionDeleted') });
+    showToast({
+      message: t('goals.contributionDeleted'),
+      actionLabel: t('tx.undo'),
+      durationMs: 5000,
+      onAction: () => {
+        const restoredAt = new Date().toISOString();
+        const restoreMutations: LocalMutation[] = [
+          {
+            entityType: 'goal_contribution',
+            entityId: contrib.id,
+            action: 'upsert',
+            payload: { ...contrib, deletedAt: null, updatedAt: restoredAt },
+            clientUpdatedAt: restoredAt,
+          },
+        ];
+        if (linkedTxToRestore) {
+          restoreMutations.push({
+            entityType: 'transaction',
+            entityId: linkedTxToRestore.id,
+            action: 'upsert',
+            payload: { ...linkedTxToRestore, deletedAt: null, updatedAt: restoredAt },
+            clientUpdatedAt: restoredAt,
+          });
+        }
+        void sync.writeBatchAndQueue(restoreMutations).catch(() => {
+          showToast({ message: t('errors.generic') });
+        });
+      },
+    });
   };
 
   if (restricted) {
@@ -545,7 +577,7 @@ export function GoalsTab({
         <h2 className="og-subheading">{t('goals.title')}</h2>
         {canManage ? (
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             disabled={!liveData}
             onClick={openCreateGoalModal}
@@ -556,8 +588,23 @@ export function GoalsTab({
         ) : null}
       </div>
 
-      {/* Goals List */}
-      {sortedGoals.length === 0 ? (
+      {/* Goals List — shaped loading skeleton + empty state */}
+      {!liveData ? (
+        <div className="og-two-col-grid" aria-hidden="true">
+          {[0, 1].map((idx) => (
+            <Card key={idx} variant="bordered" padding="md">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="og-skel-line" style={{ width: '54%', height: '16px' }} />
+                <div className="og-skel-line" style={{ width: '100%', height: '8px', borderRadius: '99px' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <div className="og-skel-line" style={{ width: '38%' }} />
+                  <div className="og-skel-line" style={{ width: '24%' }} />
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : sortedGoals.length === 0 ? (
         <Card padding="lg">
           <EmptyState
             icon={<PiggyBank size={20} strokeWidth={1.75} />}
@@ -566,7 +613,7 @@ export function GoalsTab({
             action={
               canManage ? (
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   disabled={!liveData}
                   onClick={openCreateGoalModal}
                   icon={<Plus size={16} strokeWidth={1.75} />}

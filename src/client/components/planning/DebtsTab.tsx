@@ -873,8 +873,12 @@ export function DebtsTab({
       },
     ];
 
+    let linkedTxToRestore: Transaction | null = null;
     if (payment.linkedTransactionId) {
       const linkedTx = await db.transactions.get(payment.linkedTransactionId);
+      if (linkedTx && linkedTx.deletedAt === null) {
+        linkedTxToRestore = linkedTx;
+      }
       if (!linkedTx || linkedTx.deletedAt === null) {
         mutations.push({
           entityType: 'transaction',
@@ -887,7 +891,35 @@ export function DebtsTab({
     }
 
     await sync.writeBatchAndQueue(mutations);
-    showToast({ message: t('debts.paymentDeleted') });
+    showToast({
+      message: t('debts.paymentDeleted'),
+      actionLabel: t('tx.undo'),
+      durationMs: 5000,
+      onAction: () => {
+        const restoredAt = new Date().toISOString();
+        const restoreMutations: LocalMutation[] = [
+          {
+            entityType: 'debt_payment',
+            entityId: payment.id,
+            action: 'upsert',
+            payload: { ...payment, deletedAt: null, updatedAt: restoredAt },
+            clientUpdatedAt: restoredAt,
+          },
+        ];
+        if (linkedTxToRestore) {
+          restoreMutations.push({
+            entityType: 'transaction',
+            entityId: linkedTxToRestore.id,
+            action: 'upsert',
+            payload: { ...linkedTxToRestore, deletedAt: null, updatedAt: restoredAt },
+            clientUpdatedAt: restoredAt,
+          });
+        }
+        void sync.writeBatchAndQueue(restoreMutations).catch(() => {
+          showToast({ message: t('errors.generic') });
+        });
+      },
+    });
   };
 
   if (restricted) {
@@ -909,7 +941,7 @@ export function DebtsTab({
         <h2 className="og-subheading">{t('debts.title')}</h2>
         {canManage ? (
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             disabled={!liveData}
             onClick={openCreateDebtModal}
@@ -978,17 +1010,40 @@ export function DebtsTab({
         ))}
       </div>
 
-      {/* Debt Cards */}
-      {filteredDebts.length === 0 ? (
+      {/* Debt Cards — shaped skeleton, filtered empty vs true empty */}
+      {!liveData ? (
+        <div className="og-two-col-grid" aria-hidden="true">
+          {[0, 1].map((idx) => (
+            <Card key={idx} variant="bordered" padding="md">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="og-skel-line" style={{ width: '56%', height: '16px' }} />
+                <div className="og-skel-line" style={{ width: '100%', height: '8px', borderRadius: '99px' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <div className="og-skel-line" style={{ width: '34%' }} />
+                  <div className="og-skel-line" style={{ width: '28%' }} />
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : filteredDebts.length === 0 ? (
         <Card padding="lg">
           <EmptyState
             icon={<Handshake size={20} strokeWidth={1.75} />}
-            title={t('debts.noDebts')}
-            description={t('debts.noDebtsDescription')}
+            title={filter !== 'all' && debts.length > 0 ? t('feed.empty') : t('debts.noDebts')}
+            description={
+              filter !== 'all' && debts.length > 0
+                ? undefined
+                : t('debts.noDebtsDescription')
+            }
             action={
-              canManage ? (
+              filter !== 'all' && debts.length > 0 ? (
+                <Button variant="secondary" size="sm" onClick={() => setFilter('all')}>
+                  {t('app.all')}
+                </Button>
+              ) : canManage ? (
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   disabled={!liveData}
                   onClick={openCreateDebtModal}
                   icon={<Plus size={16} strokeWidth={1.75} />}

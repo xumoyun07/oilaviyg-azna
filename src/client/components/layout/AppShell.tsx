@@ -414,7 +414,7 @@ export function AppShell({
       </aside>
 
       <div className="og-workspace">
-        {/* Mobile Compact Header (< 1024px) — clean 3-group rhythm, zero overlap on 360px */}
+        {/* Mobile Compact Header (< 1024px) — 52px bar, <=2 right controls in calm state (§6) */}
         <header className="og-header og-header--mobile-only">
           <div className="og-header__inner">
             <Link href="/" className="og-header__brand">
@@ -428,7 +428,11 @@ export function AppShell({
             </Link>
 
             <div className="og-header-controls">
-              {renderSyncPill(true)}
+              {(syncSnapshot.failedCount ?? 0) > 0 ||
+              syncSnapshot.status === 'needs_reauth' ||
+              syncSnapshot.status === 'pending' ? (
+                renderSyncPill(true)
+              ) : null}
 
               <button
                 type="button"
@@ -436,8 +440,24 @@ export function AppShell({
                 onClick={() => setQuickControlsOpen(true)}
                 aria-label={t('nav.settings')}
                 aria-haspopup="dialog"
-                style={{ padding: '0 10px', gap: '4px', color: 'var(--text-heading)' }}
+                style={{ padding: '0 10px', gap: '6px', color: 'var(--text-heading)' }}
               >
+                {syncSnapshot.status === 'syncing' ? (
+                  <RefreshCw size={12} strokeWidth={1.75} className="og-spin" aria-hidden="true" />
+                ) : syncSnapshot.status === 'offline' ? (
+                  <WifiOff size={12} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <span
+                    style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '9999px',
+                      backgroundColor: 'var(--sem-positive)',
+                      flexShrink: 0,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{displayCurrency}</span>
                 <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -547,7 +567,7 @@ export function AppShell({
                   type="button"
                   aria-pressed={displayCurrency === code}
                   className="og-pill-control tabular-nums"
-                  style={{ justifyContent: 'center', height: '40px' }}
+                  style={{ justifyContent: 'center', height: '44px' }}
                   onClick={() => setDisplayCurrency(code)}
                 >
                   {code}
@@ -571,7 +591,7 @@ export function AppShell({
                   type="button"
                   aria-pressed={theme === opt.id}
                   className="og-pill-control"
-                  style={{ justifyContent: 'center', height: '40px' }}
+                  style={{ justifyContent: 'center', height: '44px' }}
                   onClick={() => handleThemeSelect(opt.id)}
                 >
                   {opt.label}
@@ -589,7 +609,7 @@ export function AppShell({
                   type="button"
                   aria-pressed={locale === opt.value}
                   className="og-pill-control"
-                  style={{ justifyContent: 'center', height: '40px' }}
+                  style={{ justifyContent: 'center', height: '44px' }}
                   onClick={() => handleLocaleChange(opt.value)}
                 >
                   {opt.label}

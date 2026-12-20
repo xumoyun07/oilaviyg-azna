@@ -18,7 +18,9 @@ export const CATEGORY_TRANSLATIONS: Record<Locale, Record<string, string>> = {
 const UZ_TRANSLATIONS = {
   // App & common actions
   'app.name': "Oilaviy G'azna",
-  'app.tagline': 'Oila byudjeti, qarzlar va maqsadlar. Oflayn ham ishlaydi.',
+  'app.tagline': "4 valyutali oilaviy g'azna — oflayn ham ishlaydi",
+  'app.taglineSupporting':
+    "UZS, USD, RUB va EUR bo'yicha xarajatlar, byudjetlar, qarzlar va PIN-kodli oila kirishi.",
   'app.loading': 'Yuklanmoqda...',
   'app.save': 'Saqlash',
   'app.cancel': 'Bekor qilish',
@@ -80,6 +82,8 @@ const UZ_TRANSLATIONS = {
   'auth.setPin': 'PIN-kodni belgilash',
   'auth.setPassword': 'Parolni belgilash',
   'auth.inviteExpired': 'Taklifnoma muddati tugagan yoki ishlatilgan',
+  'auth.inviteLoadError':
+    "Taklifnomani yuklab bo'lmadi. Internet aloqasini tekshirib qayta urining.",
   'auth.recoverOwner': 'Parolni tiklash',
   'auth.recoveryCode': 'Tiklash kodi',
   'auth.newPassword': 'Yangi parol',
@@ -154,11 +158,13 @@ const UZ_TRANSLATIONS = {
   'tx.linkedEditHint':
     "Bog'langan {{source}} yozuvining turi, summasi va valyutasi Rejalashtirish bo'limidan boshqariladi (yoki o'chirib qayta yarating). Izoh, sana va to'lov turini o'zgartirishingiz mumkin.",
   'tx.linkedDeleteWarning':
-    "Bu amal {{source}} yozuviga bog'langan. O'chirish faqat amallar lentasidan olib tashlaydi.",
+    "Bu amal {{source}} yozuviga bog'langan. O'chirish uni ham lentadan, ham Rejalashtirish bo'limidan olib tashlaydi (5 soniya ichida bekor qilish mumkin).",
 
   // Feed
   'feed.title': 'Amallar tarixi',
   'feed.empty': "Tanlangan filtr bo'yicha amallar topilmadi",
+  'feed.emptyMonth': 'Bu oyda hali amallar kiritilmagan',
+  'feed.showResults': "Ko'rsatish ({{count}})",
   'feed.filterByType': 'Tur',
   'feed.filterByCategory': 'Kategoriya',
   'feed.filterByMember': "Oila a'zosi",
@@ -272,6 +278,7 @@ const UZ_TRANSLATIONS = {
   'recurring.paidSaved': "To'lov qayd etildi",
   'recurring.skippedSaved': "Bu oy uchun o'tkazib yuborildi",
   'recurring.undoInstance': 'Holatni bekor qilish',
+  'recurring.instanceUndone': "To'lov holati bekor qilindi",
   'recurring.noRecurring': "Doimiy to'lovlar ro'yxati bo'sh",
   'recurring.noRecurringDescription':
     "Kommunal to'lovlar, ijara va obunalarni oylar bo'yicha kuzatish uchun qo'shing.",
@@ -393,6 +400,15 @@ const UZ_TRANSLATIONS = {
   'family.pinPending': "Qo'shilish kutilmoqda",
   'family.youBadge': 'Siz',
   'family.effectiveRate': 'Amaldagi kurs',
+  'family.removeMemberConfirm':
+    "{{name}} oila hisobidan chiqariladi va PIN-kod/sessiya kirishi darhol bekor qilinadi. Avvalgi operatsiyalar tarixi saqlanib qoladi.",
+  'family.rateFallbackNotice':
+    "{{currency}} kursi topilmadi — summalar UZS da ko'rsatilmoqda.",
+  'family.offlineReadOnlyHint':
+    "Oflayn rejim: saqlangan ro'yxat ko'rsatilmoqda. A'zolar va kurslarni o'zgartirish uchun internet kerak.",
+  'family.serverSyncError':
+    "Serverdan yangilashda xatolik — mahalliy ma'lumotlar ko'rsatilmoqda.",
+  'family.noCategoriesInFilter': "Tanlangan tur bo'yicha kategoriyalar yo'q",
 
   // Errors
   'errors.generic': "Amal bajarilmadi. Sahifani yangilab qayta urinib ko'ring.",
@@ -401,9 +417,15 @@ const UZ_TRANSLATIONS = {
   'errors.forbidden': 'Bu amal uchun ruxsat yetarli emas',
   'errors.notFound': "Ma'lumot topilmadi",
   'errors.rateLimited': "Urinishlar juda ko'p. {{seconds}} soniyadan keyin urinib ko'ring.",
-  'errors.validation': "Qizil belgilangan maydonlarni to'g'ri to'ldiring",
+  'errors.validation': "Belgilangan maydonlarni to'g'ri to'ldiring",
   'errors.invalidAmount': "To'g'ri musbat summa kiriting",
   'errors.requiredField': "Ushbu maydon to'ldirilishi shart",
+  'errors.passwordTooShort': "Parol kamida 8 ta belgidan iborat bo'lishi kerak",
+  'errors.pinInvalid': "PIN-kod 4 dan 6 tagacha raqamdan iborat bo'lishi kerak",
+  'errors.loginInvalid': "Login bo'sh joylarsiz kamida 2 ta belgi bo'lishi kerak",
+  'errors.dayOfMonthInvalid': "Oy kuni 1 dan 31 gacha bo'lishi kerak",
+  'errors.dateInvalid': 'Sanani YYYY-MM-DD formatida kiriting',
+  'errors.noteExample': 'Masalan: Chorsu bozor',
 } as const;
 
 export type TranslationKey = keyof typeof UZ_TRANSLATIONS;
@@ -411,7 +433,9 @@ export type TranslationDict = Record<TranslationKey, string>;
 
 const RU_TRANSLATIONS: TranslationDict = {
   'app.name': "Oilaviy G'azna",
-  'app.tagline': 'Семейный бюджет, долги и цели. Работает даже офлайн.',
+  'app.tagline': 'Семейный бюджет в 4 валютах — работает даже офлайн',
+  'app.taglineSupporting':
+    'Расходы, бюджеты, долги и цели в UZS, USD, RUB и EUR с общим доступом для семьи по PIN.',
   'app.loading': 'Загрузка...',
   'app.save': 'Сохранить',
   'app.cancel': 'Отмена',
@@ -471,6 +495,8 @@ const RU_TRANSLATIONS: TranslationDict = {
   'auth.setPin': 'Установить PIN-код',
   'auth.setPassword': 'Установить пароль',
   'auth.inviteExpired': 'Приглашение истекло или уже использовано',
+  'auth.inviteLoadError':
+    'Не удалось загрузить приглашение. Проверьте подключение к сети и повторите.',
   'auth.recoverOwner': 'Восстановление пароля',
   'auth.recoveryCode': 'Код восстановления',
   'auth.newPassword': 'Новый пароль',
@@ -542,10 +568,12 @@ const RU_TRANSLATIONS: TranslationDict = {
   'tx.linkedEditHint':
     'Тип, сумма и валюта связанной записи («{{source}}») управляются в разделе «Планирование» (либо удалите и создайте заново). Вы можете изменить заметку, дату и способ оплаты.',
   'tx.linkedDeleteWarning':
-    'Эта операция связана с разделом «{{source}}». Удаление уберёт её только из ленты.',
+    'Эта операция связана с разделом «{{source}}». Удаление уберёт её из ленты и из «Планирования» (можно отменить в течение 5 сек).',
 
   'feed.title': 'Лента операций',
   'feed.empty': 'Нет операций по выбранным фильтрам',
+  'feed.emptyMonth': 'В этом месяце операций пока нет',
+  'feed.showResults': 'Показать ({{count}})',
   'feed.filterByType': 'Тип',
   'feed.filterByCategory': 'Категория',
   'feed.filterByMember': 'Участник',
@@ -655,6 +683,7 @@ const RU_TRANSLATIONS: TranslationDict = {
   'recurring.paidSaved': 'Платёж отмечен как оплаченный',
   'recurring.skippedSaved': 'Пропущено на этот месяц',
   'recurring.undoInstance': 'Отменить отметку',
+  'recurring.instanceUndone': 'Отметка оплаты отменена',
   'recurring.noRecurring': 'Список регулярных платежей пуст',
   'recurring.noRecurringDescription':
     'Добавьте коммунальные услуги, аренду или подписки для ежемесячного контроля.',
@@ -772,6 +801,13 @@ const RU_TRANSLATIONS: TranslationDict = {
   'family.pinPending': 'Ожидает входа',
   'family.youBadge': 'Вы',
   'family.effectiveRate': 'Текущий курс',
+  'family.removeMemberConfirm':
+    '{{name}} будет удалён(а) из семьи, а доступ по PIN и активные сессии немедленно закроются. История прошлых операций сохранится.',
+  'family.rateFallbackNotice': 'Курс {{currency}} не найден — суммы показаны в UZS.',
+  'family.offlineReadOnlyHint':
+    'Офлайн-режим: показан локальный кэш. Для изменения участников и курсов требуется сеть.',
+  'family.serverSyncError': 'Не удалось обновить с сервера — показаны локальные данные.',
+  'family.noCategoriesInFilter': 'В выбранном типе категорий нет',
 
   'errors.generic': 'Не удалось выполнить действие. Обновите страницу и повторите.',
   'errors.network': 'Нет подключения к сети. Работаем офлайн.',
@@ -782,11 +818,19 @@ const RU_TRANSLATIONS: TranslationDict = {
   'errors.validation': 'Проверьте заполнение обязательных полей',
   'errors.invalidAmount': 'Введите корректную положительную сумму',
   'errors.requiredField': 'Это поле обязательно для заполнения',
+  'errors.passwordTooShort': 'Пароль должен содержать минимум 8 символов',
+  'errors.pinInvalid': 'PIN-код должен состоять из 4–6 цифр',
+  'errors.loginInvalid': 'Логин — минимум 2 символа без пробелов',
+  'errors.dayOfMonthInvalid': 'День месяца должен быть от 1 до 31',
+  'errors.dateInvalid': 'Укажите дату в формате ГГГГ-ММ-ДД',
+  'errors.noteExample': 'Например: Базар Чорсу',
 };
 
 const EN_TRANSLATIONS: TranslationDict = {
   'app.name': "Oilaviy G'azna",
-  'app.tagline': 'Family budget, debts, and goals. Works offline too.',
+  'app.tagline': 'Family budget across 4 currencies — works offline',
+  'app.taglineSupporting':
+    'Track expenses, budgets, debts, and goals in UZS, USD, RUB, and EUR with family PIN access.',
   'app.loading': 'Loading...',
   'app.save': 'Save',
   'app.cancel': 'Cancel',
@@ -846,6 +890,8 @@ const EN_TRANSLATIONS: TranslationDict = {
   'auth.setPin': 'Set PIN',
   'auth.setPassword': 'Set Password',
   'auth.inviteExpired': 'This invite link is expired or already used',
+  'auth.inviteLoadError':
+    'Could not load this invite. Check your connection and try again.',
   'auth.recoverOwner': 'Recover Owner Account',
   'auth.recoveryCode': 'Recovery Code',
   'auth.newPassword': 'New Password',
@@ -917,10 +963,12 @@ const EN_TRANSLATIONS: TranslationDict = {
   'tx.linkedEditHint':
     'Type, amount, and currency of this linked {{source}} entry are managed from Planning (or delete and re-record). You can still edit the note, date, and payment method.',
   'tx.linkedDeleteWarning':
-    'This transaction is linked to {{source}}. Deleting it only removes the feed entry.',
+    'This transaction is linked to {{source}}. Deleting it removes both the feed entry and the linked Planning record (you can undo for 5 seconds).',
 
   'feed.title': 'Transaction Feed',
   'feed.empty': 'No transactions match the selected filters',
+  'feed.emptyMonth': 'No transactions recorded for this month yet',
+  'feed.showResults': 'Show {{count}} results',
   'feed.filterByType': 'Type',
   'feed.filterByCategory': 'Category',
   'feed.filterByMember': 'Member',
@@ -1030,6 +1078,7 @@ const EN_TRANSLATIONS: TranslationDict = {
   'recurring.paidSaved': 'Payment recorded',
   'recurring.skippedSaved': 'Skipped for this month',
   'recurring.undoInstance': 'Undo status',
+  'recurring.instanceUndone': 'Payment status undone',
   'recurring.noRecurring': 'No recurring bills configured',
   'recurring.noRecurringDescription':
     'Add utilities, rent, or subscriptions to track monthly checklists.',
@@ -1147,6 +1196,13 @@ const EN_TRANSLATIONS: TranslationDict = {
   'family.pinPending': 'Pending join',
   'family.youBadge': 'You',
   'family.effectiveRate': 'Effective Rate',
+  'family.removeMemberConfirm':
+    '{{name}} will lose family access and PIN sessions immediately. Past transaction history will remain intact.',
+  'family.rateFallbackNotice': 'No rate found for {{currency}} — displaying totals in UZS.',
+  'family.offlineReadOnlyHint':
+    'Offline mode: showing cached data. Go online to update members or exchange rates.',
+  'family.serverSyncError': 'Could not refresh from server — showing local data.',
+  'family.noCategoriesInFilter': 'No categories match this filter',
 
   'errors.generic': 'Action could not be completed. Refresh the page and try again.',
   'errors.network': 'No network connection. Working offline.',
@@ -1157,6 +1213,12 @@ const EN_TRANSLATIONS: TranslationDict = {
   'errors.validation': 'Check the required fields and try again',
   'errors.invalidAmount': 'Enter a valid positive amount',
   'errors.requiredField': 'This field is required',
+  'errors.passwordTooShort': 'Password must be at least 8 characters',
+  'errors.pinInvalid': 'PIN must be 4 to 6 digits',
+  'errors.loginInvalid': 'Login must be at least 2 characters with no spaces',
+  'errors.dayOfMonthInvalid': 'Day of month must be between 1 and 31',
+  'errors.dateInvalid': 'Enter a valid date (YYYY-MM-DD)',
+  'errors.noteExample': 'e.g. Chorsu market',
 };
 
 export const translations: Record<Locale, TranslationDict> = {

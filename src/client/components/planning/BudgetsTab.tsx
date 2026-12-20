@@ -603,7 +603,7 @@ export function BudgetsTab({
               {t('budgets.copyFromPrevMonth')}
             </Button>
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
               disabled={!liveData}
               onClick={openCreateModal}
@@ -618,10 +618,25 @@ export function BudgetsTab({
       {/* Hydration Skeleton / Empty State / Cards */}
       {!liveData ? (
         <div
-          className="og-skeleton"
           aria-hidden="true"
-          style={{ height: '148px', width: '100%' }}
-        />
+          style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+        >
+          {[0, 1].map((idx) => (
+            <Card key={idx} variant="bordered" padding="md">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="og-skel-line" style={{ width: '38%', height: '14px' }} />
+                  <span className="og-skel-line" style={{ width: '24%', height: '14px' }} />
+                </div>
+                <span className="og-skel-line" style={{ width: '100%', height: '8px' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="og-skel-line" style={{ width: '32%', height: '12px' }} />
+                  <span className="og-skel-line" style={{ width: '20%', height: '12px' }} />
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : !hasAnyBudgets ? (
         <Card padding="lg">
           <EmptyState
@@ -631,7 +646,7 @@ export function BudgetsTab({
             action={
               canManage ? (
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   disabled={!liveData}
                   onClick={openCreateModal}
                   icon={<Plus size={16} strokeWidth={1.75} />}
@@ -755,6 +770,8 @@ export function BudgetsTab({
               if (formError) setFormError(null);
             }}
             placeholder={currency === 'UZS' ? '1500000' : '500'}
+            inputMode="decimal"
+            enterKeyHint="done"
             tabular
             boxRadius
             error={formError ?? undefined}

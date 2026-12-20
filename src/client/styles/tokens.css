@@ -14,7 +14,7 @@
   --border-card: transparent;
   --border-strong: #b0b0b0;
   --border-input: #d8d8d8;
-  --border-focus: #594ff4;
+  --border-focus: #1f1f1f;
 
   --text-heading: #1f1f1f;
   --text-primary: #1f1f1f;
@@ -55,13 +55,13 @@
   --selection-text: #1f1f1f;
 
   --radius-card: 24px;
-  --radius-inner: 14px;
+  --radius-inner: 10px;
   --radius-panel: 20px;
-  --radius-input: 14px;
-  --radius-input-box: 14px;
+  --radius-input: 12px;
+  --radius-input-box: 10px;
   --radius-pill: 99px;
   --radius-nav-indicator: 99px;
-  --radius-modal: 28px;
+  --radius-modal: 26px;
 
   --font-display: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -107,7 +107,7 @@
   :root,
   [data-theme='light'] {
     --radius-card: 24px;
-    --radius-modal: 24px;
+    --radius-modal: 26px;
   }
 }
 
@@ -171,14 +171,14 @@
   --selection-bg: rgba(204, 145, 102, 0.28);
   --selection-text: #ffffff;
 
-  --radius-card: 10px;
+  --radius-card: 14px;
   --radius-inner: 6px;
-  --radius-panel: 10px;
+  --radius-panel: 14px;
   --radius-input: 9999px;
-  --radius-input-box: 12px;
+  --radius-input-box: 6px;
   --radius-pill: 9999px;
   --radius-nav-indicator: 2px;
-  --radius-modal: 10px;
+  --radius-modal: 18px;
 
   --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;

@@ -311,7 +311,7 @@ export function QuickEntryModal({
     if (!user || isSubmitting) return;
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) {
-      setErrorMessage(t('errors.validation'));
+      setErrorMessage(t('errors.dateInvalid'));
       return;
     }
 
@@ -482,7 +482,7 @@ export function QuickEntryModal({
               size={16}
               strokeWidth={1.75}
               aria-hidden="true"
-              style={{ flexShrink: 0, marginTop: '2px', color: 'var(--accent-editorial)' }}
+              style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-secondary)' }}
             />
             <span>{t('tx.linkedEditHint', { source: linkedSourceLabel })}</span>
           </div>
@@ -653,6 +653,7 @@ export function QuickEntryModal({
                   {!isLinkedEdit ? (
                     <button
                       type="button"
+                      className="og-inline-link"
                       onClick={() => {
                         if (!showRateOverride && !hasEditedRate) {
                           setCustomRateInput(
@@ -663,17 +664,7 @@ export function QuickEntryModal({
                         }
                         setShowRateOverride((prev) => !prev);
                       }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        background: 'transparent',
-                        border: 'none',
-                        padding: 0,
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: 'var(--accent-editorial)',
-                      }}
+                      style={{ fontSize: '12px' }}
                     >
                       <span>{t('tx.changeRate')}</span>
                       {showRateOverride ? (
@@ -871,7 +862,8 @@ export function QuickEntryModal({
               label={`${t('tx.note')} (${t('app.optional')})`}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={t('tx.note')}
+              placeholder={t('errors.noteExample')}
+              enterKeyHint="done"
               boxRadius
               maxLength={240}
             />

@@ -165,6 +165,8 @@ export function ReauthModal(): React.ReactElement | null {
                 label={t('auth.pin')}
                 type="password"
                 inputMode="numeric"
+                autoComplete="one-time-code"
+                enterKeyHint="done"
                 maxLength={6}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
@@ -205,7 +207,9 @@ export function ReauthModal(): React.ReactElement | null {
           {confirmLogout ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <p style={{ fontSize: '12px', color: 'var(--sem-danger)' }}>
-                {t('auth.logoutWarning')}
+                {syncSnapshot.pendingCount > 0
+                  ? `${t('sync.pendingCount', { count: syncSnapshot.pendingCount })}. ${t('auth.logoutWarning')}`
+                  : t('auth.logoutWarning')}
               </p>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <Button

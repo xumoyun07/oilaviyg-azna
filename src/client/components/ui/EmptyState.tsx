@@ -45,7 +45,7 @@ export function EmptyState({
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--accent-editorial)',
+            color: 'var(--text-secondary)',
           }}
           aria-hidden="true"
         >

@@ -216,12 +216,16 @@ export function AuthPage(): React.ReactElement {
     const trimmedName = ownerName.trim();
     const trimmedLogin = ownerLogin.trim().toLowerCase();
 
-    if (!trimmedFamily || !trimmedName || trimmedLogin.length < 2 || /\s/.test(trimmedLogin)) {
-      setError(t('errors.validation'));
+    if (!trimmedFamily || !trimmedName) {
+      setError(t('errors.requiredField'));
+      return;
+    }
+    if (trimmedLogin.length < 2 || /\s/.test(trimmedLogin)) {
+      setError(t('errors.loginInvalid'));
       return;
     }
     if (ownerPassword.length < 8) {
-      setError(t('errors.validation'));
+      setError(t('errors.passwordTooShort'));
       return;
     }
 
@@ -254,7 +258,7 @@ export function AuthPage(): React.ReactElement {
     e.preventDefault();
     setError(null);
     if (recoverNewPassword.length < 8) {
-      setError(t('errors.validation'));
+      setError(t('errors.passwordTooShort'));
       return;
     }
     const token = resolveTurnstileToken();
@@ -368,11 +372,24 @@ export function AuthPage(): React.ReactElement {
       </header>
 
       <main className="og-auth-layout">
-        {/* Headline stays first on every viewport */}
-        <div className="og-auth-head">
+        {/* Headline + factual supporting line stay first on every viewport (§2) */}
+        <div
+          className="og-auth-head"
+          style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+        >
           <h1 className="og-display-hero" style={{ maxWidth: '22ch' }}>
             {t('app.tagline')}
           </h1>
+          <p
+            style={{
+              fontSize: '15px',
+              lineHeight: 1.5,
+              color: 'var(--text-secondary)',
+              maxWidth: '48ch',
+            }}
+          >
+            {t('app.taglineSupporting')}
+          </p>
         </div>
 
         {/* Sample Household Ledger Specimen (side-by-side on desktop, below auth form on phones) */}
@@ -385,7 +402,7 @@ export function AuthPage(): React.ReactElement {
             className="og-card og-card--bordered og-auth-specimen-card"
             aria-hidden="true"
             style={{
-              padding: '20px 24px',
+              padding: '24px',
               display: 'flex',
               flexDirection: 'column',
               gap: '16px',
@@ -715,21 +732,27 @@ export function AuthPage(): React.ReactElement {
                             }
                             monospace
                             placeholder="ABC123"
+                            autoComplete="off"
                             autoCapitalize="characters"
                             autoCorrect="off"
                             spellCheck={false}
+                            enterKeyHint="next"
                             required
                           />
                           <Input
                             label={t('auth.displayName')}
                             value={pinDisplayName}
                             onChange={(e) => setPinDisplayName(e.target.value)}
+                            autoComplete="name"
+                            enterKeyHint="next"
                             required
                           />
                           <Input
                             label={t('auth.pin')}
                             type="password"
                             inputMode="numeric"
+                            autoComplete="one-time-code"
+                            enterKeyHint="done"
                             maxLength={6}
                             value={pinCode}
                             onChange={(e) =>
@@ -778,12 +801,16 @@ export function AuthPage(): React.ReactElement {
                       label={t('auth.familyName')}
                       value={familyName}
                       onChange={(e) => setFamilyName(e.target.value)}
+                      autoComplete="organization"
+                      enterKeyHint="next"
                       required
                     />
                     <Input
                       label={t('auth.displayName')}
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
+                      autoComplete="name"
+                      enterKeyHint="next"
                       required
                     />
                     <Input
@@ -864,9 +891,11 @@ export function AuthPage(): React.ReactElement {
                       onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
                       placeholder="XXXX-XXXX-XXXX-XXXX"
                       monospace
+                      autoComplete="one-time-code"
                       autoCapitalize="characters"
                       autoCorrect="off"
                       spellCheck={false}
+                      enterKeyHint="next"
                       required
                     />
                     <Input

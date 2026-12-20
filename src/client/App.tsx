@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Route, Switch } from 'wouter';
-import { Loader2 } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { QuickEntryModal } from './components/transactions/QuickEntryModal';
 import { ToastProvider } from './components/ui';
@@ -75,30 +74,42 @@ function AppRoutes({
               return (
                 <div
                   className="og-shell"
+                  role="status"
+                  aria-label={t('app.loading')}
                   style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '24px',
+                    padding: '24px 16px',
+                    maxWidth: '1040px',
+                    width: '100%',
+                    margin: '0 auto',
+                    gap: '20px',
                   }}
                 >
                   <div
                     style={{
                       display: 'flex',
-                      flexDirection: 'column',
                       alignItems: 'center',
+                      justifyContent: 'space-between',
                       gap: '12px',
                     }}
                   >
-                    <Loader2
-                      size={24}
-                      strokeWidth={1.75}
-                      className="og-spin"
-                      style={{ color: 'var(--accent-editorial)' }}
-                    />
-                    <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                      {t('app.loading')}
-                    </span>
+                    <div className="og-skel-line" style={{ width: '160px', height: '24px' }} />
+                    <div className="og-skel-line" style={{ width: '88px', height: '32px', borderRadius: '99px' }} />
                   </div>
+                  <div className="og-kpi-grid-4">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <div
+                        key={idx}
+                        className="og-skeleton"
+                        aria-hidden="true"
+                        style={{ height: '84px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+                      >
+                        <div className="og-skel-line" style={{ width: '48%', backgroundColor: 'var(--border-hairline)' }} />
+                        <div className="og-skel-line" style={{ width: '74%', height: '20px', backgroundColor: 'var(--border-hairline)' }} />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="og-skeleton" aria-hidden="true" style={{ height: '200px' }} />
+                  <span className="og-mobile-sync-text">{t('app.loading')}</span>
                 </div>
               );
             }

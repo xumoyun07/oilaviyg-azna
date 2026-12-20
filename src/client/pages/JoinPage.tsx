@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
-import { AlertCircle, KeyRound, Loader2, Moon, Sun, UserCheck } from 'lucide-react';
+import { AlertCircle, KeyRound, Moon, RefreshCw, Sun, UserCheck } from 'lucide-react';
 import type { Locale } from '../../shared/types';
 import { BrandMark } from '../components/layout/AppShell';
 import { Badge, Button, Card, Input, Tabs } from '../components/ui';
@@ -31,6 +31,8 @@ export function JoinPage({
   const [loading, setLoading] = useState(true);
   const [inviteInfo, setInviteInfo] = useState<InviteInfoResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [canRetryLoad, setCanRetryLoad] = useState(false);
+  const [loadTick, setLoadTick] = useState(0);
 
   const [credentialMode, setCredentialMode] = useState<'pin' | 'password'>('pin');
   const [pin, setPin] = useState('');
@@ -45,6 +47,7 @@ export function JoinPage({
     let active = true;
     setLoading(true);
     setLoadError(null);
+    setCanRetryLoad(false);
     setInviteInfo(null);
 
     void authApiInstance
@@ -61,16 +64,22 @@ export function JoinPage({
         }
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
-        setLoadError(tRef.current('auth.inviteExpired'));
+        if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
+          setLoadError(tRef.current('auth.inviteExpired'));
+          setCanRetryLoad(false);
+        } else {
+          setLoadError(tRef.current('auth.inviteLoadError'));
+          setCanRetryLoad(true);
+        }
         setLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [authApiInstance, token]);
+  }, [authApiInstance, token, loadTick]);
 
   const allowPasswordMode = !inviteInfo || inviteInfo.hasLogin !== false;
   const activeMode: 'pin' | 'password' = allowPasswordMode ? credentialMode : 'pin';
@@ -80,11 +89,11 @@ export function JoinPage({
     setSubmitError(null);
 
     if (activeMode === 'pin' && !/^\d{4,6}$/.test(pin.trim())) {
-      setSubmitError(t('errors.validation'));
+      setSubmitError(t('errors.pinInvalid'));
       return;
     }
     if (activeMode === 'password' && password.length < 8) {
-      setSubmitError(t('errors.validation'));
+      setSubmitError(t('errors.passwordTooShort'));
       return;
     }
 
@@ -169,39 +178,45 @@ export function JoinPage({
           <Card padding="lg">
             {loading ? (
               <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '24px 0',
-                }}
+                role="status"
+                aria-label={t('app.loading')}
+                style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '8px 0' }}
               >
-                <Loader2
-                  size={24}
-                  strokeWidth={1.75}
-                  className="og-spin"
-                  style={{ color: 'var(--accent-editorial)' }}
-                />
-                <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                  {t('app.loading')}
-                </p>
+                <div className="og-skel-line" style={{ width: '68%', height: '24px' }} />
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <div className="og-skel-line" style={{ width: '96px', height: '24px', borderRadius: '99px' }} />
+                  <div className="og-skel-line" style={{ width: '84px', height: '24px', borderRadius: '99px' }} />
+                </div>
+                <div className="og-skel-line" style={{ width: '100%', height: '48px', borderRadius: 'var(--radius-input)' }} />
+                <div className="og-skel-line" style={{ width: '100%', height: '48px', borderRadius: '99px' }} />
               </div>
             ) : loadError || !inviteInfo ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--sem-danger)' }}>
                   <AlertCircle size={20} strokeWidth={1.75} />
                   <h1 className="og-subheading" style={{ color: 'var(--text-heading)' }}>
-                    {t('auth.inviteExpired')}
+                    {loadError ?? t('auth.inviteExpired')}
                   </h1>
                 </div>
-                <Button
-                  variant="secondary"
-                  fullWidth
-                  onClick={() => setLocation('/')}
-                >
-                  {t('auth.login')}
-                </Button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {canRetryLoad ? (
+                    <Button
+                      variant="primary"
+                      fullWidth
+                      onClick={() => setLoadTick((n) => n + 1)}
+                      icon={<RefreshCw size={15} strokeWidth={1.75} />}
+                    >
+                      {t('app.retry')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    fullWidth
+                    onClick={() => setLocation('/')}
+                  >
+                    {t('auth.login')}
+                  </Button>
+                </div>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -247,9 +262,15 @@ export function JoinPage({
                       label={t('auth.pin')}
                       type="password"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
+                      enterKeyHint="done"
                       maxLength={6}
                       value={pin}
-                      onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => {
+                        setPin(e.target.value.replace(/\D/g, ''));
+                        if (submitError) setSubmitError(null);
+                      }}
+                      hint={t('errors.pinInvalid')}
                       monospace
                       required
                     />
@@ -259,8 +280,13 @@ export function JoinPage({
                       type="password"
                       minLength={8}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (submitError) setSubmitError(null);
+                      }}
+                      hint={t('errors.passwordTooShort')}
                       autoComplete="new-password"
+                      enterKeyHint="done"
                       required
                     />
                   )}

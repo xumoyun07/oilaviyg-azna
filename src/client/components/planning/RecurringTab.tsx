@@ -516,20 +516,47 @@ export function RecurringTab({
       },
     ];
 
-    if (instance.linkedTransactionId) {
-      const linkedTx = await db.transactions.get(instance.linkedTransactionId);
-      if (!linkedTx || linkedTx.deletedAt === null) {
-        mutations.push({
-          entityType: 'transaction',
-          entityId: instance.linkedTransactionId,
-          action: 'delete',
-          payload: { deletedAt: nowIso },
-          clientUpdatedAt: nowIso,
-        });
-      }
+    const linkedTx = instance.linkedTransactionId
+      ? await db.transactions.get(instance.linkedTransactionId)
+      : undefined;
+
+    if (instance.linkedTransactionId && (!linkedTx || linkedTx.deletedAt === null)) {
+      mutations.push({
+        entityType: 'transaction',
+        entityId: instance.linkedTransactionId,
+        action: 'delete',
+        payload: { deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      });
     }
 
     await sync.writeBatchAndQueue(mutations);
+    showToast({
+      message: t('recurring.instanceUndone'),
+      actionLabel: t('app.undo'),
+      onAction: () => {
+        const restoreIso = new Date().toISOString();
+        const restoreMutations: LocalMutation[] = [
+          {
+            entityType: 'recurring_instance',
+            entityId: instance.id,
+            action: 'upsert',
+            payload: { ...instance, deletedAt: null, updatedAt: restoreIso },
+            clientUpdatedAt: restoreIso,
+          },
+        ];
+        if (linkedTx) {
+          restoreMutations.push({
+            entityType: 'transaction',
+            entityId: linkedTx.id,
+            action: 'upsert',
+            payload: { ...linkedTx, deletedAt: null, updatedAt: restoreIso },
+            clientUpdatedAt: restoreIso,
+          });
+        }
+        void sync.writeBatchAndQueue(restoreMutations);
+      },
+    });
   };
 
   if (restricted) {
@@ -557,7 +584,7 @@ export function RecurringTab({
 
         {canManage ? (
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             disabled={!liveData}
             onClick={openCreateModal}
@@ -569,7 +596,25 @@ export function RecurringTab({
       </div>
 
       {/* Checklist */}
-      {checklistItems.length === 0 ? (
+      {!liveData ? (
+        <div className="og-two-col-grid" aria-hidden="true">
+          {[0, 1].map((idx) => (
+            <Card key={idx} variant="bordered" padding="md">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="og-skel-line" style={{ width: '48%', height: '14px' }} />
+                  <span className="og-skel-line" style={{ width: '24%', height: '14px' }} />
+                </div>
+                <span className="og-skel-line" style={{ width: '64%', height: '12px' }} />
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <span className="og-skel-line" style={{ width: '88px', height: '32px' }} />
+                  <span className="og-skel-line" style={{ width: '88px', height: '32px' }} />
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : checklistItems.length === 0 ? (
         <Card padding="lg">
           <EmptyState
             icon={<CalendarClock size={20} strokeWidth={1.75} />}
@@ -578,7 +623,7 @@ export function RecurringTab({
             action={
               canManage ? (
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   disabled={!liveData}
                   onClick={openCreateModal}
                   icon={<Plus size={16} strokeWidth={1.75} />}
@@ -708,7 +753,7 @@ export function RecurringTab({
                     {!isResolved ? (
                       <>
                         <Button
-                          variant="primary"
+                          variant="secondary"
                           size="sm"
                           onClick={() => openConfirmModal(template)}
                           icon={<Check size={14} strokeWidth={1.75} />}
@@ -864,7 +909,9 @@ export function RecurringTab({
               type="number"
               min={1}
               max={31}
+              inputMode="numeric"
               label={t('recurring.dayOfMonth')}
+              hint={t('errors.dayOfMonthInvalid')}
               value={dayOfMonthInput}
               onChange={(e) => setDayOfMonthInput(e.target.value)}
               tabular

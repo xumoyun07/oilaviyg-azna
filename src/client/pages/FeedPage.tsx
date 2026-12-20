@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Link } from 'wouter';
 import {
   ChevronLeft,
   ChevronRight,
@@ -91,6 +92,15 @@ function convertTxToDisplayCurrency(
   return convertUzsMinorToCurrency(tx.uzsEquivalentMinor, rateRow.rateToUzs);
 }
 
+function readInitialFeedParam(key: string): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return new URLSearchParams(window.location.search).get(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function FeedPage({
   onEditTransaction,
   db = localDb,
@@ -101,19 +111,68 @@ export function FeedPage({
   const { locale, t, formatDate, formatMonth, getCategoryLabel } = useI18n();
   const { showToast } = useToast();
 
-  const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [memberFilter, setMemberFilter] = useState('');
-  const [currencyFilter, setCurrencyFilter] = useState<'all' | CurrencyCode>('all');
-  const [paymentFilter, setPaymentFilter] = useState<'all' | PaymentMethod>('all');
+  const [monthKey, setMonthKey] = useState<string>(() => {
+    const raw = readInitialFeedParam('month');
+    return /^\d{4}-\d{2}$/.test(raw) ? raw : getCurrentMonthKey();
+  });
+  const [searchQuery, setSearchQuery] = useState(() => readInitialFeedParam('q'));
+  const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>(() => {
+    const raw = readInitialFeedParam('type');
+    return raw === 'expense' || raw === 'income' ? raw : 'all';
+  });
+  const [categoryFilter, setCategoryFilter] = useState(() => readInitialFeedParam('cat'));
+  const [memberFilter, setMemberFilter] = useState(() => readInitialFeedParam('member'));
+  const [currencyFilter, setCurrencyFilter] = useState<'all' | CurrencyCode>(() => {
+    const raw = readInitialFeedParam('cur');
+    return (SUPPORTED_CURRENCIES as readonly string[]).includes(raw)
+      ? (raw as CurrencyCode)
+      : 'all';
+  });
+  const [paymentFilter, setPaymentFilter] = useState<'all' | PaymentMethod>(() => {
+    const raw = readInitialFeedParam('pay');
+    return raw === 'cash' || raw === 'card' ? raw : 'all';
+  });
   const [pendingLinkedDelete, setPendingLinkedDelete] = useState<Transaction | null>(
     null,
   );
   const isCompactMobile = useMediaQuery('(max-width: 719px)');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const hasInteractedRef = useRef(false);
+
+  // Persist active feed filters in URL search params when user interacts (§6 & §10)
+  useEffect(() => {
+    if (!hasInteractedRef.current || typeof window === 'undefined') return;
+    if (typeof window.history?.replaceState !== 'function') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const currentMonth = getCurrentMonthKey();
+      const setOrDelete = (k: string, val: string) => {
+        if (val) params.set(k, val);
+        else params.delete(k);
+      };
+      setOrDelete('month', monthKey !== currentMonth ? monthKey : '');
+      setOrDelete('q', searchQuery.trim());
+      setOrDelete('type', typeFilter !== 'all' ? typeFilter : '');
+      setOrDelete('cat', categoryFilter);
+      setOrDelete('member', memberFilter);
+      setOrDelete('cur', currencyFilter !== 'all' ? currencyFilter : '');
+      setOrDelete('pay', paymentFilter !== 'all' ? paymentFilter : '');
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {
+      // Ignore restricted history environments
+    }
+  }, [
+    categoryFilter,
+    currencyFilter,
+    memberFilter,
+    monthKey,
+    paymentFilter,
+    searchQuery,
+    typeFilter,
+  ]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -364,14 +423,20 @@ export function FeedPage({
     (currencyFilter !== 'all' ? 1 : 0) +
     (paymentFilter !== 'all' ? 1 : 0);
 
-  const showSecondaryFilters = !isCompactMobile || mobileFiltersOpen;
-
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     typeFilter !== 'all' ||
     secondaryFilterCount > 0;
 
+  const isRateFallbackActive =
+    displayCurrency !== 'UZS' && monthlyTotals.currency === 'UZS';
+
+  const markInteracted = () => {
+    hasInteractedRef.current = true;
+  };
+
   const clearAllFilters = () => {
+    markInteracted();
     setSearchQuery('');
     setTypeFilter('all');
     setCategoryFilter('');
@@ -567,7 +632,10 @@ export function FeedPage({
             className="og-icon-btn og-icon-btn--compact"
             style={{ border: 'none' }}
             aria-label={t('feed.prevMonth')}
-            onClick={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
+            onClick={() => {
+              markInteracted();
+              setMonthKey((prev) => shiftMonthKey(prev, -1));
+            }}
           >
             <ChevronLeft size={16} strokeWidth={1.75} />
           </button>
@@ -588,17 +656,29 @@ export function FeedPage({
             className="og-icon-btn og-icon-btn--compact"
             style={{ border: 'none' }}
             aria-label={t('feed.nextMonth')}
-            onClick={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
+            onClick={() => {
+              markInteracted();
+              setMonthKey((prev) => shiftMonthKey(prev, 1));
+            }}
           >
             <ChevronRight size={16} strokeWidth={1.75} />
           </button>
         </div>
       </div>
 
+      {isRateFallbackActive ? (
+        <div className="og-partial-banner" role="status">
+          <span>{t('family.rateFallbackNotice', { currency: displayCurrency })}</span>
+          <Link href="/family" className="og-inline-link">
+            {t('family.rates')}
+          </Link>
+        </div>
+      ) : null}
+
       {/* Unified Summary + Filter Command Strip */}
       <Card variant="bordered" padding="sm">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {/* Monthly Totals Strip (compact 3-col on mobile, zero vertical bloat) */}
+          {/* Monthly Totals Strip (compact 2+1 on mobile so multi-million UZS sums never truncate) */}
           <div className="og-feed-summary-strip">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
               <span
@@ -671,20 +751,26 @@ export function FeedPage({
             </div>
           </div>
 
-          {/* Search + Category + Member Controls (collapsed into 1-tap toggle on phones so transactions sit above the fold) */}
+          {/* Mobile Search + Bottom-Sheet Filter Trigger + Type Pills (§6: sheet with live count) */}
           {isCompactMobile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div className="og-feed-mobile-bar">
                 <Input
                   ref={searchInputRef}
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    markInteracted();
+                    setSearchQuery(e.target.value);
+                  }}
                   placeholder={t('feed.searchPlaceholder')}
                   aria-label={t('app.search')}
                   inputMode="search"
                   enterKeyHint="search"
                   clearable
-                  onClear={() => setSearchQuery('')}
+                  onClear={() => {
+                    markInteracted();
+                    setSearchQuery('');
+                  }}
                   clearLabel={t('app.close')}
                   leftIcon={<Search size={15} strokeWidth={1.75} />}
                   boxRadius
@@ -693,10 +779,11 @@ export function FeedPage({
                 <button
                   type="button"
                   className="og-pill-control"
+                  aria-haspopup="dialog"
                   aria-expanded={mobileFiltersOpen}
                   aria-pressed={mobileFiltersOpen || secondaryFilterCount > 0}
-                  onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                  style={{ height: '44px', padding: '0 12px', flexShrink: 0 }}
+                  onClick={() => setMobileFiltersOpen(true)}
+                  style={{ height: '48px', padding: '0 12px', flexShrink: 0 }}
                 >
                   <SlidersHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
                   <span>{t('app.filter')}</span>
@@ -728,7 +815,10 @@ export function FeedPage({
                     key={opt.id}
                     type="button"
                     aria-pressed={typeFilter === opt.id}
-                    onClick={() => setTypeFilter(opt.id)}
+                    onClick={() => {
+                      markInteracted();
+                      setTypeFilter(opt.id);
+                    }}
                     className="og-pill-control"
                     style={{ justifyContent: 'center' }}
                   >
@@ -736,53 +826,84 @@ export function FeedPage({
                   </button>
                 ))}
               </div>
-            </div>
-          ) : null}
 
-          {showSecondaryFilters ? (
+              {hasActiveFilters ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span
+                    className="tabular-nums"
+                    data-testid="feed-filtered-totals"
+                    style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
+                  >
+                    {t('feed.filteredTotals', {
+                      shown: filteredTransactions.length,
+                      total: monthTotalCount,
+                    })}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                    {t('feed.clearFilters')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
             <>
               <div className="og-feed-filter-row">
-                {!isCompactMobile ? (
-                  <Input
-                    ref={searchInputRef}
-                    label={t('app.search')}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t('feed.searchPlaceholder')}
-                    aria-label={t('app.search')}
-                    inputMode="search"
-                    enterKeyHint="search"
-                    clearable
-                    onClear={() => setSearchQuery('')}
-                    clearLabel={t('app.close')}
-                    leftIcon={<Search size={15} strokeWidth={1.75} />}
-                    rightSlot={
-                      searchQuery.length === 0 ? (
-                        <kbd
-                          aria-hidden="true"
-                          className="og-desktop-only"
-                          style={{
-                            padding: '2px 6px',
-                            borderRadius: '6px',
-                            border: '1px solid var(--border-hairline)',
-                            backgroundColor: 'var(--bg-panel)',
-                            fontSize: '11px',
-                            fontFamily: 'var(--font-mono)',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          /
-                        </kbd>
-                      ) : undefined
-                    }
-                    boxRadius
-                  />
-                ) : null}
+                <Input
+                  ref={searchInputRef}
+                  label={t('app.search')}
+                  value={searchQuery}
+                  onChange={(e) => {
+                    markInteracted();
+                    setSearchQuery(e.target.value);
+                  }}
+                  placeholder={t('feed.searchPlaceholder')}
+                  aria-label={t('app.search')}
+                  inputMode="search"
+                  enterKeyHint="search"
+                  clearable
+                  onClear={() => {
+                    markInteracted();
+                    setSearchQuery('');
+                  }}
+                  clearLabel={t('app.close')}
+                  leftIcon={<Search size={15} strokeWidth={1.75} />}
+                  rightSlot={
+                    searchQuery.length === 0 ? (
+                      <kbd
+                        aria-hidden="true"
+                        className="og-desktop-only"
+                        style={{
+                          padding: '2px 6px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--border-hairline)',
+                          backgroundColor: 'var(--bg-panel)',
+                          fontSize: '11px',
+                          fontFamily: 'var(--font-mono)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        /
+                      </kbd>
+                    ) : undefined
+                  }
+                  boxRadius
+                />
 
                 <Select
                   label={t('feed.filterByCategory')}
                   value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  onChange={(e) => {
+                    markInteracted();
+                    setCategoryFilter(e.target.value);
+                  }}
                 >
                   <option value="">{t('app.all')}</option>
                   {sortedCategories.map((cat) => (
@@ -796,7 +917,10 @@ export function FeedPage({
                   <Select
                     label={t('feed.filterByMember')}
                     value={memberFilter}
-                    onChange={(e) => setMemberFilter(e.target.value)}
+                    onChange={(e) => {
+                      markInteracted();
+                      setMemberFilter(e.target.value);
+                    }}
                   >
                     <option value="">{t('app.all')}</option>
                     {sortedMembers.map((member) => (
@@ -808,7 +932,7 @@ export function FeedPage({
                 ) : null}
               </div>
 
-              {/* Labeled Filter Pill Groups (eliminates 3 unlabeled "All" buttons in a row) */}
+              {/* Labeled Filter Pill Groups */}
               <div
                 className="og-filter-groups"
                 style={{
@@ -816,37 +940,38 @@ export function FeedPage({
                   borderTop: '1px solid var(--border-hairline)',
                 }}
               >
-                {!isCompactMobile ? (
-                  <div className="og-filter-group">
-                    <span className="og-filter-group__label">{t('feed.filterByType')}</span>
-                    <div
-                      role="group"
-                      aria-label={t('feed.filterByType')}
-                      style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
-                    >
-                      {(
-                        [
-                          { id: 'all', label: t('app.all') },
-                          { id: 'expense', label: t('tx.expense') },
-                          { id: 'income', label: t('tx.income') },
-                        ] as const
-                      ).map((opt) => {
-                        const active = typeFilter === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setTypeFilter(opt.id)}
-                            className="og-pill-control"
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div className="og-filter-group">
+                  <span className="og-filter-group__label">{t('feed.filterByType')}</span>
+                  <div
+                    role="group"
+                    aria-label={t('feed.filterByType')}
+                    style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+                  >
+                    {(
+                      [
+                        { id: 'all', label: t('app.all') },
+                        { id: 'expense', label: t('tx.expense') },
+                        { id: 'income', label: t('tx.income') },
+                      ] as const
+                    ).map((opt) => {
+                      const active = typeFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            markInteracted();
+                            setTypeFilter(opt.id);
+                          }}
+                          className="og-pill-control"
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                ) : null}
+                </div>
 
                 <div className="og-filter-group">
                   <span className="og-filter-group__label">{t('tx.currency')}</span>
@@ -862,7 +987,10 @@ export function FeedPage({
                           key={code}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setCurrencyFilter(code)}
+                          onClick={() => {
+                            markInteracted();
+                            setCurrencyFilter(code);
+                          }}
                           className="og-pill-control tabular-nums"
                         >
                           {code === 'all' ? t('app.all') : code}
@@ -892,7 +1020,10 @@ export function FeedPage({
                           key={opt.id}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setPaymentFilter(opt.id)}
+                          onClick={() => {
+                            markInteracted();
+                            setPaymentFilter(opt.id);
+                          }}
                           className="og-pill-control"
                         >
                           {opt.label}
@@ -929,46 +1060,158 @@ export function FeedPage({
                 ) : null}
               </div>
             </>
-          ) : hasActiveFilters ? (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span
-                className="tabular-nums"
-                data-testid="feed-filtered-totals"
-                style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
-              >
-                {t('feed.filteredTotals', {
-                  shown: filteredTransactions.length,
-                  total: monthTotalCount,
-                })}
-              </span>
-              <Button variant="ghost" size="sm" onClick={clearAllFilters}>
-                {t('feed.clearFilters')}
-              </Button>
-            </div>
-          ) : null}
+          )}
         </div>
       </Card>
 
-      {/* Unified Hairline Ledger Card (RYZE / balashdesign density — one container, crisp date bands) */}
+      {/* Mobile Filter Bottom Sheet with Live Result Count (§6) */}
+      {isCompactMobile ? (
+        <Modal
+          open={mobileFiltersOpen}
+          onClose={() => setMobileFiltersOpen(false)}
+          title={t('app.filter')}
+          size="md"
+          footer={
+            <>
+              <Button
+                variant="ghost"
+                onClick={clearAllFilters}
+                disabled={!hasActiveFilters}
+              >
+                {t('app.reset')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => setMobileFiltersOpen(false)}
+              >
+                {t('feed.showResults', { count: filteredTransactions.length })}
+              </Button>
+            </>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Select
+              label={t('feed.filterByCategory')}
+              value={categoryFilter}
+              onChange={(e) => {
+                markInteracted();
+                setCategoryFilter(e.target.value);
+              }}
+            >
+              <option value="">{t('app.all')}</option>
+              {sortedCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {getCategoryLabel(cat)}
+                </option>
+              ))}
+            </Select>
+
+            {!restrictedOwnMember ? (
+              <Select
+                label={t('feed.filterByMember')}
+                value={memberFilter}
+                onChange={(e) => {
+                  markInteracted();
+                  setMemberFilter(e.target.value);
+                }}
+              >
+                <option value="">{t('app.all')}</option>
+                {sortedMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.displayName}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span className="og-field__label">{t('tx.currency')}</span>
+              <div
+                role="group"
+                aria-label={t('tx.currency')}
+                style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+              >
+                {(['all', ...SUPPORTED_CURRENCIES] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={currencyFilter === code}
+                    onClick={() => {
+                      markInteracted();
+                      setCurrencyFilter(code);
+                    }}
+                    className="og-pill-control tabular-nums"
+                  >
+                    {code === 'all' ? t('app.all') : code}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span className="og-field__label">{t('tx.paymentMethod')}</span>
+              <div
+                role="group"
+                aria-label={t('tx.paymentMethod')}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '6px',
+                }}
+              >
+                {(
+                  [
+                    { id: 'all', label: t('app.all') },
+                    { id: 'cash', label: t('tx.cash') },
+                    { id: 'card', label: t('tx.card') },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={paymentFilter === opt.id}
+                    onClick={() => {
+                      markInteracted();
+                      setPaymentFilter(opt.id);
+                    }}
+                    className="og-pill-control"
+                    style={{ justifyContent: 'center', height: '44px' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {/* Unified Hairline Ledger Card (RYZE / balashdesign density — shaped skeleton, contextual empty state) */}
       {!liveData ? (
-        <div
-          className="og-skeleton"
-          aria-hidden="true"
-          style={{ height: '164px', width: '100%' }}
-        />
+        <Card variant="bordered" padding="none" aria-hidden="true" style={{ overflow: 'hidden' }}>
+          <div className="og-ledger-group-head">
+            <div className="og-skel-line" style={{ width: '96px', backgroundColor: 'var(--border-hairline)' }} />
+            <div className="og-skel-line" style={{ width: '72px', backgroundColor: 'var(--border-hairline)' }} />
+          </div>
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="og-skel-row">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
+                <div className="og-skel-circle" />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
+                  <div className="og-skel-line" style={{ width: '46%' }} />
+                  <div className="og-skel-line" style={{ width: '28%', height: '10px' }} />
+                </div>
+              </div>
+              <div className="og-skel-line" style={{ width: '84px', height: '14px' }} />
+            </div>
+          ))}
+        </Card>
       ) : dateGroups.length === 0 ? (
         <Card padding="lg">
           <EmptyState
             icon={<ListFilter size={20} strokeWidth={1.75} />}
-            title={t('feed.empty')}
+            title={hasActiveFilters ? t('feed.empty') : t('feed.emptyMonth')}
+            description={!hasActiveFilters ? t('dashboard.emptyState') : undefined}
             action={
               hasActiveFilters ? (
                 <Button variant="secondary" size="sm" onClick={clearAllFilters}>
@@ -1233,11 +1476,15 @@ export function FeedPage({
         </Card>
       )}
 
-      {/* Linked transaction delete confirmation */}
+      {/* Linked transaction delete confirmation — truthful consequence + named source (§7) */}
       <Modal
         open={pendingLinkedDelete !== null}
         onClose={() => setPendingLinkedDelete(null)}
-        title={t('tx.deleteTransaction')}
+        title={
+          pendingLinkedDelete
+            ? `${t('tx.deleteTransaction')} · ${formatMoney(pendingLinkedDelete.amountMinor, pendingLinkedDelete.currency, locale)}`
+            : t('tx.deleteTransaction')
+        }
         size="sm"
         footer={
           <>

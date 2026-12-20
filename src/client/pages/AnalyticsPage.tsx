@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Link } from 'wouter';
 import {
   ChevronLeft,
   ChevronRight,
@@ -109,7 +110,8 @@ export function AnalyticsPage({
     if (!window.matchMedia('(max-width: 1079px)').matches) return;
     const node = dayInspectorRef.current;
     if (node && typeof node.scrollIntoView === 'function') {
-      node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      node.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
     }
   }, [selectedDate]);
 
@@ -420,8 +422,20 @@ export function AnalyticsPage({
       )
     : 0;
 
+  const isRateFallbackActive =
+    displayCurrency !== 'UZS' && effectiveCurrency === 'UZS';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {isRateFallbackActive ? (
+        <div className="og-partial-banner" role="status">
+          <span>{t('family.rateFallbackNotice', { currency: displayCurrency })}</span>
+          <Link href="/family" className="og-inline-link">
+            {t('family.rates')}
+          </Link>
+        </div>
+      ) : null}
+
       {/* Header + Export Actions */}
       <div
         style={{
@@ -773,7 +787,7 @@ export function AnalyticsPage({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '10px',
-                    padding: '14px 4px',
+                    padding: '14px 0',
                     border: 'none',
                     borderTop:
                       idx > 0 ? '1px solid var(--border-hairline)' : undefined,

@@ -401,8 +401,20 @@ export function DashboardPage({
         )
       : null;
 
+  const isRateFallbackActive =
+    displayCurrency !== 'UZS' && effectiveCurrency === 'UZS';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {isRateFallbackActive ? (
+        <div className="og-partial-banner" role="status">
+          <span>{t('family.rateFallbackNotice', { currency: displayCurrency })}</span>
+          <Link href="/family" className="og-inline-link">
+            {t('family.rates')}
+          </Link>
+        </div>
+      ) : null}
+
       {/* Compact Header — family & currency live cleanly in the left rail */}
       <div
         style={{
@@ -574,34 +586,31 @@ export function DashboardPage({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: '12px',
-                padding: '16px 20px',
+                padding: '16px',
                 borderBottom: '1px solid var(--border-hairline)',
               }}
             >
               <h2 className="og-subheading">{t('dashboard.recentTransactions')}</h2>
-              <Link
-                href="/feed"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  color: 'var(--accent-editorial)',
-                }}
-              >
+              <Link href="/feed" className="og-inline-link">
                 <span>{t('dashboard.viewAll')}</span>
                 <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </Link>
             </div>
 
             {!liveData ? (
-              <div style={{ padding: '16px 20px' }}>
-                <div
-                  className="og-skeleton"
-                  aria-hidden="true"
-                  style={{ height: '132px', width: '100%' }}
-                />
+              <div aria-hidden="true">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div key={idx} className="og-skel-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
+                      <div className="og-skel-circle" />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
+                        <div className="og-skel-line" style={{ width: '48%' }} />
+                        <div className="og-skel-line" style={{ width: '32%', height: '10px' }} />
+                      </div>
+                    </div>
+                    <div className="og-skel-line" style={{ width: '80px', height: '14px' }} />
+                  </div>
+                ))}
               </div>
             ) : recentTransactions.length === 0 ? (
               <EmptyState
@@ -611,7 +620,7 @@ export function DashboardPage({
                 action={
                   onQuickAdd ? (
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="sm"
                       onClick={onQuickAdd}
                       icon={<Plus size={16} strokeWidth={1.75} />}
@@ -668,8 +677,8 @@ export function DashboardPage({
                       >
                         <div
                           style={{
-                            width: '34px',
-                            height: '34px',
+                            width: '36px',
+                            height: '36px',
                             borderRadius: '9999px',
                             border: '1px solid var(--border-hairline)',
                             backgroundColor: 'var(--bg-panel)',
@@ -810,14 +819,8 @@ export function DashboardPage({
 
                   <Link
                     href="/planning?tab=recurring"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '12px',
-                      fontWeight: 500,
-                      color: 'var(--accent-editorial)',
-                    }}
+                    className="og-inline-link"
+                    style={{ fontSize: '12px' }}
                   >
                     <span>{t('dashboard.openPlanning')}</span>
                     <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -954,11 +957,8 @@ export function DashboardPage({
                   </h2>
                   <Link
                     href="/planning?tab=budgets"
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 500,
-                      color: 'var(--accent-editorial)',
-                    }}
+                    className="og-inline-link"
+                    style={{ fontSize: '12px' }}
                   >
                     {t('nav.budgets')}
                   </Link>
@@ -1044,11 +1044,8 @@ export function DashboardPage({
                   </h2>
                   <Link
                     href="/planning?tab=goals"
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 500,
-                      color: 'var(--accent-editorial)',
-                    }}
+                    className="og-inline-link"
+                    style={{ fontSize: '12px' }}
                   >
                     {t('nav.goals')}
                   </Link>
