@@ -1,7 +1,14 @@
 import React from 'react';
+import { HairlineLedgerTray } from './HairlineLedgerTray';
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
+  /**
+   * Visual centerpiece: `'ledger'` renders the interactive isometric Hairline
+   * four-currency ledger tray (default); `'icon'` renders the compact icon badge
+   * (e.g. for permission-restricted states).
+   */
+  visual?: 'ledger' | 'icon';
   title: string;
   description?: string;
   action?: React.ReactNode;
@@ -9,6 +16,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({
   icon,
+  visual = 'ledger',
   title,
   description,
   action,
@@ -21,11 +29,13 @@ export function EmptyState({
         alignItems: 'center',
         justifyContent: 'center',
         textAlign: 'center',
-        padding: '48px 24px',
+        padding: visual === 'ledger' ? '36px 24px 44px' : '48px 24px',
         gap: '14px',
       }}
     >
-      {icon ? (
+      {visual === 'ledger' ? (
+        <HairlineLedgerTray width={200} />
+      ) : icon ? (
         <div
           style={{
             width: '48px',

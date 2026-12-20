@@ -1356,6 +1356,70 @@
   animation: og-spin-anim 1s linear infinite;
 }
 
+/* Hairline Isometric Ledger Tray Figure (Audit #4 — Hairline 10 Rules) */
+.og-hairline {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+  user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.og-hairline path {
+  fill: var(--hairline-ground, var(--bg-card));
+  stroke: var(--text-secondary);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.og-hairline .og-hl-sil {
+  stroke: var(--text-heading);
+  stroke-width: 1.15;
+}
+
+.og-hairline .og-hl-nf {
+  fill: none;
+}
+
+.og-hairline .og-hl-fo {
+  stroke: none;
+}
+
+.og-hairline .og-hl-lo {
+  stroke: var(--border-strong);
+  stroke-width: 0.75;
+}
+
+.og-hairline .og-hl-hi {
+  stroke: var(--accent-editorial);
+  stroke-width: 1.35;
+}
+
+.og-hairline .og-hl-dot {
+  fill: var(--accent-editorial);
+  stroke: none;
+}
+
+.og-hairline .og-hl-dot-m {
+  fill: var(--text-secondary);
+}
+
+.og-hairline .og-hl-dot-off {
+  fill: var(--border-strong);
+  opacity: 0.42;
+}
+
+.og-hairline .og-hl-refl {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 0.7;
+  opacity: 0.35;
+}
+
 @keyframes og-spin-anim {
   from {
     transform: rotate(0deg);

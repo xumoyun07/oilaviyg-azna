@@ -175,6 +175,7 @@ export function RestrictedPlanningEmptyState(): React.ReactElement {
   return (
     <Card padding="lg">
       <EmptyState
+        visual="icon"
         icon={<Lock size={20} strokeWidth={1.75} />}
         title={t('planning.restrictedTitle')}
         description={t('planning.restrictedDescription')}
