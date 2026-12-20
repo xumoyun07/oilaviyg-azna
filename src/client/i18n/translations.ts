@@ -18,7 +18,7 @@ export const CATEGORY_TRANSLATIONS: Record<Locale, Record<string, string>> = {
 const UZ_TRANSLATIONS = {
   // App & common actions
   'app.name': "Oilaviy G'azna",
-  'app.tagline': 'Oila byudjeti, qarzlar va maqsadlar — oflayn ham ishlaydi',
+  'app.tagline': 'Oila byudjeti, qarzlar va maqsadlar. Oflayn ham ishlaydi.',
   'app.loading': 'Yuklanmoqda...',
   'app.save': 'Saqlash',
   'app.cancel': 'Bekor qilish',
@@ -169,6 +169,7 @@ const UZ_TRANSLATIONS = {
   'feed.prevMonth': 'Oldingi oy',
   'feed.nextMonth': 'Keyingi oy',
   'feed.clearFilters': 'Filtrlarni tozalash',
+  'feed.filteredTotals': "Filtr natijasi: {{shown}} / {{total}} amal bo'yicha",
 
   // Budgets & pacing
   'budgets.title': 'Oylik byudjetlar',
@@ -394,13 +395,13 @@ const UZ_TRANSLATIONS = {
   'family.effectiveRate': 'Amaldagi kurs',
 
   // Errors
-  'errors.generic': 'Kutilmagan xatolik yuz berdi',
+  'errors.generic': "Amal bajarilmadi. Sahifani yangilab qayta urinib ko'ring.",
   'errors.network': "Internet aloqasi yo'q. Oflayn rejimda ishlamoqda.",
   'errors.unauthorized': 'Ruxsat muddati tugadi. Qayta kiring.',
   'errors.forbidden': 'Bu amal uchun ruxsat yetarli emas',
   'errors.notFound': "Ma'lumot topilmadi",
   'errors.rateLimited': "Urinishlar juda ko'p. {{seconds}} soniyadan keyin urinib ko'ring.",
-  'errors.validation': "Kiritilgan ma'lumotlarni tekshiring",
+  'errors.validation': "Qizil belgilangan maydonlarni to'g'ri to'ldiring",
   'errors.invalidAmount': "To'g'ri musbat summa kiriting",
   'errors.requiredField': "Ushbu maydon to'ldirilishi shart",
 } as const;
@@ -410,7 +411,7 @@ export type TranslationDict = Record<TranslationKey, string>;
 
 const RU_TRANSLATIONS: TranslationDict = {
   'app.name': "Oilaviy G'azna",
-  'app.tagline': 'Семейный бюджет, долги и цели — работает даже офлайн',
+  'app.tagline': 'Семейный бюджет, долги и цели. Работает даже офлайн.',
   'app.loading': 'Загрузка...',
   'app.save': 'Сохранить',
   'app.cancel': 'Отмена',
@@ -555,6 +556,7 @@ const RU_TRANSLATIONS: TranslationDict = {
   'feed.prevMonth': 'Предыдущий месяц',
   'feed.nextMonth': 'Следующий месяц',
   'feed.clearFilters': 'Сбросить фильтры',
+  'feed.filteredTotals': 'По фильтру: {{shown}} из {{total}} операций',
 
   'budgets.title': 'Месячные бюджеты',
   'budgets.overallBudget': 'Общий бюджет месяца',
@@ -771,20 +773,20 @@ const RU_TRANSLATIONS: TranslationDict = {
   'family.youBadge': 'Вы',
   'family.effectiveRate': 'Текущий курс',
 
-  'errors.generic': 'Произошла непредвиденная ошибка',
+  'errors.generic': 'Не удалось выполнить действие. Обновите страницу и повторите.',
   'errors.network': 'Нет подключения к сети. Работаем офлайн.',
   'errors.unauthorized': 'Сессия истекла. Войдите снова.',
   'errors.forbidden': 'Недостаточно прав для этого действия',
   'errors.notFound': 'Запись не найдена',
   'errors.rateLimited': 'Слишком много попыток. Повторите через {{seconds}} сек.',
-  'errors.validation': 'Проверьте введённые данные',
+  'errors.validation': 'Проверьте заполнение обязательных полей',
   'errors.invalidAmount': 'Введите корректную положительную сумму',
   'errors.requiredField': 'Это поле обязательно для заполнения',
 };
 
 const EN_TRANSLATIONS: TranslationDict = {
   'app.name': "Oilaviy G'azna",
-  'app.tagline': 'Family budget, debts & goals — offline-first',
+  'app.tagline': 'Family budget, debts, and goals. Works offline too.',
   'app.loading': 'Loading...',
   'app.save': 'Save',
   'app.cancel': 'Cancel',
@@ -929,6 +931,7 @@ const EN_TRANSLATIONS: TranslationDict = {
   'feed.prevMonth': 'Previous month',
   'feed.nextMonth': 'Next month',
   'feed.clearFilters': 'Clear filters',
+  'feed.filteredTotals': 'Filtered totals: {{shown}} of {{total}} transactions',
 
   'budgets.title': 'Monthly Budgets',
   'budgets.overallBudget': 'Overall Monthly Budget',
@@ -1145,13 +1148,13 @@ const EN_TRANSLATIONS: TranslationDict = {
   'family.youBadge': 'You',
   'family.effectiveRate': 'Effective Rate',
 
-  'errors.generic': 'Something went wrong',
+  'errors.generic': 'Action could not be completed. Refresh the page and try again.',
   'errors.network': 'No network connection. Working offline.',
   'errors.unauthorized': 'Session expired. Please sign in again.',
   'errors.forbidden': 'You do not have permission for this action',
   'errors.notFound': 'Record not found',
   'errors.rateLimited': 'Too many attempts. Try again in {{seconds}} seconds.',
-  'errors.validation': 'Please check your input',
+  'errors.validation': 'Check the required fields and try again',
   'errors.invalidAmount': 'Enter a valid positive amount',
   'errors.requiredField': 'This field is required',
 };

@@ -43,7 +43,7 @@ const AUTH_COPY: Record<
     passwordHint: 'Kamida 8 ta belgi',
     pinHint: '4–6 ta raqam',
     loginHint: "Bo'sh joylarsiz kamida 2 ta belgi",
-    specimenPeriod: 'Dekabr daftari',
+    specimenPeriod: 'Namuna: dekabr daftari',
     specimenStatus: 'Oflayn tayyor',
     specimenBalanceLabel: 'Oy qoldig‘i',
     specimenBalanceValue: "6 420 000 so'm",
@@ -64,7 +64,7 @@ const AUTH_COPY: Record<
     passwordHint: 'Минимум 8 символов',
     pinHint: '4–6 цифр',
     loginHint: 'Минимум 2 символа без пробелов',
-    specimenPeriod: 'Семейный гроссбух',
+    specimenPeriod: 'Пример: декабрьский гроссбух',
     specimenStatus: 'Работает офлайн',
     specimenBalanceLabel: 'Остаток месяца',
     specimenBalanceValue: "6 420 000 so'm",
@@ -85,7 +85,7 @@ const AUTH_COPY: Record<
     passwordHint: 'At least 8 characters',
     pinHint: '4–6 digits',
     loginHint: 'At least 2 characters, no spaces',
-    specimenPeriod: 'Household Ledger',
+    specimenPeriod: 'Sample: December ledger',
     specimenStatus: 'Offline ready',
     specimenBalanceLabel: 'Monthly Remaining',
     specimenBalanceValue: "6 420 000 so'm",
@@ -368,25 +368,19 @@ export function AuthPage(): React.ReactElement {
         </div>
       </header>
 
-      <main
-        style={{
-          flex: 1,
-          width: '100%',
-          maxWidth: '1120px',
-          margin: '0 auto',
-          padding: '48px 24px 64px',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))',
-          gap: '48px',
-          alignItems: 'center',
-        }}
-      >
-        {/* Editorial Left Column + Live Household Ledger Specimen */}
-        <section style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <main className="og-auth-layout">
+        {/* Headline stays first on every viewport */}
+        <div className="og-auth-head">
           <h1 className="og-display-hero" style={{ maxWidth: '22ch' }}>
             {t('app.tagline')}
           </h1>
+        </div>
 
+        {/* Sample Household Ledger Specimen (side-by-side on desktop, below auth form on phones) */}
+        <section
+          className="og-auth-specimen"
+          style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+        >
           {/* Real Product Ledger Specimen (theme-aware Shares Light / Slash Dark) */}
           <div
             className="og-card og-card--bordered"
@@ -572,8 +566,8 @@ export function AuthPage(): React.ReactElement {
           </p>
         </section>
 
-        {/* Auth Card */}
-        <section>
+        {/* Auth Card — above the fold on phones & right column on desktop */}
+        <section className="og-auth-form">
           <Card padding="lg">
             {pendingRegistration ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

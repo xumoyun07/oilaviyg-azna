@@ -282,7 +282,7 @@
 
 @media (max-width: 639px) {
   .og-card--pad-lg {
-    padding: 24px;
+    padding: 20px;
   }
 }
 
@@ -589,6 +589,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
+  max-width: 100%;
   background-color: var(--bg-panel);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-pill);
@@ -657,6 +658,7 @@
   display: flex;
   align-items: center;
   gap: 20px;
+  max-width: 100%;
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -664,6 +666,33 @@
   position: relative;
   padding: 12px 4px;
   border-radius: var(--radius-nav-indicator);
+}
+
+@media (max-width: 479px) {
+  .og-tabs--pill {
+    border-radius: var(--radius-input-box);
+  }
+
+  .og-tabs--pill .og-tab {
+    height: auto;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .og-tabs--underline {
+    gap: 12px;
+  }
+
+  .og-tabs--underline .og-tab {
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 .og-tabs--underline .og-tab[aria-selected='true'] {
@@ -1163,6 +1192,55 @@
 [data-theme='dark'] .og-pill-control[aria-pressed='true'],
 [data-theme='dark'] .og-pill-control--active {
   box-shadow: inset 0 1px 0 var(--hairline-catchlight);
+}
+
+/* Auth responsive split — headline + auth form above the fold on phones */
+.og-auth-layout {
+  flex: 1;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'head form'
+    'specimen form';
+  column-gap: 48px;
+  row-gap: 24px;
+  align-items: start;
+}
+
+.og-auth-head {
+  grid-area: head;
+  align-self: end;
+}
+
+.og-auth-specimen {
+  grid-area: specimen;
+  align-self: start;
+}
+
+.og-auth-form {
+  grid-area: form;
+  align-self: center;
+}
+
+@media (max-width: 859px) {
+  .og-auth-layout {
+    padding: 24px 16px 48px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'form'
+      'specimen';
+    row-gap: 24px;
+  }
+
+  .og-auth-head,
+  .og-auth-form {
+    align-self: stretch;
+  }
 }
 
 /* Asymmetric editorial dashboard highlights grid */

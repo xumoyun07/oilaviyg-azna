@@ -265,6 +265,16 @@ export function FeedPage({
     user,
   ]);
 
+  const monthTotalCount = useMemo(
+    () =>
+      transactions.filter(
+        (tx) =>
+          (!restrictedOwnMember || !user || tx.memberId === user.memberId) &&
+          tx.occurredOn.startsWith(monthKey),
+      ).length,
+    [monthKey, restrictedOwnMember, transactions, user],
+  );
+
   const monthlyTotals = useMemo(() => {
     let incomeMinor = 0;
     let expenseMinor = 0;
@@ -642,6 +652,29 @@ export function FeedPage({
             </span>
           </div>
         </div>
+        {hasActiveFilters ? (
+          <div
+            style={{
+              marginTop: '12px',
+              paddingTop: '12px',
+              borderTop: '1px solid var(--border-hairline)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+              fontSize: '12px',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span className="tabular-nums" data-testid="feed-filtered-totals">
+              {t('feed.filteredTotals', {
+                shown: filteredTransactions.length,
+                total: monthTotalCount,
+              })}
+            </span>
+          </div>
+        ) : null}
       </Card>
 
       {/* Search & Filter Bar */}
