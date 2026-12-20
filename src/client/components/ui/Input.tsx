@@ -1,4 +1,5 @@
-import React, { useId } from 'react';
+import React, { useId, useRef } from 'react';
+import { X } from 'lucide-react';
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -8,6 +9,9 @@ export interface InputProps
   hint?: string;
   leftIcon?: React.ReactNode;
   rightSlot?: React.ReactNode;
+  clearable?: boolean;
+  onClear?: () => void;
+  clearLabel?: string;
   monospace?: boolean;
   tabular?: boolean;
   boxRadius?: boolean;
@@ -24,6 +28,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       hint,
       leftIcon,
       rightSlot,
+      clearable = false,
+      onClear,
+      clearLabel = 'Clear',
       monospace = false,
       tabular = false,
       boxRadius = false,
@@ -34,14 +41,33 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     ref,
   ) {
     const generatedId = useId();
+    const internalRef = useRef<HTMLInputElement | null>(null);
     const inputId = id ?? generatedId;
     const hintId = hint ? `${inputId}-hint` : undefined;
     const errorId = error ? `${inputId}-error` : undefined;
 
+    const hasValue =
+      typeof rest.value === 'string'
+        ? rest.value.length > 0
+        : typeof rest.value === 'number'
+          ? String(rest.value).length > 0
+          : false;
+    const showClear = clearable && hasValue && !rest.disabled && !rest.readOnly && Boolean(onClear);
+    const hasRightSlot = Boolean(rightSlot) || showClear;
+
+    const assignRef = (node: HTMLInputElement | null) => {
+      internalRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    };
+
     const inputClasses = [
       'og-input',
       leftIcon ? 'og-input--with-left' : '',
-      rightSlot ? 'og-input--with-right' : '',
+      hasRightSlot ? 'og-input--with-right' : '',
       boxRadius ? 'og-input--box' : '',
       monospace ? 'og-input--mono' : '',
       tabular ? 'tabular-nums' : '',
@@ -78,14 +104,29 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             </span>
           ) : null}
           <input
-            ref={ref}
+            ref={assignRef}
             id={inputId}
             aria-invalid={error ? true : undefined}
+            aria-required={rest.required || undefined}
             aria-describedby={error ? errorId : hintId}
             className={inputClasses}
             {...rest}
           />
-          {rightSlot ? (
+          {showClear ? (
+            <span className="og-input__slot-right">
+              <button
+                type="button"
+                className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
+                aria-label={clearLabel}
+                onClick={() => {
+                  onClear?.();
+                  internalRef.current?.focus();
+                }}
+              >
+                <X size={14} strokeWidth={1.75} />
+              </button>
+            </span>
+          ) : rightSlot ? (
             <span className="og-input__slot-right">{rightSlot}</span>
           ) : null}
         </div>
@@ -127,6 +168,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ) {
     const generatedId = useId();
     const selectId = id ?? generatedId;
+    const hintId = hint ? `${selectId}-hint` : undefined;
+    const errorId = error ? `${selectId}-error` : undefined;
 
     return (
       <div className={`og-field ${fullWidth ? 'og-field--full' : ''}`}>
@@ -139,17 +182,21 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           ref={ref}
           id={selectId}
           aria-invalid={error ? true : undefined}
+          aria-required={rest.required || undefined}
+          aria-describedby={error ? errorId : hintId}
           className={`og-input og-input--box ${error ? 'og-input--error' : ''} ${className}`}
           {...rest}
         >
           {children}
         </select>
         {error ? (
-          <span className="og-field__error" role="alert">
+          <span id={errorId} className="og-field__error" role="alert">
             {error}
           </span>
         ) : hint ? (
-          <span className="og-field__hint">{hint}</span>
+          <span id={hintId} className="og-field__hint">
+            {hint}
+          </span>
         ) : null}
       </div>
     );

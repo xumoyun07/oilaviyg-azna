@@ -491,9 +491,13 @@
 
 .og-input__slot-right {
   position: absolute;
-  right: 10px;
+  right: 8px;
   display: inline-flex;
   align-items: center;
+}
+
+.og-input__clear-btn {
+  border-color: transparent;
 }
 
 .og-field__error {
@@ -774,10 +778,11 @@
 }
 
 .og-modal-panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   background-color: var(--bg-page);
   color: var(--text-primary);
   border: 1px solid var(--border-hairline);
@@ -860,11 +865,30 @@
 }
 
 .og-modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
+}
+
+.og-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.og-modal-footer {
+  flex-shrink: 0;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 /* Toast — Sonner-style entrance, pause-on-hover, and 1:1 drag-to-dismiss */

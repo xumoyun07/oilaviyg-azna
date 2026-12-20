@@ -36,6 +36,7 @@ export function Modal({
 }: ModalProps): React.ReactElement | null {
   const { t } = useI18n();
   const titleId = useId();
+  const subtitleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
@@ -124,6 +125,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
+        aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={`og-modal-panel og-modal-panel--${size}`}
       >
@@ -131,18 +133,17 @@ export function Modal({
 
         {title || (dismissible && onClose) ? (
           <div className="og-modal-header">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
               {title ? (
-                <h2
-                  id={titleId}
-                  className="og-modal-title"
-                  style={{ overflowWrap: 'anywhere' }}
-                >
+                <h2 id={titleId} className="og-modal-title">
                   {title}
                 </h2>
               ) : null}
               {subtitle ? (
-                <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}>
+                <p
+                  id={subtitleId}
+                  style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}
+                >
                   {subtitle}
                 </p>
               ) : null}
@@ -160,21 +161,9 @@ export function Modal({
           </div>
         ) : null}
 
-        <div>{children}</div>
+        <div className="og-modal-body">{children}</div>
 
-        {footer ? (
-          <div
-            style={{
-              marginTop: '24px',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: '10px',
-              flexWrap: 'wrap',
-            }}
-          >
-            {footer}
-          </div>
-        ) : null}
+        {footer ? <div className="og-modal-footer">{footer}</div> : null}
       </div>
     </div>
   );

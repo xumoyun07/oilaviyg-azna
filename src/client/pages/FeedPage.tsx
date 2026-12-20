@@ -661,6 +661,11 @@ export function FeedPage({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('feed.searchPlaceholder')}
               aria-label={t('app.search')}
+              inputMode="search"
+              enterKeyHint="search"
+              clearable
+              onClear={() => setSearchQuery('')}
+              clearLabel={t('app.close')}
               leftIcon={<Search size={15} strokeWidth={1.75} />}
               rightSlot={
                 searchQuery.length === 0 ? (
