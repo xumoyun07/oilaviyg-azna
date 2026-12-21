@@ -77,6 +77,32 @@ const CATEGORY_ICON_OPTIONS = [
   'Tag',
 ] as const;
 
+const CATEGORY_ICON_LABELS: Record<
+  (typeof CATEGORY_ICON_OPTIONS)[number],
+  Record<Locale, string>
+> = {
+  ShoppingBag: { uz: 'Xaridlar', ru: 'Покупки', en: 'Shopping' },
+  Utensils: { uz: 'Oziq-ovqat', ru: 'Еда и кафе', en: 'Food & dining' },
+  Car: { uz: 'Transport', ru: 'Транспорт', en: 'Transport' },
+  Home: { uz: 'Uy-joy', ru: 'Дом', en: 'Home' },
+  HeartPulse: { uz: "Sog'liq", ru: 'Здоровье', en: 'Health' },
+  GraduationCap: { uz: "Ta'lim", ru: 'Образование', en: 'Education' },
+  Shirt: { uz: 'Kiyim', ru: 'Одежда', en: 'Clothing' },
+  Wifi: { uz: 'Internet', ru: 'Интернет', en: 'Internet' },
+  Users: { uz: 'Oila', ru: 'Семья', en: 'Family' },
+  Zap: { uz: 'Kommunal', ru: 'Коммуналка', en: 'Utilities' },
+  Coffee: { uz: 'Kofe va dam olish', ru: 'Кофе и отдых', en: 'Coffee & leisure' },
+  Gift: { uz: "Sovg'a", ru: 'Подарки', en: 'Gifts' },
+  Briefcase: { uz: 'Ish va biznes', ru: 'Работа и бизнес', en: 'Work & business' },
+  Wallet: { uz: 'Hamyon', ru: 'Кошелёк', en: 'Wallet' },
+  PiggyBank: { uz: "Jamg'arma", ru: 'Накопления', en: 'Savings' },
+  Shield: { uz: "Sug'urta", ru: 'Защита', en: 'Protection' },
+  Plane: { uz: 'Sayohat', ru: 'Путешествия', en: 'Travel' },
+  Wrench: { uz: "Ta'mir", ru: 'Ремонт', en: 'Repair' },
+  CreditCard: { uz: 'Karta / kredit', ru: 'Карта / кредит', en: 'Card / loan' },
+  Tag: { uz: 'Boshqa', ru: 'Другое', en: 'Other' },
+};
+
 const FOREIGN_CURRENCIES: readonly Exclude<CurrencyCode, 'UZS'>[] = [
   'USD',
   'RUB',
@@ -90,8 +116,19 @@ function formatRateDisplay(rate: number): string {
   return frac ? `${grouped}.${frac}` : grouped;
 }
 
-function getErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) return err.message;
+function getErrorMessage(
+  err: unknown,
+  fallback: string,
+  t?: ReturnType<typeof useI18n>['t'],
+): string {
+  if (err instanceof ApiError) {
+    if (t) {
+      if (err.status === 409) return t('errors.memberExists');
+      if (err.status === 403) return t('errors.forbidden');
+      if (err.status === 401) return t('errors.unauthorized');
+    }
+    return err.message;
+  }
   if (err instanceof Error && err.message) return err.message;
   return fallback;
 }
@@ -276,19 +313,37 @@ export function FamilyPage({
 
   const copyText = useCallback(
     async (text: string, key: string) => {
+      let copied = false;
       try {
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(text);
+          copied = true;
+        } else if (typeof document !== 'undefined') {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(textarea);
         }
+      } catch {
+        copied = false;
+      }
+
+      if (copied) {
         setCopiedKey(key);
+        showToast({ message: t('app.copied') });
         setTimeout(() => {
           setCopiedKey((curr) => (curr === key ? null : curr));
         }, 2000);
-      } catch {
+      } else {
         setCopiedKey(null);
       }
     },
-    [],
+    [showToast, t],
   );
 
   const handleLanguageChange = (nextLocale: Locale) => {
@@ -333,7 +388,7 @@ export function FamilyPage({
       setInviteScope('family');
       setInviteOpen(false);
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setInviteSubmitting(false);
     }
@@ -355,7 +410,7 @@ export function FamilyPage({
       );
       showToast({ message: t('family.memberUpdated') });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setMemberBusyId(null);
     }
@@ -371,7 +426,7 @@ export function FamilyPage({
         path: res.invitePath,
       });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setMemberBusyId(null);
     }
@@ -397,7 +452,7 @@ export function FamilyPage({
       setConfirmRemoveMember(null);
       showToast({ message: t('family.memberRemoved') });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setMemberBusyId(null);
     }
@@ -483,7 +538,7 @@ export function FamilyPage({
       setCatModalOpen(false);
       showToast({ message: t('family.categorySaved') });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setCatSubmitting(false);
     }
@@ -506,7 +561,7 @@ export function FamilyPage({
       });
       showToast({ message: t('family.categorySaved') });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     }
   };
 
@@ -531,7 +586,7 @@ export function FamilyPage({
       }
       showToast({ message: t('family.rateSaved') });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setRateBusyCurrency(null);
     }
@@ -553,7 +608,7 @@ export function FamilyPage({
       }
       showToast({ message: t('family.rateReset') });
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setRateBusyCurrency(null);
     }
@@ -566,7 +621,7 @@ export function FamilyPage({
       const res = await familyApiInstance.regenerateRecoveryCodes();
       setRecoveryCodes(res.recoveryCodes);
     } catch (err) {
-      showToast({ message: getErrorMessage(err, t('errors.generic')) });
+      showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setRegeneratingCodes(false);
     }
@@ -593,7 +648,9 @@ export function FamilyPage({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
   };
 
   const handleLogoutClick = () => {
@@ -728,7 +785,7 @@ export function FamilyPage({
           ariaLabel={t('family.title')}
           tabs={[
             { id: 'profile', label: t('nav.settings') },
-            { id: 'members', label: t('family.members') },
+            { id: 'members', label: t('family.membersShort') },
             { id: 'categories', label: t('family.categories') },
           ]}
         />
@@ -844,7 +901,9 @@ export function FamilyPage({
                 <span className="tabular-nums">
                   {syncSnapshot.lastSyncedAt
                     ? t('sync.lastSynced', {
-                        time: new Date(syncSnapshot.lastSyncedAt).toLocaleString(),
+                        time: new Date(syncSnapshot.lastSyncedAt).toLocaleString(
+                          locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ',
+                        ),
                       })
                     : t('sync.neverSynced')}
                 </span>
@@ -869,7 +928,13 @@ export function FamilyPage({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => void sync.clearFailedOutboxItems()}
+                    onClick={() => {
+                      void sync.clearFailedOutboxItems().then(() => {
+                        if (typeof navigator === 'undefined' || navigator.onLine) {
+                          void sync.bootstrapPull();
+                        }
+                      });
+                    }}
                   >
                     {t('sync.clearFailed')}
                   </Button>
@@ -1137,8 +1202,8 @@ export function FamilyPage({
                           <Select
                             aria-label={t('family.viewScope')}
                             className="og-input--sm"
-                            value={member.viewScope}
-                            disabled={rowProtected || rowBusy}
+                            value={member.role === 'member' ? member.viewScope : 'family'}
+                            disabled={rowProtected || rowBusy || member.role !== 'member'}
                             onChange={(e) =>
                               void handleMemberPatch(member, {
                                 viewScope: e.target.value as ViewScope,
@@ -1247,7 +1312,7 @@ export function FamilyPage({
                           color: 'var(--text-heading)',
                         }}
                       >
-                        {row ? `${formatRateDisplay(row.rateToUzs)} UZS` : '—'}
+                        {row ? `${formatRateDisplay(row.rateToUzs)} ${t('family.uzsUnit')}` : '—'}
                       </div>
 
                       <Input
@@ -1403,6 +1468,8 @@ export function FamilyPage({
                         alignItems: 'center',
                         gap: '10px',
                         minWidth: 0,
+                        flex: 1,
+                        overflow: 'hidden',
                       }}
                     >
                       <span
@@ -1423,8 +1490,9 @@ export function FamilyPage({
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: '2px',
+                          gap: '4px',
                           minWidth: 0,
+                          flex: 1,
                         }}
                       >
                         <span
@@ -1439,7 +1507,7 @@ export function FamilyPage({
                         >
                           {getCategoryLabel(cat)}
                         </span>
-                        <div style={{ display: 'flex', gap: '6px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                           <Badge tone="neutral" size="sm">
                             {cat.type === 'expense'
                               ? t('tx.expense')
@@ -1632,7 +1700,7 @@ export function FamilyPage({
         >
           <Input
             id="invite-display-name"
-            label={t('auth.displayName')}
+            label={t('family.memberName')}
             value={inviteName}
             onChange={(e) => setInviteName(e.target.value)}
             autoComplete="name"
@@ -1766,7 +1834,7 @@ export function FamilyPage({
               >
                 {CATEGORY_ICON_OPTIONS.map((iconName) => (
                   <option key={iconName} value={iconName}>
-                    {iconName}
+                    {CATEGORY_ICON_LABELS[iconName]?.[locale] ?? iconName}
                   </option>
                 ))}
               </Select>

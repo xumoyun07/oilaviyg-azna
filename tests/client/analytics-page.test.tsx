@@ -702,7 +702,7 @@ describe('DashboardPage (Asosiy), AnalyticsPage (Tahlil) & Theme-Aware SVG Chart
       within(kpiStrip).getByText(/shundan maqsadlarga:\s*500 000 so'm/i),
     ).toBeInTheDocument();
     // Safe Daily Allowance label from overall budget
-    expect(within(kpiStrip).getByText('Kunlik ruxsat')).toBeInTheDocument();
+    expect(within(kpiStrip).getByText('Kunlik xavfsiz limit')).toBeInTheDocument();
 
     // SVG SpendingTrendChart uses Gilded Gradient (#ae9357 -> #fff0cc -> #ae9357) in Slash Dark
     const chartSvg = await screen.findByTestId('spending-trend-svg');

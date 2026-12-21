@@ -106,7 +106,7 @@ export function DashboardPage({
       const [transactions, categories, members, rates] = await Promise.all([
         db.transactions.filter((tx) => tx.deletedAt === null).toArray(),
         db.categories.filter((c) => c.deletedAt === null).toArray(),
-        db.members.filter((m) => m.deletedAt === null).toArray(),
+        db.members.toArray(),
         db.rates.toArray(),
       ]);
 
@@ -393,10 +393,14 @@ export function DashboardPage({
     return tx.memberId === user.memberId;
   };
 
+  const consumptionExpenseUzsMinor = Math.max(
+    0,
+    summary.totalExpenseUzsMinor - summary.savingsDepositUzsMinor,
+  );
   const savingsRatePct =
     summary.totalIncomeUzsMinor > 0
       ? Math.round(
-          ((summary.totalIncomeUzsMinor - summary.totalExpenseUzsMinor) * 100) /
+          ((summary.totalIncomeUzsMinor - consumptionExpenseUzsMinor) * 100) /
             summary.totalIncomeUzsMinor,
         )
       : null;

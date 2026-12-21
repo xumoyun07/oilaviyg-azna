@@ -18,6 +18,16 @@ import {
 type SheetCell = string | number | boolean | null;
 type SheetRow = SheetCell[];
 
+/** Neutralize leading spreadsheet formula triggers on untrusted string cells. */
+function safeExcelCell(cell: SheetCell): SheetCell {
+  if (typeof cell !== 'string' || cell.length === 0) return cell;
+  const first = cell[0];
+  if (first === '=' || first === '@' || first === '\t' || first === '\r') {
+    return `'${cell}`;
+  }
+  return cell;
+}
+
 function buildAutoColWidths(rows: SheetRow[]): XLSX.ColInfo[] {
   const maxLengths: number[] = [];
   for (const row of rows) {
@@ -35,8 +45,9 @@ function buildAutoColWidths(rows: SheetRow[]): XLSX.ColInfo[] {
 }
 
 function createSheet(rows: SheetRow[]): XLSX.WorkSheet {
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = buildAutoColWidths(rows);
+  const sanitizedRows = rows.map((row) => row.map(safeExcelCell));
+  const ws = XLSX.utils.aoa_to_sheet(sanitizedRows);
+  ws['!cols'] = buildAutoColWidths(sanitizedRows);
   return ws;
 }
 
@@ -322,9 +333,10 @@ export function buildMonthlyExcelBuffer(ctx: MonthlyExportContext): Uint8Array {
 /** Generate and trigger a browser download for `oilaviy-gazna-YYYY-MM.xlsx`. */
 export function downloadMonthlyExcel(ctx: MonthlyExportContext): void {
   const bytes = buildMonthlyExcelBuffer(ctx);
+  const safeMonth = ctx.monthKey.replace(/[^0-9-]/g, '') || 'report';
   triggerBlobDownload(
     bytes,
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    `oilaviy-gazna-${ctx.monthKey}.xlsx`,
+    `oilaviy-gazna-${safeMonth}.xlsx`,
   );
 }

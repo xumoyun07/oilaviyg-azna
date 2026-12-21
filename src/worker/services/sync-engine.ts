@@ -654,15 +654,21 @@ function hasActiveLinkedChild(caches: PrefetchCaches, tx: TransactionRow): boole
   if (tx.sourceType === 'manual' || !tx.sourceId) return false;
   if (tx.sourceType === 'debt') {
     const child = caches.debtPaymentsById.get(tx.sourceId);
-    return Boolean(child && child.familyId === tx.familyId && child.deletedAt === null);
+    if (!child || child.familyId !== tx.familyId || child.deletedAt !== null) return false;
+    const parent = caches.debtsById.get(child.debtId);
+    return !parent || parent.deletedAt === null;
   }
   if (tx.sourceType === 'goal') {
     const child = caches.goalContributionsById.get(tx.sourceId);
-    return Boolean(child && child.familyId === tx.familyId && child.deletedAt === null);
+    if (!child || child.familyId !== tx.familyId || child.deletedAt !== null) return false;
+    const parent = caches.savingsGoalsById.get(child.goalId);
+    return !parent || parent.deletedAt === null;
   }
   if (tx.sourceType === 'recurring') {
     const child = caches.recurringInstancesById.get(tx.sourceId);
-    return Boolean(child && child.familyId === tx.familyId && child.deletedAt === null);
+    if (!child || child.familyId !== tx.familyId || child.deletedAt !== null) return false;
+    const parent = caches.recurringPaymentsById.get(child.recurringId);
+    return !parent || parent.deletedAt === null;
   }
   return false;
 }
@@ -1731,7 +1737,7 @@ function appendParentRecomputeStatements(
   }
 
   for (const goalId of goalIds) {
-    const netContribSubquery = sql<number>`COALESCE((SELECT SUM(CASE WHEN ${goalContributions.direction} = 'deposit' THEN ${goalContributions.appliedParentAmountMinor} ELSE -${goalContributions.appliedParentAmountMinor} END) FROM ${goalContributions} WHERE ${goalContributions.familyId} = ${familyId} AND ${goalContributions.goalId} = ${savingsGoals.id} AND ${goalContributions.deletedAt} IS NULL), 0)`;
+    const netContribSubquery = sql<number>`MAX(0, COALESCE((SELECT SUM(CASE WHEN ${goalContributions.direction} = 'deposit' THEN ${goalContributions.appliedParentAmountMinor} ELSE -${goalContributions.appliedParentAmountMinor} END) FROM ${goalContributions} WHERE ${goalContributions.familyId} = ${familyId} AND ${goalContributions.goalId} = ${savingsGoals.id} AND ${goalContributions.deletedAt} IS NULL), 0))`;
     const statusExpr = goalIdsTouchedByContrib.has(goalId)
       ? sql<SavingsGoalStatus>`CASE WHEN ${netContribSubquery} >= ${savingsGoals.targetAmountMinor} THEN 'completed' WHEN ${savingsGoals.status} = 'archived' THEN 'archived' ELSE 'active' END`
       : sql<SavingsGoalStatus>`CASE WHEN ${savingsGoals.status} = 'archived' THEN 'archived' WHEN ${netContribSubquery} >= ${savingsGoals.targetAmountMinor} THEN 'completed' ELSE 'active' END`;
@@ -2085,8 +2091,15 @@ export async function processSyncPull(
       .from(members)
       .where(
         isOwnScoped
-          ? and(syncScopeFilter(members), eq(members.id, session.memberId))
-          : syncScopeFilter(members),
+          ? and(
+              normalizedSince !== undefined
+                ? and(eq(members.familyId, familyId), gt(members.serverUpdatedAt, normalizedSince))
+                : eq(members.familyId, familyId),
+              eq(members.id, session.memberId),
+            )
+          : normalizedSince !== undefined
+            ? and(eq(members.familyId, familyId), gt(members.serverUpdatedAt, normalizedSince))
+            : eq(members.familyId, familyId),
       )
       .orderBy(asc(members.serverUpdatedAt)),
     db

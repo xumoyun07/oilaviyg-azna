@@ -124,7 +124,7 @@ export function AnalyticsPage({
       const [transactions, categories, members, rates] = await Promise.all([
         db.transactions.filter((tx) => tx.deletedAt === null).toArray(),
         db.categories.filter((c) => c.deletedAt === null).toArray(),
-        db.members.filter((m) => m.deletedAt === null).toArray(),
+        db.members.toArray(),
         db.rates.toArray(),
       ]);
 
@@ -1176,7 +1176,7 @@ export function AnalyticsPage({
           ) : (
             <>
               {/* Mobile hairline rows (< 640px) — zero horizontal overflow */}
-              <div className="og-mobile-member-list" aria-hidden="true">
+              <div className="og-mobile-member-list">
                 {summary.memberBreakdown.map((item, idx) => {
                   const member = memberMap.get(item.memberId);
                   const incMinor = convertUzsMinorForDisplay(
@@ -1420,7 +1420,7 @@ export function AnalyticsPage({
       >
         {drilldownTransactions.length === 0 ? (
           <p style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
-            {t('analytics.dayTransactionsEmpty')}
+            {t('analytics.noExpensesInMonth')}
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column' }}>

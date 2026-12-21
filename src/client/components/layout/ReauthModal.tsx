@@ -77,7 +77,12 @@ export function ReauthModal(): React.ReactElement | null {
       setResetTick((n) => n + 1);
       if (err instanceof ApiError) {
         if (err.status === 429) {
-          setError(t('errors.rateLimited', { seconds: err.retryAfter ?? 60 }));
+          const secs = err.retryAfter ?? 60;
+          setError(
+            secs >= 60
+              ? t('errors.rateLimitedMinutes', { minutes: Math.ceil(secs / 60) })
+              : t('errors.rateLimited', { seconds: secs }),
+          );
         } else if (err.status === 401) {
           setError(t('auth.invalidCredentials'));
         } else if (err.status === 403) {

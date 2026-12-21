@@ -420,7 +420,7 @@ export function DebtsTab({
         db.debts.filter((d) => d.deletedAt === null).toArray(),
         db.debtPayments.filter((p) => p.deletedAt === null).toArray(),
         db.categories.filter((c) => c.deletedAt === null).toArray(),
-        db.members.filter((m) => m.deletedAt === null).toArray(),
+        db.members.toArray(),
         db.rates.toArray(),
       ]);
       return { debts, payments, categories, members, rates };
@@ -758,6 +758,19 @@ export function DebtsTab({
 
     if (appliedParentAmountMinor === null) {
       setPaymentError(t('errors.invalidAmount'));
+      return;
+    }
+
+    const debtRemainingMinor = Math.max(
+      0,
+      paymentDebt.totalAmountMinor - paymentDebt.paidAmountMinor,
+    );
+    if (appliedParentAmountMinor > debtRemainingMinor) {
+      setPaymentError(
+        t('debts.overpaymentWarning', {
+          remaining: formatMoney(debtRemainingMinor, paymentDebt.currency, locale),
+        }),
+      );
       return;
     }
 
@@ -1142,7 +1155,12 @@ export function DebtsTab({
               { id: 'owed_to_me', label: t('debts.owedToMe') },
             ]}
             activeTab={kind}
-            onChange={(next) => setKind(next as DebtKind)}
+            onChange={(next) => {
+              const hasPayments =
+                editingDebt !== null &&
+                (paymentsByDebt.get(editingDebt.id)?.length ?? 0) > 0;
+              if (!hasPayments) setKind(next as DebtKind);
+            }}
             variant="pill"
             fullWidth
             ariaLabel={t('debts.kind')}

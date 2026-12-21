@@ -211,7 +211,7 @@ export function FeedPage({
       const [transactions, categories, members, rates] = await Promise.all([
         db.transactions.filter((tx) => tx.deletedAt === null).toArray(),
         db.categories.filter((c) => c.deletedAt === null).toArray(),
-        db.members.filter((m) => m.deletedAt === null).toArray(),
+        db.members.toArray(),
         db.rates.toArray(),
       ]);
       return { transactions, categories, members, rates };
@@ -1279,21 +1279,10 @@ export function FeedPage({
                       key={tx.id}
                       className="og-interactive-row og-ledger-row og-ledger-row--feed"
                       data-clickable={allowed && onEditTransaction ? 'true' : undefined}
-                      role={allowed && onEditTransaction ? 'button' : undefined}
-                      tabIndex={allowed && onEditTransaction ? 0 : undefined}
                       data-testid={`tx-row-${tx.id}`}
                       onClick={() => {
                         if (allowed) {
                           onEditTransaction?.(tx);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (!allowed || !onEditTransaction || e.target !== e.currentTarget) {
-                          return;
-                        }
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onEditTransaction(tx);
                         }
                       }}
                       style={{

@@ -44,11 +44,11 @@ const AUTH_COPY: Record<
     loginHint: "Bo'sh joylarsiz kamida 2 ta belgi",
     specimenPeriod: 'Namuna: dekabr daftari',
     specimenStatus: 'Oflayn tayyor',
-    specimenBalanceLabel: 'Oy qoldig‘i',
+    specimenBalanceLabel: "Oy qoldig'i",
     specimenBalanceValue: "6 420 000 so'm",
     specimenRows: [
       { title: 'Oziq-ovqat', meta: 'Chorsu bozor · Naqd', amount: "-185 000 so'm" },
-      { title: 'Muddatli to‘lov', meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
+      { title: "Muddatli to'lov", meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
       {
         title: "Yozgi ta'til",
         meta: 'Oila maqsadi · Karta',
@@ -63,18 +63,18 @@ const AUTH_COPY: Record<
     passwordHint: 'Минимум 8 символов',
     pinHint: '4–6 цифр',
     loginHint: 'Минимум 2 символа без пробелов',
-    specimenPeriod: 'Пример: декабрьский гроссбух',
+    specimenPeriod: 'Пример: бюджет за декабрь',
     specimenStatus: 'Работает офлайн',
     specimenBalanceLabel: 'Остаток месяца',
-    specimenBalanceValue: "6 420 000 so'm",
+    specimenBalanceValue: '6 420 000 сум',
     specimenRows: [
-      { title: 'Продукты', meta: 'Базар Чорсу · Наличные', amount: "-185 000 so'm" },
-      { title: 'Рассрочка', meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
+      { title: 'Продукты', meta: 'Базар Чорсу · Наличные', amount: '-185 000 сум' },
+      { title: 'Рассрочка', meta: 'Uzum Nasiya · 3/6', amount: '-420 000 сум' },
       {
         title: 'Летний отпуск',
         meta: 'Цель семьи · Карта',
         amount: '-$150.00',
-        eq: "≈ 1 927 500 so'm",
+        eq: '≈ 1 927 500 сум',
       },
     ],
     specimenFoot: 'Офлайн-база IndexedDB, курсы ЦБ РУз и свои, вход семьи по PIN',
@@ -87,15 +87,15 @@ const AUTH_COPY: Record<
     specimenPeriod: 'Sample: December ledger',
     specimenStatus: 'Offline ready',
     specimenBalanceLabel: 'Monthly Remaining',
-    specimenBalanceValue: "6 420 000 so'm",
+    specimenBalanceValue: '6,420,000 UZS',
     specimenRows: [
-      { title: 'Groceries', meta: 'Chorsu market · Cash', amount: "-185 000 so'm" },
-      { title: 'Installment', meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
+      { title: 'Groceries', meta: 'Chorsu market · Cash', amount: '-185,000 UZS' },
+      { title: 'Installment', meta: 'Uzum Nasiya · 3/6', amount: '-420,000 UZS' },
       {
         title: 'Summer trip',
         meta: 'Family goal · Card',
         amount: '-$150.00',
-        eq: "≈ 1 927 500 so'm",
+        eq: '≈ 1,927,500 UZS',
       },
     ],
     specimenFoot: 'Offline IndexedDB sync, CBU and custom family rates, single-use PIN invites',
@@ -108,13 +108,20 @@ function mapAuthError(
 ): string {
   if (err instanceof ApiError) {
     if (err.status === 429) {
-      return t('errors.rateLimited', { seconds: err.retryAfter ?? 60 });
+      const secs = err.retryAfter ?? 60;
+      if (secs >= 60) {
+        return t('errors.rateLimitedMinutes', { minutes: Math.ceil(secs / 60) });
+      }
+      return t('errors.rateLimited', { seconds: secs });
     }
     if (err.status === 401) {
       return t('auth.invalidCredentials');
     }
     if (err.status === 403) {
       return t('auth.turnstileRequired');
+    }
+    if (err.status === 409) {
+      return t('errors.loginTaken');
     }
     return err.message;
   }
@@ -312,7 +319,9 @@ export function AuthPage(): React.ReactElement {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
   };
 
   const handleConfirmSavedCodes = async () => {
@@ -677,7 +686,7 @@ export function AuthPage(): React.ReactElement {
                   tabs={[
                     { id: 'signin', label: t('auth.login') },
                     { id: 'register', label: t('auth.register') },
-                    { id: 'recover', label: t('auth.recoverOwner') },
+                    { id: 'recover', label: t('auth.recoverTab') },
                   ]}
                 />
 

@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from 'react';
@@ -177,6 +178,12 @@ export function I18nProvider({
     setLocaleState(next);
     writeStoredLocale(next);
   }, []);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const value = useMemo<I18nContextValue>(
     () => ({

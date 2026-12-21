@@ -134,14 +134,25 @@ sw.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(async () => {
+      (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch(request, { signal: controller.signal });
+          clearTimeout(timer);
+          if (response.status < 500) {
+            return response;
+          }
+        } catch {
+          clearTimeout(timer);
+        }
         const cache = await caches.open(CACHE_NAME);
         return (
           (await cache.match('/index.html')) ??
           (await cache.match('/')) ??
           Response.error()
         );
-      }),
+      })(),
     );
     return;
   }

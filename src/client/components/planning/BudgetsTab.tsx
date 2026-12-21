@@ -11,6 +11,7 @@ import {
   evaluateAmountExpression,
   formatMoney,
   fromMinor,
+  isSafeMinorAmount,
   toMinor,
 } from '../../../shared/money';
 import type {
@@ -83,6 +84,7 @@ interface BudgetCardProps {
   title: string;
   iconName?: string | null;
   isOverall?: boolean;
+  isPastMonth?: boolean;
   canManage: boolean;
   onEdit: (budget: Budget) => void;
   onDelete: (budget: Budget) => void;
@@ -93,6 +95,7 @@ function BudgetProgressCard({
   title,
   iconName,
   isOverall = false,
+  isPastMonth = false,
   canManage,
   onEdit,
   onDelete,
@@ -264,12 +267,14 @@ function BudgetProgressCard({
             {formatMoney(Math.abs(progress.remainingMinor), budget.currency, locale)}
           </strong>
         </span>
-        <span className="tabular-nums">
-          {t('budgets.safeDailyAllowance')}:{' '}
-          <strong style={{ color: 'var(--text-heading)' }}>
-            {formatMoney(progress.safeDailyAllowanceMinor, budget.currency, locale)}
-          </strong>
-        </span>
+        {!isPastMonth ? (
+          <span className="tabular-nums">
+            {t('budgets.safeDailyAllowance')}:{' '}
+            <strong style={{ color: 'var(--text-heading)' }}>
+              {formatMoney(progress.safeDailyAllowanceMinor, budget.currency, locale)}
+            </strong>
+          </span>
+        ) : null}
       </div>
     </Card>
   );
@@ -439,7 +444,7 @@ export function BudgetsTab({
     if (parsedLimitMajor === null || parsedLimitMajor <= 0) return null;
     try {
       const minor = toMinor(parsedLimitMajor);
-      return minor > 0 ? minor : null;
+      return isSafeMinorAmount(minor) ? minor : null;
     } catch {
       return null;
     }
@@ -659,11 +664,28 @@ export function BudgetsTab({
         </Card>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {(() => {
+            const missingCurrency = allBudgets.find(
+              (b) =>
+                b.monthKey === monthKey &&
+                b.currency !== 'UZS' &&
+                !(ratesMap[b.currency] > 0),
+            )?.currency;
+            return missingCurrency ? (
+              <div className="og-partial-banner" role="status">
+                <span>
+                  {t('family.rateFallbackNotice', { currency: missingCurrency })}
+                </span>
+              </div>
+            ) : null;
+          })()}
+
           {summary.overallBudget ? (
             <BudgetProgressCard
               progress={summary.overallBudget}
               title={t('budgets.overallBudget')}
               isOverall
+              isPastMonth={monthKey < todayIso.slice(0, 7)}
               canManage={canManage}
               onEdit={openEditModal}
               onDelete={(b) => void handleDeleteBudget(b)}
@@ -689,6 +711,7 @@ export function BudgetsTab({
                       progress={item.budgetProgress}
                       title={label}
                       iconName={cat?.icon}
+                      isPastMonth={monthKey < todayIso.slice(0, 7)}
                       canManage={canManage}
                       onEdit={openEditModal}
                       onDelete={(b) => void handleDeleteBudget(b)}

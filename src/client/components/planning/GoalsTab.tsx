@@ -146,7 +146,7 @@ export function GoalsTab({
         db.savingsGoals.filter((g) => g.deletedAt === null).toArray(),
         db.goalContributions.filter((c) => c.deletedAt === null).toArray(),
         db.categories.filter((c) => c.deletedAt === null).toArray(),
-        db.members.filter((m) => m.deletedAt === null).toArray(),
+        db.members.toArray(),
         db.rates.toArray(),
       ]);
       return { goals, contributions, categories, members, rates };

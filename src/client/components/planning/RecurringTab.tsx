@@ -275,7 +275,13 @@ export function RecurringTab({
     setConfirmTemplateId(tpl.id);
     setActualAmountInput(String(fromMinor(tpl.expectedAmountMinor)));
     setConfirmRateInput('');
-    setPaidOn(getTodayLocalIso());
+    const currentMonthKey = todayIso.slice(0, 7);
+    if (monthKey !== currentMonthKey) {
+      const clampedDay = Math.min(tpl.dayOfMonth, getDaysInMonth(monthKey));
+      setPaidOn(`${monthKey}-${String(clampedDay).padStart(2, '0')}`);
+    } else {
+      setPaidOn(getTodayLocalIso());
+    }
     setConfirmError(null);
   };
 
@@ -533,7 +539,7 @@ export function RecurringTab({
     await sync.writeBatchAndQueue(mutations);
     showToast({
       message: t('recurring.instanceUndone'),
-      actionLabel: t('app.undo'),
+      actionLabel: t('tx.undo'),
       onAction: () => {
         const restoreIso = new Date().toISOString();
         const restoreMutations: LocalMutation[] = [
@@ -867,6 +873,13 @@ export function RecurringTab({
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
+            {editingTemplate &&
+            !expenseCategories.some((c) => c.id === editingTemplate.categoryId) &&
+            categoryMap.get(editingTemplate.categoryId) ? (
+              <option value={editingTemplate.categoryId}>
+                {getCategoryLabel(categoryMap.get(editingTemplate.categoryId)!)}
+              </option>
+            ) : null}
             {expenseCategories.map((cat) => (
               <option key={cat.id} value={cat.id}>
                 {getCategoryLabel(cat)}

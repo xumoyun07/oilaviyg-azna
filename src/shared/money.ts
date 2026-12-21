@@ -7,6 +7,14 @@ export const SUPPORTED_CURRENCIES: readonly CurrencyCode[] = [
   'EUR',
 ] as const;
 
+/** Safe upper bound for integer minor units (9 trillion major units) so conversions never overflow MAX_SAFE_INTEGER. */
+export const MAX_SAFE_MINOR = 900_000_000_000_000;
+
+/** Returns true when a minor-unit amount is a safe integer within supported bounds. */
+export function isSafeMinorAmount(minor: number): boolean {
+  return Number.isSafeInteger(minor) && minor > 0 && minor <= MAX_SAFE_MINOR;
+}
+
 /** Convert a major currency amount (e.g. 19.99) into integer minor units (1999). */
 export function toMinor(amount: number): number {
   if (!Number.isFinite(amount)) {
@@ -88,10 +96,14 @@ function tokenizeExpression(expr: string): Token[] | null {
  * using a recursive-descent parser with zero dynamic code execution.
  */
 export function evaluateAmountExpression(expr: string): number | null {
-  const trimmed = expr.trim();
-  if (trimmed.length === 0) return null;
+  // Normalize UZ/RU decimal commas and strip thousand-separator spaces between digits (e.g. "100 000" or "12,50")
+  const normalized = expr
+    .trim()
+    .replace(/,/g, '.')
+    .replace(/(\d)[ \u00A0\u202F]+(?=\d)/g, '$1');
+  if (normalized.length === 0) return null;
 
-  const parsedTokens = tokenizeExpression(trimmed);
+  const parsedTokens = tokenizeExpression(normalized);
   if (!parsedTokens || parsedTokens.length === 0) return null;
   const tokens: Token[] = parsedTokens;
 

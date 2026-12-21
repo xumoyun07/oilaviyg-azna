@@ -7,8 +7,10 @@ import {
   evaluateAmountExpression,
   formatMoney,
   fromMinor,
+  isSafeMinorAmount,
   toMinor,
 } from '../../../shared/money';
+import { isValidIsoDate } from '../planning/planning-helpers';
 import type {
   Category,
   CurrencyCode,
@@ -178,8 +180,49 @@ export function QuickEntryModal({
   }, [open, visibleCategories, categoryId]);
 
   const isEditing = Boolean(initialTransaction);
+  const linkedParentAlive = useLiveQuery(
+    async () => {
+      if (!open || !initialTransaction || initialTransaction.sourceType === 'manual') {
+        return true;
+      }
+      const { sourceType, sourceId } = initialTransaction;
+      if (!sourceId) return true;
+      if (sourceType === 'debt') {
+        const payment = await db.debtPayments.get(sourceId);
+        if (payment && payment.deletedAt !== null) return false;
+        if (payment) {
+          const debt = await db.debts.get(payment.debtId);
+          if (debt && debt.deletedAt !== null) return false;
+        }
+        return true;
+      }
+      if (sourceType === 'goal') {
+        const contrib = await db.goalContributions.get(sourceId);
+        if (contrib && contrib.deletedAt !== null) return false;
+        if (contrib) {
+          const goal = await db.savingsGoals.get(contrib.goalId);
+          if (goal && goal.deletedAt !== null) return false;
+        }
+        return true;
+      }
+      if (sourceType === 'recurring') {
+        const instance = await db.recurringInstances.get(sourceId);
+        if (instance && instance.deletedAt !== null) return false;
+        if (instance) {
+          const tpl = await db.recurringPayments.get(instance.recurringId);
+          if (tpl && tpl.deletedAt !== null) return false;
+        }
+        return true;
+      }
+      return true;
+    },
+    [db, open, initialTransaction],
+  );
+  // Keep locked while checking or while parent record is still active; unlock orphaned linked txs
   const isLinkedEdit = Boolean(
-    initialTransaction && initialTransaction.sourceType !== 'manual',
+    initialTransaction &&
+      initialTransaction.sourceType !== 'manual' &&
+      linkedParentAlive !== false,
   );
 
   const effectiveRate = useMemo(() => {
@@ -233,7 +276,7 @@ export function QuickEntryModal({
     }
     try {
       const minor = toMinor(evaluatedAmount);
-      return minor > 0 ? minor : null;
+      return isSafeMinorAmount(minor) ? minor : null;
     } catch {
       return null;
     }
@@ -243,7 +286,8 @@ export function QuickEntryModal({
     if (amountMinor === null) return null;
     if (currency === 'UZS') return amountMinor;
     if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) return null;
-    return convertMinorToUzs(amountMinor, effectiveRate);
+    const eq = convertMinorToUzs(amountMinor, effectiveRate);
+    return Number.isSafeInteger(eq) && eq > 0 ? eq : null;
   }, [amountMinor, currency, effectiveRate]);
 
   const handleCurrencySelect = (nextCurrency: CurrencyCode) => {
@@ -310,7 +354,7 @@ export function QuickEntryModal({
     event.preventDefault();
     if (!user || isSubmitting) return;
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) {
+    if (!isValidIsoDate(occurredOn)) {
       setErrorMessage(t('errors.dateInvalid'));
       return;
     }
@@ -350,6 +394,10 @@ export function QuickEntryModal({
         currency === 'UZS'
           ? amountMinor
           : convertMinorToUzs(amountMinor, finalRate);
+      if (!Number.isSafeInteger(finalUzsMinor) || finalUzsMinor <= 0) {
+        setErrorMessage(t('errors.amountTooLarge'));
+        return;
+      }
 
       payload = initialTransaction
         ? {

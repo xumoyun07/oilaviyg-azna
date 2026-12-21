@@ -230,11 +230,11 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
 
     // Personal preferences visible: Language, Theme, Display Currency
     expect(screen.getByLabelText('Til')).toBeInTheDocument();
-    expect(screen.getByLabelText('Mavzu')).toBeInTheDocument();
+    expect(screen.getByLabelText("Ko'rinish")).toBeInTheDocument();
     expect(screen.getByLabelText('Valyuta')).toBeInTheDocument();
 
     // Theme & Display Currency work
-    fireEvent.change(screen.getByLabelText('Mavzu'), { target: { value: 'dark' } });
+    fireEvent.change(screen.getByLabelText("Ko'rinish"), { target: { value: 'dark' } });
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('dark');
     });
@@ -348,7 +348,7 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
 
     // Admin invites a new member
     fireEvent.click(screen.getByRole('button', { name: "A'zo taklif qilish" }));
-    const inviteNameInput = await screen.findByLabelText('Ismingiz');
+    const inviteNameInput = await screen.findByLabelText("A'zo ismi");
     fireEvent.change(inviteNameInput, { target: { value: 'Jasur' } });
     fireEvent.change(screen.getByLabelText("Ko'rish huquqi", { selector: '#invite-scope' }), {
       target: { value: 'own' },

@@ -5,6 +5,7 @@ import {
   convertMinorToUzs,
   convertUzsMinorToCurrency,
   evaluateAmountExpression,
+  isSafeMinorAmount,
   toMinor,
 } from '../../../shared/money';
 import type {
@@ -131,7 +132,7 @@ export function parsePositiveMinorFromExpr(expr: string): number | null {
   if (major === null || !Number.isFinite(major) || major <= 0) return null;
   try {
     const minor = toMinor(major);
-    return minor > 0 ? minor : null;
+    return isSafeMinorAmount(minor) ? minor : null;
   } catch {
     return null;
   }

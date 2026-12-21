@@ -185,7 +185,8 @@ export function normalizeExportContext(
       (tx) => tx.deletedAt === null && tx.occurredOn.startsWith(ctx.monthKey),
     ),
   );
-  let members = ctx.members.filter((m) => m.deletedAt === null);
+  // Keep soft-deleted members in memberMap so historical rows never show raw UUIDs
+  let members = [...ctx.members];
   let debts = ctx.debts.filter((d) => d.deletedAt === null);
   let savingsGoals = ctx.savingsGoals.filter((g) => g.deletedAt === null);
   let summary = ctx.summary;

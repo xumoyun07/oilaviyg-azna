@@ -7,6 +7,8 @@ import {
   convertUzsMinorToCurrency,
   computeAppliedParentMinor,
   formatMoney,
+  isSafeMinorAmount,
+  MAX_SAFE_MINOR,
 } from '../../src/shared/money';
 
 describe('money utilities', () => {
@@ -22,11 +24,16 @@ describe('money utilities', () => {
     expect(evaluateAmountExpression('45000 + 12000')).toBe(57000);
     expect(evaluateAmountExpression('150000 - 25000 + 5000')).toBe(130000);
     expect(evaluateAmountExpression('12.5 * 4')).toBe(50);
+    expect(evaluateAmountExpression('12,50 + 7,5')).toBe(20);
+    expect(evaluateAmountExpression('100 000 + 25 000')).toBe(125000);
     expect(evaluateAmountExpression('(100 + 50) * 2 / 3')).toBe(100);
     expect(evaluateAmountExpression('alert(1)')).toBeNull();
     expect(evaluateAmountExpression('10 / 0')).toBeNull();
     expect(evaluateAmountExpression('')).toBeNull();
     expect(evaluateAmountExpression('10 + ')).toBeNull();
+    expect(isSafeMinorAmount(10000)).toBe(true);
+    expect(isSafeMinorAmount(0)).toBe(false);
+    expect(isSafeMinorAmount(MAX_SAFE_MINOR + 1)).toBe(false);
   });
 
   it('converts currencies cleanly and computes frozen applied_parent_amount_minor', () => {

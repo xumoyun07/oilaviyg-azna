@@ -190,7 +190,11 @@ export function computeBudgetProgress(
   let pacingStatus: PacingStatus = 'on_track';
   if (limitMinor > 0 && spentMinor > limitMinor) {
     pacingStatus = 'exceeded';
-  } else if (limitMinor > 0 && percentUsed > timing.elapsedMonthPct + 15) {
+  } else if (
+    limitMinor > 0 &&
+    timing.elapsedMonthPct > 0 &&
+    percentUsed > timing.elapsedMonthPct + 15
+  ) {
     pacingStatus = 'fast_pace';
   }
 

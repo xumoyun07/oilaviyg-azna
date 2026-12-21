@@ -460,5 +460,6 @@ export async function downloadMonthlyPdf(
   ctx: MonthlyExportContext,
 ): Promise<void> {
   const bytes = await buildMonthlyPdfBytes(ctx);
-  triggerBlobDownload(bytes, 'application/pdf', `oilaviy-gazna-${ctx.monthKey}.pdf`);
+  const safeMonth = ctx.monthKey.replace(/[^0-9-]/g, '') || 'report';
+  triggerBlobDownload(bytes, 'application/pdf', `oilaviy-gazna-${safeMonth}.pdf`);
 }
