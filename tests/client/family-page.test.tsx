@@ -333,6 +333,15 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     await screen.findByText('Anvar');
     expect(screen.queryByText('Tiklash kodlarini yangilash')).not.toBeInTheDocument();
 
+    // Family code is masked by default and reveals/hides on toggle
+    const codeDisplay = screen.getByTestId('family-code-value');
+    expect(codeDisplay.textContent).not.toContain(ADMIN_USER.familyCode);
+    expect(codeDisplay.textContent).toBe('••••••');
+    fireEvent.click(screen.getByRole('button', { name: "Kodni ko'rsatish" }));
+    expect(codeDisplay.textContent).toBe(ADMIN_USER.familyCode);
+    fireEvent.click(screen.getByRole('button', { name: 'Kodni yashirish' }));
+    expect(codeDisplay.textContent).toBe('••••••');
+
     // Owner row controls must remain protected/disabled for admin
     const ownerRow = screen.getByTestId(`member-row-${OWNER_USER.memberId}`);
     const ownerRoleSelect = within(ownerRow).queryByLabelText('Rol');
@@ -549,6 +558,8 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     );
 
     await screen.findByRole('heading', { name: 'Oila boshqaruvi' });
+    expect(screen.getByTestId('family-code-value')).toHaveTextContent('••••••');
+    fireEvent.click(screen.getByRole('button', { name: "Kodni ko'rsatish" }));
     expect(screen.getByText('KRM42X')).toBeInTheDocument();
   });
 

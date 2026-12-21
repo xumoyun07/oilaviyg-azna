@@ -6,6 +6,8 @@ import {
   Check,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   KeyRound,
   LogOut,
   Pencil,
@@ -224,6 +226,9 @@ export function FamilyPage({
 
   // Logout pending confirmation when outbox has unsynced items
   const [confirmLogout, setConfirmLogout] = useState(false);
+
+  // Family code is hidden by default for shoulder-surfing privacy
+  const [showFamilyCode, setShowFamilyCode] = useState(false);
 
   // Mobile-only segmented hub (keeps all sections mounted on Desktop & jsdom)
   const isMobileHub = useMediaQuery('(max-width: 768px)');
@@ -716,7 +721,7 @@ export function FamilyPage({
           </div>
         </div>
 
-        {/* Family Code Card (owner / admin) */}
+        {/* Family Code Card (owner / admin — hidden by default for privacy) */}
         {isAdminOrOwner ? (
           <Card padding="sm" variant="elevated" className="og-family-code-card">
             <div
@@ -724,11 +729,11 @@ export function FamilyPage({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '14px',
+                gap: '12px',
                 flexWrap: 'wrap',
               }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <span
                   style={{
                     fontSize: '12px',
@@ -740,34 +745,57 @@ export function FamilyPage({
                 </span>
                 <span
                   className="tabular-nums"
+                  data-testid="family-code-value"
                   style={{
-                    fontFamily:
-                      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                    fontFamily: 'var(--font-mono)',
                     fontSize: '18px',
                     fontWeight: 700,
                     letterSpacing: '0.08em',
                     color: 'var(--text-heading)',
+                    minWidth: '8ch',
                   }}
                 >
-                  {user.familyCode}
+                  {showFamilyCode
+                    ? user.familyCode
+                    : '•'.repeat(Math.max(6, user.familyCode.length))}
                 </span>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void copyText(user.familyCode, 'familyCode')}
-                icon={
-                  copiedKey === 'familyCode' ? (
-                    <Check size={14} strokeWidth={1.75} />
+              <div className="og-action-pair">
+                <button
+                  type="button"
+                  className="og-icon-btn"
+                  aria-pressed={showFamilyCode}
+                  aria-label={
+                    showFamilyCode ? t('family.hideCode') : t('family.showCode')
+                  }
+                  title={
+                    showFamilyCode ? t('family.hideCode') : t('family.showCode')
+                  }
+                  onClick={() => setShowFamilyCode((prev) => !prev)}
+                >
+                  {showFamilyCode ? (
+                    <EyeOff size={16} strokeWidth={1.75} aria-hidden="true" />
                   ) : (
-                    <Copy size={14} strokeWidth={1.75} />
-                  )
-                }
-              >
-                {copiedKey === 'familyCode'
-                  ? t('app.copied')
-                  : t('family.copyCode')}
-              </Button>
+                    <Eye size={16} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                </button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void copyText(user.familyCode, 'familyCode')}
+                  icon={
+                    copiedKey === 'familyCode' ? (
+                      <Check size={14} strokeWidth={1.75} />
+                    ) : (
+                      <Copy size={14} strokeWidth={1.75} />
+                    )
+                  }
+                >
+                  {copiedKey === 'familyCode'
+                    ? t('app.copied')
+                    : t('family.copyCode')}
+                </Button>
+              </div>
             </div>
           </Card>
         ) : null}
