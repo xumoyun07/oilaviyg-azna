@@ -3029,3 +3029,19 @@
     animation-duration: 2.4s;
   }
 }
+
+/* Privacy: obscure workspace while session is expired/revoked and redact secrets on print */
+.og-main--obscured {
+  filter: blur(14px);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media print {
+  .og-family-code-card,
+  .og-sensitive-panel,
+  .og-recovery-grid {
+    display: none !important;
+  }
+}

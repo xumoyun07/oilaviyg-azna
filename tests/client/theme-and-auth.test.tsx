@@ -756,6 +756,8 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     );
 
     await screen.findByText(/Karimovlar oilasiga taklifnoma/i);
+    // Secret single-use invite token must be scrubbed from browser URL bar / history
+    expect(window.location.pathname).toBe('/join');
     expect(screen.queryByRole('tab', { name: 'Parolni belgilash' })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/PIN-kod/i)).toBeInTheDocument();
   });

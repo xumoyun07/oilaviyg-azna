@@ -83,12 +83,15 @@ export async function buildNewSessionRecord(
   };
 }
 
-export function serializeMember(row: typeof members.$inferSelect): Member {
+export function serializeMember(
+  row: typeof members.$inferSelect,
+  viewerMemberId?: string,
+): Member {
   return {
     id: row.id,
     familyId: row.familyId,
     displayName: row.displayName,
-    login: row.login,
+    login: viewerMemberId && row.id === viewerMemberId ? row.login : null,
     role: row.role,
     viewScope: row.viewScope,
     locale: row.language,

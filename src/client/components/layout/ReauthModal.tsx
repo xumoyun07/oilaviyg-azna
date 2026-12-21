@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, LogOut } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogOut } from 'lucide-react';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n/use-i18n';
 import { ApiError } from '../../sync/api-client';
@@ -28,6 +28,7 @@ export function ReauthModal(): React.ReactElement | null {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [showFamilyCode, setShowFamilyCode] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -155,22 +156,46 @@ export function ReauthModal(): React.ReactElement | null {
             <>
               <Input
                 label={t('auth.familyCode')}
+                type={showFamilyCode ? 'text' : 'password'}
                 value={familyCode}
                 onChange={(e) => setFamilyCode(e.target.value.toUpperCase())}
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
                 monospace
+                rightSlot={
+                  <button
+                    type="button"
+                    className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
+                    aria-pressed={showFamilyCode}
+                    aria-label={showFamilyCode ? t('family.hideCode') : t('family.showCode')}
+                    onClick={() => setShowFamilyCode((prev) => !prev)}
+                  >
+                    {showFamilyCode ? (
+                      <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                  </button>
+                }
                 required
               />
               <Input
                 label={t('auth.displayName')}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
                 required
               />
               <Input
                 label={t('auth.pin')}
                 type="password"
                 inputMode="numeric"
-                autoComplete="one-time-code"
+                autoComplete="current-password"
+                autoCorrect="off"
+                spellCheck={false}
                 enterKeyHint="done"
                 maxLength={6}
                 value={pin}

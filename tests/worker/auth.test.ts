@@ -955,13 +955,18 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     );
     expect(crossResetRes.status).toBe(404);
 
-    // Family A members list never includes Family B members and never leaks secret hashes
+    // Family A members list never includes Family B members, never leaks secret hashes or other members' logins,
+    // and enforces strict no-store + anti-leak security headers on /api/*
     const listARes = await app.request(
       '/api/family/members',
       { headers: { Cookie: adminACookie } },
       env,
     );
     expect(listARes.status).toBe(200);
+    expect(listARes.headers.get('cache-control')).toContain('no-store');
+    expect(listARes.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(listARes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(listARes.headers.get('x-frame-options')).toBe('DENY');
     const listABody = (await listARes.json()) as {
       members: Array<Record<string, unknown>>;
     };
@@ -970,7 +975,24 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     for (const m of listABody.members) {
       expect('passwordHash' in m).toBe(false);
       expect('pinHash' in m).toBe(false);
+      if (m.id === ownerA.memberId) {
+        expect(m.login).toBeNull();
+      }
     }
+
+    // Owner still receives their own login on their own row
+    const ownerListRes = await app.request(
+      '/api/family/members',
+      { headers: { Cookie: ownerACookie } },
+      env,
+    );
+    expect(ownerListRes.status).toBe(200);
+    const ownerListBody = (await ownerListRes.json()) as {
+      members: Array<{ id: string; login: string | null }>;
+    };
+    expect(
+      ownerListBody.members.find((m) => m.id === ownerA.memberId)?.login,
+    ).toBe('ownera');
 
     // Own-scoped member sees ONLY self in GET /api/family/members
     const ownListRes = await app.request(

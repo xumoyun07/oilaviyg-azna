@@ -3,6 +3,8 @@ import {
   Check,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   Moon,
   Sun,
 } from 'lucide-react';
@@ -163,6 +165,9 @@ export function AuthPage(): React.ReactElement {
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPinFamilyCode, setShowPinFamilyCode] = useState(false);
+  const [showRecoveryCode, setShowRecoveryCode] = useState(false);
+  const [showRegisteredFamilyCode, setShowRegisteredFamilyCode] = useState(false);
 
   // Recovery codes confirmation gate
   const [pendingRegistration, setPendingRegistration] = useState<{
@@ -315,7 +320,7 @@ export function AuthPage(): React.ReactElement {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `oilaviy-gazna-recovery-${pendingRegistration.user.familyCode}.txt`;
+    link.download = 'oilaviy-gazna-recovery-codes.txt';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -603,8 +608,28 @@ export function AuthPage(): React.ReactElement {
                       {pendingRegistration.user.familyName}
                     </Badge>
                     <Badge tone="accent" size="md">
-                      {t('family.familyCode')}: {pendingRegistration.user.familyCode}
+                      {t('family.familyCode')}:{' '}
+                      {showRegisteredFamilyCode
+                        ? pendingRegistration.user.familyCode
+                        : '••••••'}
                     </Badge>
+                    <button
+                      type="button"
+                      className="og-icon-btn og-icon-btn--compact"
+                      aria-pressed={showRegisteredFamilyCode}
+                      aria-label={
+                        showRegisteredFamilyCode
+                          ? t('family.hideCode')
+                          : t('family.showCode')
+                      }
+                      onClick={() => setShowRegisteredFamilyCode((prev) => !prev)}
+                    >
+                      {showRegisteredFamilyCode ? (
+                        <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                    </button>
                   </div>
                   <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}>
                     {t('auth.recoveryCodesWarning')}
@@ -735,17 +760,37 @@ export function AuthPage(): React.ReactElement {
                         <>
                           <Input
                             label={t('auth.familyCode')}
+                            type={showPinFamilyCode ? 'text' : 'password'}
                             value={pinFamilyCode}
                             onChange={(e) =>
                               setPinFamilyCode(e.target.value.toUpperCase())
                             }
                             monospace
-                            placeholder="ABC123"
+                            placeholder="••••••"
                             autoComplete="off"
                             autoCapitalize="characters"
                             autoCorrect="off"
                             spellCheck={false}
                             enterKeyHint="next"
+                            rightSlot={
+                              <button
+                                type="button"
+                                className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
+                                aria-pressed={showPinFamilyCode}
+                                aria-label={
+                                  showPinFamilyCode
+                                    ? t('family.hideCode')
+                                    : t('family.showCode')
+                                }
+                                onClick={() => setShowPinFamilyCode((prev) => !prev)}
+                              >
+                                {showPinFamilyCode ? (
+                                  <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
+                                ) : (
+                                  <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+                                )}
+                              </button>
+                            }
                             required
                           />
                           <Input
@@ -760,7 +805,9 @@ export function AuthPage(): React.ReactElement {
                             label={t('auth.pin')}
                             type="password"
                             inputMode="numeric"
-                            autoComplete="one-time-code"
+                            autoComplete="current-password"
+                            autoCorrect="off"
+                            spellCheck={false}
                             enterKeyHint="done"
                             maxLength={6}
                             value={pinCode}
@@ -896,15 +943,35 @@ export function AuthPage(): React.ReactElement {
                     />
                     <Input
                       label={t('auth.recoveryCode')}
+                      type={showRecoveryCode ? 'text' : 'password'}
                       value={recoveryCode}
                       onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
-                      placeholder="XXXX-XXXX-XXXX-XXXX"
+                      placeholder="••••-••••-••••-••••"
                       monospace
-                      autoComplete="one-time-code"
+                      autoComplete="off"
                       autoCapitalize="characters"
                       autoCorrect="off"
                       spellCheck={false}
                       enterKeyHint="next"
+                      rightSlot={
+                        <button
+                          type="button"
+                          className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
+                          aria-pressed={showRecoveryCode}
+                          aria-label={
+                            showRecoveryCode
+                              ? t('family.hideCode')
+                              : t('family.showCode')
+                          }
+                          onClick={() => setShowRecoveryCode((prev) => !prev)}
+                        >
+                          {showRecoveryCode ? (
+                            <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
+                          ) : (
+                            <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+                          )}
+                        </button>
+                      }
                       required
                     />
                     <Input

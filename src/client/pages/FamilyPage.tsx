@@ -17,6 +17,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { SUPPORTED_CURRENCIES } from '../../shared/money';
 import type {
@@ -227,8 +228,26 @@ export function FamilyPage({
   // Logout pending confirmation when outbox has unsynced items
   const [confirmLogout, setConfirmLogout] = useState(false);
 
-  // Family code is hidden by default for shoulder-surfing privacy
+  // Family code, invite links, and recovery codes are masked by default for shoulder-surfing privacy
   const [showFamilyCode, setShowFamilyCode] = useState(false);
+  const [showGeneratedLink, setShowGeneratedLink] = useState(false);
+  const [showRecoveryCodes, setShowRecoveryCodes] = useState(false);
+
+  // Auto-hide revealed secrets whenever the tab/app goes to the background
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setShowFamilyCode(false);
+        setShowGeneratedLink(false);
+        setShowRecoveryCodes(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   // Mobile-only segmented hub (keeps all sections mounted on Desktop & jsdom)
   const isMobileHub = useMediaQuery('(max-width: 768px)');
@@ -388,6 +407,7 @@ export function FamilyPage({
         label: `${res.member.displayName} — ${t('family.inviteCreated')}`,
         path: res.invitePath,
       });
+      setShowGeneratedLink(false);
       setInviteName('');
       setInviteRole('member');
       setInviteScope('family');
@@ -430,6 +450,7 @@ export function FamilyPage({
         label: `${member.displayName} — ${t('family.pinResetCreated')}`,
         path: res.invitePath,
       });
+      setShowGeneratedLink(false);
     } catch (err) {
       showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
@@ -625,6 +646,7 @@ export function FamilyPage({
     try {
       const res = await familyApiInstance.regenerateRecoveryCodes();
       setRecoveryCodes(res.recoveryCodes);
+      setShowRecoveryCodes(false);
     } catch (err) {
       showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
@@ -649,7 +671,7 @@ export function FamilyPage({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `oilaviy-gazna-recovery-${user.familyCode}.txt`;
+    link.download = 'oilaviy-gazna-recovery-codes.txt';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1071,8 +1093,9 @@ export function FamilyPage({
 
               {generatedLink && fullGeneratedUrl ? (
                 <div
+                  className="og-sensitive-panel"
                   style={{
-                    padding: '14px 16px',
+                    padding: '12px 16px',
                     borderRadius: 'var(--radius-input-box)',
                     border: '1px solid var(--border-strong)',
                     backgroundColor: 'var(--bg-panel)',
@@ -1102,29 +1125,65 @@ export function FamilyPage({
                       {generatedLink.label}
                     </span>
                     <code
+                      data-testid="generated-link-value"
                       style={{
                         fontSize: '12px',
+                        fontFamily: 'var(--font-mono)',
                         color: 'var(--text-secondary)',
                         wordBreak: 'break-all',
                       }}
                     >
-                      {fullGeneratedUrl}
+                      {showGeneratedLink
+                        ? fullGeneratedUrl
+                        : `${typeof window !== 'undefined' ? window.location.origin : ''}/join/••••••••`}
                     </code>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void copyText(fullGeneratedUrl, 'inviteLink')}
-                    icon={
-                      copiedKey === 'inviteLink' ? (
-                        <Check size={14} strokeWidth={1.75} />
+                  <div className="og-action-pair">
+                    <button
+                      type="button"
+                      className="og-icon-btn"
+                      aria-pressed={showGeneratedLink}
+                      aria-label={
+                        showGeneratedLink ? t('family.hideLink') : t('family.showLink')
+                      }
+                      title={
+                        showGeneratedLink ? t('family.hideLink') : t('family.showLink')
+                      }
+                      onClick={() => setShowGeneratedLink((prev) => !prev)}
+                    >
+                      {showGeneratedLink ? (
+                        <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
                       ) : (
-                        <Copy size={14} strokeWidth={1.75} />
-                      )
-                    }
-                  >
-                    {copiedKey === 'inviteLink' ? t('app.copied') : t('app.copy')}
-                  </Button>
+                        <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                    </button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void copyText(fullGeneratedUrl, 'inviteLink')}
+                      icon={
+                        copiedKey === 'inviteLink' ? (
+                          <Check size={14} strokeWidth={1.75} />
+                        ) : (
+                          <Copy size={14} strokeWidth={1.75} />
+                        )
+                      }
+                    >
+                      {copiedKey === 'inviteLink' ? t('app.copied') : t('app.copy')}
+                    </Button>
+                    <button
+                      type="button"
+                      className="og-icon-btn"
+                      aria-label={t('app.close')}
+                      title={t('app.close')}
+                      onClick={() => {
+                        setGeneratedLink(null);
+                        setShowGeneratedLink(false);
+                      }}
+                    >
+                      <X size={15} strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               ) : null}
 
@@ -1635,19 +1694,21 @@ export function FamilyPage({
             </div>
 
             {recoveryCodes ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div
+                className="og-sensitive-panel"
+                style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+              >
                 <div className="og-recovery-grid">
-                  {recoveryCodes.map((code) => (
+                  {recoveryCodes.map((code, idx) => (
                     <div
-                      key={code}
+                      key={`${idx}-${code}`}
                       className="tabular-nums"
                       style={{
-                        padding: '10px 12px',
+                        padding: '12px',
                         borderRadius: 'var(--radius-input-box)',
                         border: '1px solid var(--border-hairline)',
                         backgroundColor: 'var(--bg-panel)',
-                        fontFamily:
-                          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        fontFamily: 'var(--font-mono)',
                         fontSize: '13px',
                         fontWeight: 600,
                         textAlign: 'center',
@@ -1655,12 +1716,29 @@ export function FamilyPage({
                         letterSpacing: '0.04em',
                       }}
                     >
-                      {code}
+                      {showRecoveryCodes ? code : '••••-••••'}
                     </div>
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-pressed={showRecoveryCodes}
+                    onClick={() => setShowRecoveryCodes((prev) => !prev)}
+                    icon={
+                      showRecoveryCodes ? (
+                        <EyeOff size={14} strokeWidth={1.75} />
+                      ) : (
+                        <Eye size={14} strokeWidth={1.75} />
+                      )
+                    }
+                  >
+                    {showRecoveryCodes
+                      ? t('family.hideCodes')
+                      : t('family.showCodes')}
+                  </Button>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -1686,6 +1764,17 @@ export function FamilyPage({
                     icon={<Download size={14} strokeWidth={1.75} />}
                   >
                     {t('family.downloadTxt')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setRecoveryCodes(null);
+                      setShowRecoveryCodes(false);
+                    }}
+                    icon={<X size={14} strokeWidth={1.75} />}
+                  >
+                    {t('app.close')}
                   </Button>
                 </div>
               </div>

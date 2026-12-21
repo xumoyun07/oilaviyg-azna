@@ -62,9 +62,9 @@ function AppRoutes({
   return (
     <>
       <Switch>
-        <Route path="/join/:token">
+        <Route path="/join/:token?">
           {(params) => (
-            <JoinPage token={params.token} authApiInstance={authApiInstance} />
+            <JoinPage token={params.token ?? ''} authApiInstance={authApiInstance} />
           )}
         </Route>
 

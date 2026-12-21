@@ -364,7 +364,12 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Tasdiqlash' }));
 
-    await screen.findByText(/\/join\/tok_invite_xyz/);
+    // Invite link is masked by default and reveals on toggle
+    const inviteLinkEl = await screen.findByTestId('generated-link-value');
+    expect(inviteLinkEl.textContent).toContain('/join/••••••••');
+    expect(inviteLinkEl.textContent).not.toContain('tok_invite_xyz');
+    fireEvent.click(screen.getByRole('button', { name: "Havolani ko'rsatish" }));
+    expect(inviteLinkEl.textContent).toContain('/join/tok_invite_xyz');
     expect(screen.getByText('Jasur')).toBeInTheDocument();
 
     // Admin toggles Madina's viewScope (family -> own)
@@ -391,6 +396,13 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     });
     fireEvent.click(resetPinBtn);
 
+    // PIN reset link is masked by default and reveals on toggle
+    await waitFor(() => {
+      expect(screen.getByTestId('generated-link-value').textContent).toContain(
+        '/join/••••••••',
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: "Havolani ko'rsatish" }));
     await screen.findByText(/\/join\/tok_reset_123/);
     expect(familyFetcher).toHaveBeenCalledWith(
       `/api/family/members/${MEMBER_USER.memberId}/reset-pin`,
@@ -529,10 +541,15 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
       expect(archived?.isArchived).toBe(true);
     });
 
-    // Regenerate 6 owner recovery codes
+    // Regenerate 6 owner recovery codes (masked by default, revealed on toggle)
     fireEvent.click(
       screen.getByRole('button', { name: 'Tiklash kodlarini yangilash' }),
     );
+    const revealCodesBtn = await screen.findByRole('button', {
+      name: "Kodlarni ko'rsatish",
+    });
+    expect(screen.queryByText(regeneratedCodes[0])).not.toBeInTheDocument();
+    fireEvent.click(revealCodesBtn);
     for (const code of regeneratedCodes) {
       await screen.findByText(code);
     }

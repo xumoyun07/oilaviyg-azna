@@ -293,8 +293,12 @@ export function SessionProvider({
 
   const persistAndActivateSession = useCallback(
     async (nextUser: SessionUser, mode: 'sync' | 'bootstrap') => {
-      const prevUser = userRef.current;
-      // Only wipe local family store when switching to a different family or member
+      let prevUser = userRef.current;
+      if (!prevUser) {
+        const cachedMeta = await db.meta.get(SESSION_META_KEY).catch(() => undefined);
+        prevUser = parseSessionCache(cachedMeta?.value);
+      }
+      // Always wipe local family store when switching to a different family or member
       if (
         prevUser &&
         (prevUser.familyId !== nextUser.familyId ||
@@ -380,6 +384,16 @@ export function SessionProvider({
       // Allow offline sign-out after user explicitly confirms
     }
     await clearFamilyDataOnLogout(db);
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.history?.replaceState === 'function'
+    ) {
+      try {
+        window.history.replaceState(null, '', '/');
+      } catch {
+        // Ignore restricted history environments
+      }
+    }
     setUser(null);
     await syncManagerInstance.init().catch(() => undefined);
   }, [authApiInstance, db, syncManagerInstance]);

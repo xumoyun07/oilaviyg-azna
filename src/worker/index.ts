@@ -33,6 +33,11 @@ export function createApp(deps: AppDeps = {}) {
       c.set('getNow', deps.now);
     }
     await next();
+    c.header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    c.header('Pragma', 'no-cache');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
   });
 
   app.get('/api/health', (c) => c.json({ ok: true }, 200));

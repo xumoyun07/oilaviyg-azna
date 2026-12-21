@@ -2187,7 +2187,7 @@ export async function processSyncPull(
   return {
     serverCursor: new Date(cursorMs).toISOString(),
     fullBootstrap,
-    members: memberRows.map(serializeMember),
+    members: memberRows.map((row) => serializeMember(row, session.memberId)),
     categories: categoryRows,
     transactions: transactionRows,
     budgets: budgetRows,

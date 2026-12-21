@@ -152,7 +152,8 @@ export function FeedPage({
         else params.delete(k);
       };
       setOrDelete('month', monthKey !== currentMonth ? monthKey : '');
-      setOrDelete('q', searchQuery.trim());
+      // Privacy: never write free-text search queries (`q`) into URL / browser history
+      params.delete('q');
       setOrDelete('type', typeFilter !== 'all' ? typeFilter : '');
       setOrDelete('cat', categoryFilter);
       setOrDelete('member', memberFilter);

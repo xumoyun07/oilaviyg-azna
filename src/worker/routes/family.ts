@@ -61,7 +61,10 @@ export function createFamilyRoutes() {
       .where(and(...conditions))
       .orderBy(asc(members.createdAt));
 
-    return c.json({ members: rows.map(serializeMember) }, 200);
+    return c.json(
+      { members: rows.map((row) => serializeMember(row, session.memberId)) },
+      200,
+    );
   });
 
   router.post('/members', requireAdminOrOwner, async (c) => {
@@ -296,7 +299,7 @@ export function createFamilyRoutes() {
         and(eq(members.id, target.id), eq(members.familyId, session.familyId)),
       );
 
-    return c.json({ member: serializeMember(updated) }, 200);
+    return c.json({ member: serializeMember(updated, session.memberId) }, 200);
   });
 
   router.delete('/members/:id', requireAdminOrOwner, async (c) => {

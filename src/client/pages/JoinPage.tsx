@@ -42,16 +42,46 @@ export function JoinPage({
 
   const tRef = useRef(t);
   tRef.current = t;
+  // Capture single-use secret token in memory and immediately scrub it from the browser URL bar
+  const tokenRef = useRef(token);
+  if (token && token !== tokenRef.current) {
+    tokenRef.current = token;
+  }
+  const resolvedToken = token || tokenRef.current;
+
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.history?.replaceState === 'function' &&
+      window.location.pathname.startsWith('/join/')
+    ) {
+      try {
+        window.history.replaceState(null, '', '/join');
+      } catch {
+        // Ignore restricted history environments
+      }
+    }
+  }, [resolvedToken]);
 
   useEffect(() => {
     let active = true;
+    if (!resolvedToken) {
+      setInviteInfo(null);
+      setLoadError(tRef.current('auth.inviteExpired'));
+      setCanRetryLoad(false);
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
     setLoading(true);
     setLoadError(null);
     setCanRetryLoad(false);
     setInviteInfo(null);
 
     void authApiInstance
-      .getInvite(token)
+      .getInvite(resolvedToken)
       .then((res) => {
         if (!active) return;
         if (!res.valid) {
@@ -79,7 +109,7 @@ export function JoinPage({
     return () => {
       active = false;
     };
-  }, [authApiInstance, token, loadTick]);
+  }, [authApiInstance, resolvedToken, loadTick]);
 
   const allowPasswordMode = !inviteInfo || inviteInfo.hasLogin !== false;
   const activeMode: 'pin' | 'password' = allowPasswordMode ? credentialMode : 'pin';
@@ -99,12 +129,13 @@ export function JoinPage({
 
     setSubmitting(true);
     try {
+      const activeToken = tokenRef.current;
       await joinInvite(
         activeMode === 'pin'
-          ? { token, pin: pin.trim() }
-          : { token, password },
+          ? { token: activeToken, pin: pin.trim() }
+          : { token: activeToken, password },
       );
-      setLocation('/');
+      setLocation('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 404 || err.status === 410) {
@@ -212,7 +243,7 @@ export function JoinPage({
                   <Button
                     variant="secondary"
                     fullWidth
-                    onClick={() => setLocation('/')}
+                    onClick={() => setLocation('/', { replace: true })}
                   >
                     {t('auth.login')}
                   </Button>
@@ -262,7 +293,9 @@ export function JoinPage({
                       label={t('auth.pin')}
                       type="password"
                       inputMode="numeric"
-                      autoComplete="one-time-code"
+                      autoComplete="new-password"
+                      autoCorrect="off"
+                      spellCheck={false}
                       enterKeyHint="done"
                       maxLength={6}
                       value={pin}

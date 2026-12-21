@@ -78,7 +78,8 @@ export function AppShell({
   children,
 }: AppShellProps): React.ReactElement {
   const [location] = useLocation();
-  const { user, syncSnapshot, syncNow, updateLocalPreferences } = useSession();
+  const { user, needsReauth, syncSnapshot, syncNow, updateLocalPreferences } =
+    useSession();
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
   const { locale, setLocale, t } = useI18n();
@@ -496,7 +497,12 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="og-main-content" tabIndex={-1} className="og-main">
+        <main
+          id="og-main-content"
+          tabIndex={-1}
+          className={needsReauth ? 'og-main og-main--obscured' : 'og-main'}
+          aria-hidden={needsReauth || undefined}
+        >
           {children}
         </main>
       </div>

@@ -16,9 +16,20 @@ const REDACTED_WORDS = new Set([
   'turnstile',
   'note',
   'notes',
+  'familycode',
+  'familyname',
+  'code',
+  'codes',
+  'login',
+  'username',
+  'displayname',
+  'counterparty',
+  'ip',
 ]);
 
 function shouldRedactKey(key: string): boolean {
+  const compact = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (REDACTED_WORDS.has(compact)) return true;
   const words = key
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase()

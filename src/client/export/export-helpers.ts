@@ -218,6 +218,10 @@ export function normalizeExportContext(
       ...summary,
       overallBudget: null,
       memberBreakdown: [],
+      categoryBreakdown: summary.categoryBreakdown.map((item) => ({
+        ...item,
+        budgetProgress: null,
+      })),
     };
   }
 
