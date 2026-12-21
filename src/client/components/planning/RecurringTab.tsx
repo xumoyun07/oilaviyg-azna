@@ -730,7 +730,7 @@ export function RecurringTab({
                     </span>
 
                     {canManage ? (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <div className="og-action-pair">
                         <button
                           type="button"
                           className="og-icon-btn"
@@ -801,10 +801,10 @@ export function RecurringTab({
               <Card key={tpl.id} variant="bordered" padding="sm">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <span style={{ fontSize: '14px', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tpl.title}</span>
-                  <div style={{ display: 'inline-flex', gap: '4px', flexShrink: 0 }}>
+                  <div className="og-action-pair">
                     <button
                       type="button"
-                      className="og-icon-btn og-icon-btn--compact"
+                      className="og-icon-btn"
                       onClick={() => openEditModal(tpl)}
                       aria-label={`${t('app.edit')}: ${tpl.title}`}
                     >
@@ -812,7 +812,7 @@ export function RecurringTab({
                     </button>
                     <button
                       type="button"
-                      className="og-icon-btn og-icon-btn--compact"
+                      className="og-icon-btn"
                       onClick={() => void handleDeleteTemplate(tpl)}
                       aria-label={`${t('app.delete')}: ${tpl.title}`}
                     >
@@ -933,15 +933,7 @@ export function RecurringTab({
           </div>
 
           {editingTemplate ? (
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '13px',
-                cursor: 'pointer',
-              }}
-            >
+            <label className="og-checkbox-row">
               <input
                 type="checkbox"
                 checked={isActive}

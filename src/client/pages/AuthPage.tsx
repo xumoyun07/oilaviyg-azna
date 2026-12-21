@@ -641,7 +641,7 @@ export function AuthPage(): React.ReactElement {
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <Button
                     variant="secondary"
                     size="sm"

@@ -226,7 +226,7 @@ export function FamilyPage({
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   // Mobile-only segmented hub (keeps all sections mounted on Desktop & jsdom)
-  const isMobileHub = useMediaQuery('(max-width: 719px)');
+  const isMobileHub = useMediaQuery('(max-width: 768px)');
   const [mobileSection, setMobileSection] = useState<'profile' | 'members' | 'categories'>('profile');
 
   const showProfileSection = !isMobileHub || !isAdminOrOwner || mobileSection === 'profile';
@@ -1391,7 +1391,7 @@ export function FamilyPage({
               <div
                 role="group"
                 aria-label={t('feed.filterByType')}
-                style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}
+                style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap' }}
               >
                 {(
                   [
@@ -1522,7 +1522,7 @@ export function FamilyPage({
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                    <div className="og-action-pair">
                       <button
                         type="button"
                         className="og-icon-btn"
@@ -1676,7 +1676,6 @@ export function FamilyPage({
           <>
             <Button
               variant="ghost"
-              size="sm"
               onClick={() => setInviteOpen(false)}
             >
               {t('app.cancel')}
@@ -1685,7 +1684,6 @@ export function FamilyPage({
               type="submit"
               form="og-invite-member-form"
               variant="primary"
-              size="sm"
               loading={inviteSubmitting}
             >
               {t('app.confirm')}
@@ -1744,14 +1742,12 @@ export function FamilyPage({
           <>
             <Button
               variant="ghost"
-              size="sm"
               onClick={() => setConfirmRemoveMember(null)}
             >
               {t('app.cancel')}
             </Button>
             <Button
               variant="danger"
-              size="sm"
               loading={
                 confirmRemoveMember !== null &&
                 memberBusyId === confirmRemoveMember.id
@@ -1784,7 +1780,6 @@ export function FamilyPage({
           <>
             <Button
               variant="ghost"
-              size="sm"
               onClick={() => setCatModalOpen(false)}
             >
               {t('app.cancel')}
@@ -1793,7 +1788,6 @@ export function FamilyPage({
               type="submit"
               form="og-category-form"
               variant="primary"
-              size="sm"
               loading={catSubmitting}
             >
               {t('app.save')}

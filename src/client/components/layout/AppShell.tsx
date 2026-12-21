@@ -440,7 +440,7 @@ export function AppShell({
                 onClick={() => setQuickControlsOpen(true)}
                 aria-label={t('nav.settings')}
                 aria-haspopup="dialog"
-                style={{ padding: '0 10px', gap: '6px', color: 'var(--text-heading)' }}
+                style={{ color: 'var(--text-heading)' }}
               >
                 {syncSnapshot.status === 'syncing' ? (
                   <RefreshCw size={12} strokeWidth={1.75} className="og-spin" aria-hidden="true" />
@@ -527,7 +527,7 @@ export function AppShell({
           onClick={onQuickAdd}
           aria-label={t('nav.quickAdd')}
         >
-          <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
+          <Plus size={22} strokeWidth={2} aria-hidden="true" />
         </button>
 
         {mobileNavRight.map((item) => {
@@ -557,17 +557,16 @@ export function AppShell({
         subtitle={user ? `${user.familyName} · ${user.displayName}` : undefined}
         size="sm"
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span className="og-section-kicker">{t('tx.currency')}</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px' }}>
+            <div className="og-currency-grid">
               {SUPPORTED_CURRENCIES.map((code) => (
                 <button
                   key={code}
                   type="button"
                   aria-pressed={displayCurrency === code}
                   className="og-pill-control tabular-nums"
-                  style={{ justifyContent: 'center', height: '44px' }}
                   onClick={() => setDisplayCurrency(code)}
                 >
                   {code}
@@ -578,7 +577,7 @@ export function AppShell({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span className="og-section-kicker">{t('family.theme')}</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
               {(
                 [
                   { id: 'light', label: t('family.themeLight') },
@@ -591,7 +590,7 @@ export function AppShell({
                   type="button"
                   aria-pressed={theme === opt.id}
                   className="og-pill-control"
-                  style={{ justifyContent: 'center', height: '44px' }}
+                  style={{ justifyContent: 'center' }}
                   onClick={() => handleThemeSelect(opt.id)}
                 >
                   {opt.label}
@@ -602,14 +601,14 @@ export function AppShell({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span className="og-section-kicker">{t('family.language')}</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
               {LOCALE_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   aria-pressed={locale === opt.value}
                   className="og-pill-control"
-                  style={{ justifyContent: 'center', height: '44px' }}
+                  style={{ justifyContent: 'center' }}
                   onClick={() => handleLocaleChange(opt.value)}
                 >
                   {opt.label}
@@ -623,7 +622,7 @@ export function AppShell({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '10px',
+              gap: '12px',
               paddingTop: '12px',
               borderTop: '1px solid var(--border-hairline)',
             }}
@@ -631,7 +630,7 @@ export function AppShell({
             {renderSyncPill(false)}
             <Link
               href="/family"
-              className="og-btn og-btn--secondary og-btn--sm"
+              className="og-btn og-btn--secondary og-btn--md"
               onClick={() => setQuickControlsOpen(false)}
             >
               {t('nav.family')}

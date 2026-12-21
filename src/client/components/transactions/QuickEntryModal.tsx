@@ -617,13 +617,8 @@ export function QuickEntryModal({
                       key={op}
                       type="button"
                       aria-label={op}
-                      className="og-pill-control tabular-nums"
+                      className="og-pill-control og-math-chip tabular-nums"
                       onClick={() => handleInsertOperator(op)}
-                      style={{
-                        minWidth: '36px',
-                        justifyContent: 'center',
-                        fontFamily: 'var(--font-mono)',
-                      }}
                     >
                       {op}
                     </button>
@@ -634,11 +629,7 @@ export function QuickEntryModal({
               <div
                 role="group"
                 aria-label={t('tx.currency')}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                  gap: '6px',
-                }}
+                className="og-currency-grid"
               >
                 {SUPPORTED_CURRENCIES.map((code) => {
                   const selected = currency === code;
@@ -650,12 +641,11 @@ export function QuickEntryModal({
                       disabled={isLinkedEdit}
                       onClick={() => handleCurrencySelect(code)}
                       className="og-pill-control tabular-nums"
-                      style={{
-                        justifyContent: 'center',
-                        ...(isLinkedEdit
+                      style={
+                        isLinkedEdit
                           ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
-                          : {}),
-                      }}
+                          : undefined
+                      }
                     >
                       {code}
                     </button>
@@ -712,7 +702,6 @@ export function QuickEntryModal({
                         }
                         setShowRateOverride((prev) => !prev);
                       }}
-                      style={{ fontSize: '12px' }}
                     >
                       <span>{t('tx.changeRate')}</span>
                       {showRateOverride ? (
@@ -869,8 +858,7 @@ export function QuickEntryModal({
                   style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                    gap: '6px',
-                    height: '44px',
+                    gap: '8px',
                     alignItems: 'center',
                   }}
                 >
@@ -892,8 +880,7 @@ export function QuickEntryModal({
                         className="og-pill-control"
                         style={{
                           justifyContent: 'center',
-                          height: '44px',
-                          padding: '0 6px',
+                          padding: '0 8px',
                           minWidth: 0,
                         }}
                       >

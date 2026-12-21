@@ -184,7 +184,7 @@ function BudgetProgressCard({
         </div>
 
         {canManage ? (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <div className="og-action-pair">
             <button
               type="button"
               className="og-icon-btn"

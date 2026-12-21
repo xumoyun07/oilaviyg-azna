@@ -824,7 +824,6 @@ export function DashboardPage({
                   <Link
                     href="/planning?tab=recurring"
                     className="og-inline-link"
-                    style={{ fontSize: '12px' }}
                   >
                     <span>{t('dashboard.openPlanning')}</span>
                     <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -908,7 +907,7 @@ export function DashboardPage({
                               >
                                 {template.title}
                               </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <Badge tone={badgeTone} size="sm" dot>
                                   {badgeLabel}
                                 </Badge>
@@ -962,7 +961,6 @@ export function DashboardPage({
                   <Link
                     href="/planning?tab=budgets"
                     className="og-inline-link"
-                    style={{ fontSize: '12px' }}
                   >
                     {t('nav.budgets')}
                   </Link>
@@ -1049,7 +1047,6 @@ export function DashboardPage({
                   <Link
                     href="/planning?tab=goals"
                     className="og-inline-link"
-                    style={{ fontSize: '12px' }}
                   >
                     {t('nav.goals')}
                   </Link>

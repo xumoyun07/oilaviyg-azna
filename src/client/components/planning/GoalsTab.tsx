@@ -678,7 +678,7 @@ export function GoalsTab({
                   </div>
 
                   {canManage ? (
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <div className="og-action-pair">
                       <button
                         type="button"
                         className="og-icon-btn"
@@ -963,15 +963,7 @@ export function GoalsTab({
           />
 
           {editingGoal ? (
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '13px',
-                cursor: 'pointer',
-              }}
-            >
+            <label className="og-checkbox-row">
               <input
                 type="checkbox"
                 checked={isArchived}

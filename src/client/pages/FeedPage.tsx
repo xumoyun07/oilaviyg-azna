@@ -135,7 +135,7 @@ export function FeedPage({
   const [pendingLinkedDelete, setPendingLinkedDelete] = useState<Transaction | null>(
     null,
   );
-  const isCompactMobile = useMediaQuery('(max-width: 719px)');
+  const isCompactMobile = useMediaQuery('(max-width: 768px)');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const hasInteractedRef = useRef(false);
@@ -616,21 +616,10 @@ export function FeedPage({
       >
         <h1 className="og-page-title">{t('feed.title')}</h1>
 
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '4px 8px',
-            borderRadius: 'var(--radius-pill)',
-            border: '1px solid var(--border-hairline)',
-            backgroundColor: 'var(--bg-panel)',
-          }}
-        >
+        <div className="og-month-nav">
           <button
             type="button"
-            className="og-icon-btn og-icon-btn--compact"
-            style={{ border: 'none' }}
+            className="og-icon-btn og-icon-btn--compact og-month-nav__btn"
             aria-label={t('feed.prevMonth')}
             onClick={() => {
               markInteracted();
@@ -639,22 +628,12 @@ export function FeedPage({
           >
             <ChevronLeft size={16} strokeWidth={1.75} />
           </button>
-          <span
-            className="tabular-nums"
-            style={{
-              minWidth: '126px',
-              textAlign: 'center',
-              fontSize: '14px',
-              fontWeight: 600,
-              color: 'var(--text-heading)',
-            }}
-          >
+          <span className="tabular-nums og-month-nav__label">
             {formatMonth(monthKey)}
           </span>
           <button
             type="button"
-            className="og-icon-btn og-icon-btn--compact"
-            style={{ border: 'none' }}
+            className="og-icon-btn og-icon-btn--compact og-month-nav__btn"
             aria-label={t('feed.nextMonth')}
             onClick={() => {
               markInteracted();
@@ -801,7 +780,7 @@ export function FeedPage({
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: '6px',
+                  gap: '8px',
                 }}
               >
                 {(
@@ -1129,7 +1108,7 @@ export function FeedPage({
               <div
                 role="group"
                 aria-label={t('tx.currency')}
-                style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+                style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}
               >
                 {(['all', ...SUPPORTED_CURRENCIES] as const).map((code) => (
                   <button
@@ -1156,7 +1135,7 @@ export function FeedPage({
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: '6px',
+                  gap: '8px',
                 }}
               >
                 {(
@@ -1175,7 +1154,7 @@ export function FeedPage({
                       setPaymentFilter(opt.id);
                     }}
                     className="og-pill-control"
-                    style={{ justifyContent: 'center', height: '44px' }}
+                    style={{ justifyContent: 'center' }}
                   >
                     {opt.label}
                   </button>

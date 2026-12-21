@@ -45,7 +45,7 @@ function isMobileSheetViewport(): boolean {
     return false;
   }
   try {
-    return window.matchMedia('(max-width: 639px)').matches;
+    return window.matchMedia('(max-width: 768px)').matches;
   } catch {
     return false;
   }
@@ -205,13 +205,21 @@ export function Modal({
 
     const now = performance.now();
     const dt = Math.max(1, now - drag.lastTime);
-    drag.velocityY = (event.clientY - drag.lastY) / dt;
+    const dy = event.clientY - drag.lastY;
+    if (Math.abs(dy) > 0) {
+      drag.velocityY = dy / dt;
+    }
     drag.lastY = event.clientY;
     drag.lastTime = now;
 
-    // 1:1 downward tracking; soft rubber-band resistance upward
+    // 1:1 downward tracking; Apple progressive rubber-band upward resistance
     const translateY =
-      rawDelta >= 0 ? rawDelta : rawDelta * 0.18;
+      rawDelta >= 0
+        ? rawDelta
+        : -(
+            (Math.abs(rawDelta) * drag.panelHeight * 0.55) /
+            (drag.panelHeight + 0.55 * Math.abs(rawDelta))
+          ) * 0.35;
 
     panel.style.transform = `translate3d(0, ${translateY.toFixed(1)}px, 0)`;
 

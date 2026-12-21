@@ -116,42 +116,21 @@ export function PlanningPage({
         </div>
 
         {showMonthNav ? (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '4px 6px',
-              borderRadius: 'var(--radius-pill)',
-              border: '1px solid var(--border-hairline)',
-              backgroundColor: 'var(--bg-panel)',
-            }}
-          >
+          <div className="og-month-nav">
             <button
               type="button"
-              className="og-icon-btn og-icon-btn--compact"
-              style={{ border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact og-month-nav__btn"
               aria-label={t('feed.prevMonth')}
               onClick={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
             >
               <ChevronLeft size={16} strokeWidth={1.75} />
             </button>
-            <span
-              className="tabular-nums"
-              style={{
-                minWidth: '126px',
-                textAlign: 'center',
-                fontSize: '14px',
-                fontWeight: 600,
-                color: 'var(--text-heading)',
-              }}
-            >
+            <span className="tabular-nums og-month-nav__label">
               {formatMonth(monthKey)}
             </span>
             <button
               type="button"
-              className="og-icon-btn og-icon-btn--compact"
-              style={{ border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact og-month-nav__btn"
               aria-label={t('feed.nextMonth')}
               onClick={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
             >

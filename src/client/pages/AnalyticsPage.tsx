@@ -502,42 +502,21 @@ export function AnalyticsPage({
           }}
         >
           {/* Month Navigator */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '4px 6px',
-              borderRadius: 'var(--radius-pill)',
-              border: '1px solid var(--border-hairline)',
-              backgroundColor: 'var(--bg-panel)',
-            }}
-          >
+          <div className="og-month-nav">
             <button
               type="button"
-              className="og-icon-btn og-icon-btn--compact"
-              style={{ border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact og-month-nav__btn"
               aria-label={t('feed.prevMonth')}
               onClick={() => handleMonthChange(-1)}
             >
               <ChevronLeft size={16} strokeWidth={1.75} />
             </button>
-            <span
-              className="tabular-nums"
-              style={{
-                minWidth: '126px',
-                textAlign: 'center',
-                fontSize: '14px',
-                fontWeight: 600,
-                color: 'var(--text-heading)',
-              }}
-            >
+            <span className="tabular-nums og-month-nav__label">
               {formatMonth(monthKey)}
             </span>
             <button
               type="button"
-              className="og-icon-btn og-icon-btn--compact"
-              style={{ border: 'none' }}
+              className="og-icon-btn og-icon-btn--compact og-month-nav__btn"
               aria-label={t('feed.nextMonth')}
               onClick={() => handleMonthChange(1)}
             >
@@ -550,7 +529,7 @@ export function AnalyticsPage({
             role="group"
             aria-label={t('tx.currency')}
             data-testid="analytics-currency-switcher"
-            style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px' }}
+            className="og-analytics-currency-row"
           >
             {SUPPORTED_CURRENCIES.map((code) => {
               const active = displayCurrency === code;
@@ -956,8 +935,9 @@ export function AnalyticsPage({
         <Card
           variant="bordered"
           padding="md"
+          className="og-calendar-card"
           data-testid="analytics-calendar-card"
-          style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <h2 className="og-subheading">{t('analytics.dailyCalendar')}</h2>

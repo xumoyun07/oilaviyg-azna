@@ -162,7 +162,7 @@ function DebtCard({
         </div>
 
         {canManage ? (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+          <div className="og-action-pair">
             <button
               type="button"
               className="og-icon-btn"
@@ -1410,16 +1410,7 @@ export function DebtsTab({
             boxRadius
           />
 
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '13px',
-              color: 'var(--text-primary)',
-              cursor: 'pointer',
-            }}
-          >
+          <label className="og-checkbox-row">
             <input
               type="checkbox"
               checked={recordInFeed}

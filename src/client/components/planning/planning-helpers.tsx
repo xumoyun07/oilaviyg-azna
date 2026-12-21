@@ -206,7 +206,7 @@ export function CurrencyPickerPills({
       <div
         role="group"
         aria-label={label ?? t('tx.currency')}
-        style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+        className="og-currency-grid"
       >
         {SUPPORTED_CURRENCIES.map((cur) => {
           const active = value === cur;
@@ -220,13 +220,11 @@ export function CurrencyPickerPills({
               onClick={() => {
                 if (!disabled) onChange(cur);
               }}
-              style={{
-                height: '36px',
-                padding: '0 14px',
-                ...(disabled
+              style={
+                disabled
                   ? { opacity: active ? 0.75 : 0.45, cursor: 'not-allowed' }
-                  : {}),
-              }}
+                  : undefined
+              }
             >
               {cur}
             </button>
