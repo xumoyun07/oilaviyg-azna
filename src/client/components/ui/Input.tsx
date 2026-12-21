@@ -1,5 +1,5 @@
 import React, { useId, useRef } from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -178,17 +178,22 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             {label}
           </label>
         ) : null}
-        <select
-          ref={ref}
-          id={selectId}
-          aria-invalid={error ? true : undefined}
-          aria-required={rest.required || undefined}
-          aria-describedby={error ? errorId : hintId}
-          className={`og-input og-input--box ${error ? 'og-input--error' : ''} ${className}`}
-          {...rest}
-        >
-          {children}
-        </select>
+        <div className="og-input-wrap">
+          <select
+            ref={ref}
+            id={selectId}
+            aria-invalid={error ? true : undefined}
+            aria-required={rest.required || undefined}
+            aria-describedby={error ? errorId : hintId}
+            className={`og-input og-input--box og-select ${error ? 'og-input--error' : ''} ${className}`}
+            {...rest}
+          >
+            {children}
+          </select>
+          <span className="og-select__chevron" aria-hidden="true">
+            <ChevronDown size={15} strokeWidth={1.75} />
+          </span>
+        </div>
         {error ? (
           <span id={errorId} className="og-field__error" role="alert">
             {error}
