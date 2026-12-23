@@ -1,0 +1,5 @@
+@import '@fontsource-variable/piazzolla/wght.css';
+@import '@fontsource-variable/onest/wght.css';
+@import './core/base.css';
+@import './desktop/desktop.css' (min-width: 768px);
+@import './mobile/mobile.css' (max-width: 767.98px);

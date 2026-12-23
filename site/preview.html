@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Gʻazna: Desktop / Mobile</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script>
+      // A real phone gets the page itself, full screen and without a frame. Movement is always on here.
+      if (matchMedia('(max-width: 767.98px), (hover: none) and (pointer: coarse)').matches) location.replace('/?motion=on');
+    </script>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; }
+      body { display: flex; flex-direction: column; background: #1c120b; color: #f3eee3; font: 500 16px/1.2 system-ui, sans-serif; overflow: hidden; }
+      nav { display: flex; justify-content: center; gap: 28px; flex: none; }
+      button { padding: 12px 4px 9px; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: inherit; opacity: 0.7; cursor: pointer; }
+      button[aria-pressed='true'] { border-color: #c9a86a; opacity: 1; }
+      button:hover { opacity: 1; }
+      button:focus-visible { outline: 2px solid #c9a86a; outline-offset: -2px; }
+      .room { position: relative; flex: 1; overflow: hidden; }
+      iframe { position: absolute; left: 50%; top: 50%; border: 0; background: #1c120b; transform-origin: 0 0; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <button type="button" data-size="1512x945">Desktop 1512x945</button>
+      <button type="button" data-size="393x852">Mobile 393x852</button>
+    </nav>
+    <div class="room"></div>
+    <script type="module">
+      const room = document.querySelector('.room');
+      const buttons = [...document.querySelectorAll('button')];
+      let frame;
+      let size = [1512, 945];
+      const fit = () => {
+        const k = Math.min(1, room.clientWidth / size[0], (room.clientHeight - 12) / size[1]);
+        frame.style.transform = `scale(${k}) translate(-50%, -50%)`;
+      };
+      const show = (name) => {
+        size = name.split('x').map(Number);
+        // One frame at a time: two 3D pages would share one graphics card.
+        frame?.remove();
+        frame = Object.assign(document.createElement('iframe'), { src: '/?motion=on', title: `Gʻazna ${name}`, allow: 'clipboard-write; web-share' });
+        frame.style.width = `${size[0]}px`;
+        frame.style.height = `${size[1]}px`;
+        room.append(frame);
+        frame.addEventListener('load', () => frame.contentWindow.focus());
+        buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === name)));
+        history.replaceState(null, '', `#${name}`);
+        fit();
+      };
+      buttons.forEach((b) => b.addEventListener('click', () => show(b.dataset.size)));
+      addEventListener('resize', fit);
+      show(buttons.some((b) => `#${b.dataset.size}` === location.hash) ? location.hash.slice(1) : '1512x945');
+    </script>
+  </body>
+</html>

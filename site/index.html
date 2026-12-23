@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Gʻazna: oilangizning puli bir joyda</title>
+    <meta name="description" content="Oilangizning puli bir joyda. Kirim va chiqimni hamma yozadi, hisob bitta. Bepul." />
+    <meta name="theme-color" content="#e1dbcf" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script>
+      // The moving page needs WebGL. Everybody else, and people who asked their system for less motion, get six pictures.
+      (() => {
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && new URLSearchParams(location.search).get('motion') !== 'on';
+        const gl = document.createElement('canvas').getContext('webgl2');
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        if (gl && !calm) document.documentElement.classList.add('live');
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/site.css" />
+  </head>
+  <body>
+    <main id="story">
+      <div class="stage">
+        <div class="plaster" aria-hidden="true"></div>
+        <div class="seen" aria-hidden="true"></div>
+        <canvas id="scene" aria-hidden="true"></canvas>
+        <section class="s1">
+          <h1>Gʻazna</h1>
+          <picture class="poster">
+            <source media="(max-width: 767.98px)" srcset="/stills/m1.webp" />
+            <img src="/stills/1.webp" alt="" />
+          </picture>
+          <div class="lead">
+            <p>Oilangizning puli bir joyda.</p>
+            <a class="plate" href="https://oilaviy-gazna.oilaviy-gazna.workers.dev">Ilovani ochish</a>
+          </div>
+        </section>
+        <section class="s2">
+          <h2>Faqat oilangiz uchun</h2>
+          <p>Kim nimani koʻrishini siz belgilaysiz.</p>
+        </section>
+        <section class="s3">
+          <h2>Har bir soʻm koʻrinadi</h2>
+          <p>Kirim va chiqimni hamma yozadi, hisob bitta.</p>
+        </section>
+        <section class="s4">
+          <h2>Maqsadga birga yetasiz</h2>
+          <p>Byudjet, qarz va jamgʻarma bir rejada.</p>
+          <p class="petal" aria-hidden="true"><b></b><span></span></p>
+        </section>
+        <section class="s5">
+          <h2>Internetsiz ham ishlaydi</h2>
+          <p>Yozuv telefonda saqlanadi, aloqa chiqqanda oilaga yetadi. Birinchi kirish uchun internet kerak.</p>
+        </section>
+        <section class="s6">
+          <h2>Uyingiz uchun bepul</h2>
+          <a class="plate" href="https://oilaviy-gazna.oilaviy-gazna.workers.dev">Ilovani ochish</a>
+          <button class="quiet" type="button">Loyihaga yordam</button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

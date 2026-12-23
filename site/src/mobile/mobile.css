@@ -1,0 +1,65 @@
+:root {
+  --edge: max(24px, 6.1 * var(--u));
+  /* One hundredth of the width that sizes are counted from, the same rule as sizingWidthPhone() in place.ts. */
+  --u: max(min(1vw, 0.46127svh), 0.5vw);
+  --top: max(5.4svh, calc(env(safe-area-inset-top) + 12px));
+}
+
+/* Drawn for 393x852: 1rem is 16 px there. Grandparents read this too, so running text has a floor. */
+html { font-size: clamp(12px, calc(4.0712 * var(--u)), 26px); -webkit-text-size-adjust: 100%; }
+body { font-size: max(17px, 1.1875rem); line-height: 1.4; -webkit-tap-highlight-color: transparent; }
+h1 { font-size: 6.4rem; line-height: 0.9; }
+h2 { font-size: 2.75rem; line-height: 1; text-wrap: balance; }
+.plate { justify-content: center; min-height: 56px; padding: 0 2.9rem; font-size: max(18px, 1.1875rem); }
+.plate:active { transform: scale(0.98); }
+.quiet { min-height: 44px; padding: 0 1rem; font-size: 17px; }
+
+.live #story { height: 1300vh; height: 1300lvh; }
+/* A finger moving sideways turns the chest, up and down is always the page. */
+.live .stage { touch-action: pan-y pinch-zoom; }
+.live .plaster { background: url('/textures/m/plaster.webp') 50% 0 / 700px; }
+
+/* Heights are counted in svh, so nothing hides under the address bar and nothing jumps when it folds. */
+section { padding: 0 var(--edge); }
+.live section { position: absolute; z-index: 3; left: 0; width: 100%; color: var(--cream); }
+section p { margin-top: 0.9rem; max-width: 21em; text-wrap: pretty; }
+
+.live .s1 { position: static; padding: 0; color: var(--ink); }
+.s1 h1 { position: absolute; z-index: 1; top: var(--top); left: calc(var(--edge) - 0.05em); white-space: nowrap; }
+.s1 .lead { position: absolute; z-index: 3; top: 0; left: 0; width: 100%; height: 100svh; }
+.s1 .lead p { position: absolute; left: var(--edge); top: calc(var(--top) + 6.6rem); margin: 0; font-size: max(18px, 1.3125rem); }
+.s1 .lead .plate { position: absolute; left: var(--edge); right: var(--edge); bottom: max(24px, calc(env(safe-area-inset-bottom) + 10px)); }
+/* The picture was taken at 393x852 with the chest at 64 % of the height. */
+.poster { position: absolute; z-index: 2; left: 50%; width: calc(100 * var(--u)); translate: -50% 0; top: calc(64svh - 0.64 * 216.794 * var(--u)); pointer-events: none; }
+.poster img { display: block; width: 100%; aspect-ratio: 393 / 852; }
+
+/* The lock and the pattern are above, the words below. */
+.live :is(.s2, .s4) { bottom: calc(100lvh - 100svh + max(9svh, env(safe-area-inset-bottom) + 24px)); }
+.live :is(.s3, .s5) { top: var(--top); }
+
+/* The carving behind the words sinks into the shade. */
+.s2::before { content: ''; position: absolute; z-index: -1; inset: -7rem 0 -24svh; background: linear-gradient(transparent, rgb(28 18 11 / 0.82) 38%); }
+
+.live .s4 { display: flex; flex-direction: column; }
+.live .s4 .petal { order: -1; margin: 0 0 2.4rem; max-width: none; text-align: center; font-size: max(17px, 1.125rem); }
+.petal b { font-size: max(18px, 1.25rem); }
+
+/* The words stand in the plaster frame under the ledge. */
+.s6 { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.live .s6 { top: calc(40svh + 48 * var(--u)); height: calc(68 * var(--u)); color: var(--ink); }
+.s6 h2 { max-width: 7.2em; }
+.s6 .plate { margin-top: 1.1rem; }
+.s6 .quiet { margin-top: 0.4rem; }
+
+/* Without motion or WebGL: six upright pictures, the words stand where they stand in the moving page. */
+html:not(.live) section { position: relative; height: 216.794vw; min-height: 100svh; color: var(--cream); background: #1c120b 50% 50% / cover; display: flex; flex-direction: column; }
+html:not(.live) .s1 { height: max(100svh, 180vw); color: var(--ink); background: #e1dbcf url('/textures/m/plaster.webp') 50% 0 / 700px; }
+html:not(.live) .s1 .lead { height: 100%; }
+html:not(.live) .poster { top: calc(64% - 0.64 * 216.794 * var(--u)); }
+html:not(.live) :is(.s2, .s4) { justify-content: flex-end; padding-bottom: 9%; }
+html:not(.live) :is(.s3, .s5) { padding-top: 12vw; }
+html:not(.live) .s2 { background-image: url('/stills/m2.webp'); }
+html:not(.live) .s3 { background-image: url('/stills/m3.webp'); }
+html:not(.live) .s4 { background-color: #2f5a52; background-image: url('/stills/m4.webp'); padding-bottom: 22%; }
+html:not(.live) .s5 { background-color: #7d3c23; background-image: url('/stills/m5.webp'); }
+html:not(.live) .s6 { background-color: #b3a58c; background-image: url('/stills/m6.webp'); color: var(--ink); justify-content: flex-start; padding-top: 143vw; }
