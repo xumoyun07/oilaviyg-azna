@@ -1,3 +1,5 @@
+import { PUBLIC_SITE_PATH } from '../shared/paths';
+
 export interface PrecacheEntry {
   url: string;
   revision: string | null;
@@ -61,4 +63,14 @@ export async function toStorableResponse(response: Response): Promise<Response> 
     statusText: response.statusText,
     headers,
   });
+}
+
+/** A mark the app leaves while nobody is signed in on this device. The service worker cannot see the sign-in cookie. */
+export const GUEST_CACHE = 'gazna-guest';
+export const GUEST_MARK = '/__guest__';
+
+/** app: the stored page of the app. site: the network decides. passthrough: not a page of the app. */
+export function routeNavigation(pathname: string, isGuest: boolean): 'app' | 'site' | 'passthrough' {
+  if (`${pathname}/`.startsWith(PUBLIC_SITE_PATH)) return 'passthrough';
+  return pathname === '/' && isGuest ? 'site' : 'app';
 }

@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useState } from 'react';
-import { Route, Switch } from 'wouter';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Redirect, Route, Switch } from 'wouter';
 import { AppShell } from './components/layout/AppShell';
 import { QuickEntryModal } from './components/transactions/QuickEntryModal';
 import { ToastProvider } from './components/ui';
@@ -8,6 +8,8 @@ import { SessionProvider, useSession } from './context/SessionContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { type OilaviyLocalDb } from './db/local-db';
 import { I18nProvider, useI18n } from './i18n/use-i18n';
+import { SIGN_IN_PATH } from '../shared/paths';
+import { belongsOnPublicSite, openPublicSite } from './pwa/guest';
 const AnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })),
 );
@@ -73,6 +75,25 @@ function AppRoutes({
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(
     null,
   );
+
+  // Only right after opening: somebody whose session ends while they work stays in the app and signs in again
+  const [isLeaving, setIsLeaving] = useState(false);
+  const isSettledRef = useRef(false);
+  useEffect(() => {
+    if (isHydrating || isSettledRef.current) return;
+    isSettledRef.current = true;
+    if (user || !import.meta.env.PROD) return;
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const { pathname } = window.location;
+    if (belongsOnPublicSite({ pathname, online: navigator.onLine, standalone })) {
+      setIsLeaving(true);
+      void openPublicSite().then((left) => {
+        if (!left) setIsLeaving(false);
+      });
+    }
+  }, [isHydrating, user]);
 
   const openQuickAdd = () => {
     setEditingTransaction(null);
@@ -146,6 +167,8 @@ function AppRoutes({
               );
             }
 
+            if (!user && isLeaving) return <RouteFallback />;
+
             if (!user) {
               return (
                 <Suspense fallback={<RouteFallback />}>
@@ -161,6 +184,9 @@ function AppRoutes({
                 ) : (
                   <Suspense fallback={<RouteFallback />}>
                     <Switch>
+                    <Route path={SIGN_IN_PATH}>
+                      <Redirect to="/" replace />
+                    </Route>
                     <Route path="/">
                       {() => (
                         <DashboardPage

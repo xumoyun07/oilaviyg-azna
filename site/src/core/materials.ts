@@ -1,4 +1,5 @@
 import { Color, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader, type WebGLRenderer } from 'three';
+import { BASE } from './copy';
 
 type Age = { tint: [number, number, number]; dirt: [number, number, number]; worn: [number, number, number] };
 
@@ -34,7 +35,7 @@ function aged(material: MeshStandardMaterial, dark: Texture, wear: Texture, age:
   return material;
 }
 
-export async function loadMaterials(renderer: WebGLRenderer, dir = '/textures/'): Promise<Record<string, MeshStandardMaterial>> {
+export async function loadMaterials(renderer: WebGLRenderer, dir = `${BASE}textures/`): Promise<Record<string, MeshStandardMaterial>> {
   const loader = new TextureLoader().setPath(dir);
   const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const load = async (name: string, color: boolean) => {

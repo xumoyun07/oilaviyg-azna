@@ -37,6 +37,8 @@ import {
   type SyncManager,
   type SyncSnapshot,
 } from '../sync/sync-manager';
+import { SIGN_IN_PATH } from '../../shared/paths';
+import { rememberGuest } from '../pwa/guest';
 
 const SESSION_META_KEY = 'session_cache';
 
@@ -255,6 +257,10 @@ export function SessionProvider({
     };
   }, [syncManagerInstance]);
 
+  useEffect(() => {
+    if (!isHydrating) void rememberGuest(user === null);
+  }, [isHydrating, user]);
+
   // A sign-out made without internet reaches the server as soon as the network is back
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -470,7 +476,7 @@ export function SessionProvider({
       typeof window.history?.replaceState === 'function'
     ) {
       try {
-        window.history.replaceState(null, '', '/');
+        window.history.replaceState(null, '', SIGN_IN_PATH);
       } catch {
         // Ignore restricted history environments
       }

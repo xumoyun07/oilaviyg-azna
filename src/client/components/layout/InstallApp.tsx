@@ -10,6 +10,7 @@ import {
   type InstallWay,
 } from '../../pwa/install';
 import { Button, Modal, useToast } from '../ui';
+import { SIGN_IN_PATH } from '../../../shared/paths';
 
 /** Phones have no Uzbek system menus, so the names of the rows are given as the phone itself shows them. */
 function systemLabels(): { homeScreen: string; add: string; install: string } {
@@ -67,10 +68,10 @@ function InstallButton({ variant }: { variant: 'primary' | 'secondary' }): React
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.origin);
+      await navigator.clipboard.writeText(`${window.location.origin}${SIGN_IN_PATH}`);
       showToast({ message: t('install.copied') });
     } catch {
-      showToast({ message: window.location.origin });
+      showToast({ message: `${window.location.origin}${SIGN_IN_PATH}` });
     }
   };
 

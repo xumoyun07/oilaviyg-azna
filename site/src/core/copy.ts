@@ -1,6 +1,7 @@
 export type Section = { title: string; line: string; action?: string; note?: string };
 
-export const APP_URL = 'https://oilaviy-gazna.oilaviy-gazna.workers.dev';
+/** The folder with models and pictures: / in development, /sayt/ inside the app. */
+export const BASE = import.meta.env.BASE_URL;
 
 /** One entry of the invented family, the same people and sums as on the screen of the phone. */
 export type Entry = { who: string; sum: string; what: string };

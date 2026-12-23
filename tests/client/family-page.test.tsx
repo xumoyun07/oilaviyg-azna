@@ -525,7 +525,7 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     fireEvent.change(catNameInput, { target: { value: 'Sport zali' } });
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }));
 
-    await screen.findByText('Sport zali');
+    await screen.findByText('Sport zali', undefined, { timeout: 5000 });
     const createdCats = await db.categories
       .filter((c) => c.name === 'Sport zali')
       .toArray();

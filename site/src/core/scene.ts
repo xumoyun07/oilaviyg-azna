@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { entries } from './copy';
+import { BASE, entries } from './copy';
 import { PANEL_WIDTH, blendFrom, createGirih } from './girih';
 import { loadMaterials } from './materials';
 import { createNiche } from './niche';
@@ -75,7 +75,7 @@ function contactShadow() {
 
 /** The phone draws no live shadows: this one is baked in Blender (nisha_tall.py, shadow()), 5 x 4 m. */
 async function bakedShadow() {
-  const map = await new TextureLoader().loadAsync('/textures/m/shadow.webp');
+  const map = await new TextureLoader().loadAsync(`${BASE}textures/m/shadow.webp`);
   const material = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -91,11 +91,11 @@ async function bakedShadow() {
 type Kit = { fov: number; textures: string; niche: [model: string, texture: string, top: number]; tokens?: TokenLayout; wave: number };
 /** What differs between the two versions of the page. */
 const KIT: Record<'desktop' | 'mobile', Kit> = {
-  desktop: { fov: 26, textures: '/textures/', niche: ['/models/nisha.glb', '/textures/niche.webp', 100], wave: 0 },
+  desktop: { fov: 26, textures: `${BASE}textures/`, niche: [`${BASE}models/nisha.glb`, `${BASE}textures/niche.webp`, 100], wave: 0 },
   mobile: {
     fov: 40,
-    textures: '/textures/m/',
-    niche: ['/models/nisha-tall.glb', '/textures/m/niche.webp', 2.5],
+    textures: `${BASE}textures/m/`,
+    niche: [`${BASE}models/nisha-tall.glb`, `${BASE}textures/m/niche.webp`, 2.5],
     // One entry per member of the family, in a zigzag, large enough to read on a phone.
     tokens: {
       who: [1, 2, 0],
@@ -118,12 +118,12 @@ export async function createScene(canvas: HTMLCanvasElement, quality: 'desktop' 
   const camera = new PerspectiveCamera(kit.fov, 1, 0.05, 60);
   scene.environment = studio(renderer);
 
-  const draco = new DRACOLoader().setDecoderPath('/draco/');
+  const draco = new DRACOLoader().setDecoderPath(`${BASE}draco/`);
   const loader = new GLTFLoader().setDRACOLoader(draco);
   // The words on the brass entries and on the phone are drawn with the fonts of the page.
   await Promise.all(["800 40px 'Piazzolla Variable'", "600 40px 'Onest Variable'"].map((f) => document.fonts.load(f, 'Gʻazna 0')));
   const [gltf, materials, niche, phone] = await Promise.all([
-    loader.loadAsync('/models/sandiq.glb'), loadMaterials(renderer, kit.textures), createNiche(loader, renderer, ...kit.niche), createPhone(scene.environment, kit.textures),
+    loader.loadAsync(`${BASE}models/sandiq.glb`), loadMaterials(renderer, kit.textures), createNiche(loader, renderer, ...kit.niche), createPhone(scene.environment, kit.textures),
   ]);
   draco.dispose();
 

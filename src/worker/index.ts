@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { routePath } from 'hono/route';
 import { createDb } from './db/client';
 import type { WorkerEnv } from './env';
 import { logError, logInfo } from './lib/logger';
-import { type AppEnv } from './middleware/auth';
+import { SESSION_COOKIE_NAME, type AppEnv } from './middleware/auth';
+import { PUBLIC_SITE_PATH } from '../shared/paths';
 import { createAuthRoutes } from './routes/auth';
 import { createFamilyRoutes } from './routes/family';
 import { createSyncRoutes } from './routes/sync';
@@ -48,6 +50,24 @@ export function createApp(deps: AppDeps = {}) {
   app.route('/api/sync', createSyncRoutes());
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+
+  // One address for everybody: guests see the public site, signed-in people their family book.
+  app.get('/', async (c) => {
+    if (!c.env?.ASSETS) return c.text('Not found', 404);
+    const page = getCookie(c, SESSION_COOKIE_NAME) ? '/' : PUBLIC_SITE_PATH;
+    const asset = await c.env.ASSETS.fetch(new Request(new URL(page, c.req.url), c.req.raw));
+    const response = new Response(asset.body, asset);
+    response.headers.set('Cache-Control', 'private, no-cache');
+    response.headers.append('Vary', 'Cookie');
+    return response;
+  });
+
+  // The service worker stores this file as the page of the app. The static host would redirect it to / and give
+  // guests the public site instead.
+  app.get('/index.html', async (c) => {
+    if (!c.env?.ASSETS) return c.text('Not found', 404);
+    return c.env.ASSETS.fetch(new Request(new URL('/', c.req.url), c.req.raw));
+  });
 
   app.all('*', async (c) => {
     if (c.env?.ASSETS) {

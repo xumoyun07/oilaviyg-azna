@@ -1,8 +1,9 @@
 import { type BufferGeometry, Color, Mesh, ShaderMaterial, SRGBColorSpace, TextureLoader, type WebGLRenderer } from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { BASE } from './copy';
 
 /** The home of section 6. All its light is baked, so it costs one draw call. top: from this height on the wall melts into the page. */
-export async function createNiche(loader: GLTFLoader, renderer: WebGLRenderer, model = '/models/nisha.glb', texture = '/textures/niche.webp', top = 100) {
+export async function createNiche(loader: GLTFLoader, renderer: WebGLRenderer, model = `${BASE}models/nisha.glb`, texture = `${BASE}textures/niche.webp`, top = 100) {
   const [gltf, map] = await Promise.all([loader.loadAsync(model), new TextureLoader().loadAsync(texture)]);
   map.flipY = false;
   map.colorSpace = SRGBColorSpace;

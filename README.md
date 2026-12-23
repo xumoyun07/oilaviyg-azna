@@ -67,7 +67,8 @@ Local Turnstile bypass requires both `TURNSTILE_SECRET_KEY=test-bypass` and `TUR
 - `npm run check:bundle` — inspect built chunks against budgets without rebuilding.
 - `npm run check:deploy` — validate production config before deployment.
 - `npm run build:pdf-font` — regenerate the Fira Sans subset module from `scripts/fonts/`.
-- `npm run deploy` — run deployment checks, build, and `wrangler deploy`.
+- `npm run build:site` — build the public site into `dist/sayt` (after `npm run build`; run `npm install --prefix site` once).
+- `npm run deploy` — run deployment checks, build the app and the public site, and `wrangler deploy`.
 
 ## Roles and Permissions
 
@@ -92,6 +93,10 @@ Each outbox operation carries `baseVersion`, the last known `serverUpdatedAt` of
 An operation is marked with `sentAt` right before the first send. From then on it is never coalesced away: an undo or a correction made while it travels follows it as a separate operation. A `duplicate` answer carries the version the first attempt made, so a lost answer does not turn into a conflict.
 
 Failed requests are repeated after 5, 15, 30, 60 and 300 seconds while the page is visible. A request without an answer is dropped after 45 seconds (90 for a pull). HTTP errors show as "server is not answering", network errors as offline. Rejected operations stay on the device until the person sends them again or deletes them in family settings.
+
+### The public site and the app on one address
+
+The worker answers `/` itself: a request without the session cookie gets the public site (`site/`, built into `dist/sayt`), a request with it gets the app. `/kirish` is always the app: the sign-in page for a guest, the dashboard for a signed-in person, and the start page of the installed app. `/index.html` always returns the app, because the service worker stores it. The service worker cannot see the cookie, so the app leaves a mark in the `gazna-guest` cache while nobody is signed in (`src/client/pwa/guest.ts`).
 
 ### Service worker and installation
 

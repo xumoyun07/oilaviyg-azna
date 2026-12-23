@@ -52,7 +52,8 @@ export default defineConfig({
         theme_color: '#2f5a52',
         background_color: '#e1dbcf',
         display: 'standalone',
-        start_url: '/',
+        // Never /: without a sign-in that address shows the public site
+        start_url: '/kirish',
         icons: [
           {
             src: '/icons/icon-192.png',

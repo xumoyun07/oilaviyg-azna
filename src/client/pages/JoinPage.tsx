@@ -18,6 +18,7 @@ import { useSession } from '../context/SessionContext';
 import { useTheme } from '../context/ThemeContext';
 import { useI18n } from '../i18n/use-i18n';
 import { serverErrorText } from '../i18n/server-error';
+import { SIGN_IN_PATH } from '../../shared/paths';
 import {
   ApiError,
   authApi,
@@ -299,7 +300,7 @@ export function JoinPage({
                 variant={canRetryLoad ? 'secondary' : 'primary'}
                 size="lg"
                 fullWidth
-                onClick={() => setLocation('/', { replace: true })}
+                onClick={() => setLocation(SIGN_IN_PATH, { replace: true })}
               >
                 {t('auth.login')}
               </Button>
@@ -527,7 +528,7 @@ export function JoinPage({
                 <button
                   type="button"
                   className="og-auth-link"
-                  onClick={() => setLocation('/', { replace: true })}
+                  onClick={() => setLocation(SIGN_IN_PATH, { replace: true })}
                 >
                   {t('auth.login')}
                 </button>

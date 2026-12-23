@@ -1,5 +1,8 @@
 import {
+  GUEST_CACHE,
+  GUEST_MARK,
   normalizePrecacheManifest,
+  routeNavigation,
   shouldFetchPrecacheEntry,
   toStorableResponse,
   type PrecacheEntry,
@@ -95,7 +98,9 @@ async function precacheAll(cache: Cache): Promise<void> {
 async function cleanupCaches(): Promise<void> {
   const keys = await caches.keys();
   await Promise.all(
-    keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
+    keys
+      .filter((key) => key !== CACHE_NAME && key !== GUEST_CACHE)
+      .map((key) => caches.delete(key)),
   );
 
   const cache = await caches.open(CACHE_NAME);
@@ -134,9 +139,17 @@ sw.addEventListener('fetch', (event) => {
   if (url.pathname === PRECACHE_REVISIONS_PATH) return;
 
   if (request.mode === 'navigate') {
+    if (routeNavigation(url.pathname, false) === 'passthrough') return;
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
+        if (url.pathname === '/') {
+          const isGuest = Boolean(await (await caches.open(GUEST_CACHE)).match(GUEST_MARK));
+          if (routeNavigation(url.pathname, isGuest) === 'site') {
+            const page = await fetch(request).catch(() => null);
+            if (page?.ok) return page;
+          }
+        }
         // The stored page first: it opens at once on a dead or crawling network and fits the stored scripts.
         // A new release arrives as a new service worker.
         return (await cache.match('/index.html')) ?? fetch(request);
