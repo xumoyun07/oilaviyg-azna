@@ -2255,7 +2255,12 @@ export async function processSyncPush(
         continue;
       }
       seenOpIdsInBatch.add(opId);
-      results.push({ opId, status: 'duplicate' });
+      // The first answer may have been lost, so the client learns here which version its operation made
+      results.push({
+        opId,
+        status: 'duplicate',
+        serverUpdatedAt: processedRow.processedAt,
+      });
       continue;
     }
 

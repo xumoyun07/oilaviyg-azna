@@ -1,6 +1,7 @@
 import {
   normalizePrecacheManifest,
   shouldFetchPrecacheEntry,
+  toStorableResponse,
   type PrecacheEntry,
 } from './sw-precache';
 
@@ -34,7 +35,7 @@ declare global {
 }
 
 const sw = self as unknown as SwScope;
-const CACHE_NAME = 'oilaviy-gazna-precache-v1';
+const CACHE_NAME = 'oilaviy-gazna-precache-v2';
 const PRECACHE_REVISIONS_PATH = '/__precache_revisions__';
 
 const PRECACHE_ENTRIES = normalizePrecacheManifest(self.__WB_MANIFEST);
@@ -79,7 +80,7 @@ async function precacheAll(cache: Cache): Promise<void> {
           `Precache fetch failed for ${entry.url}: ${response.status}`,
         );
       }
-      await cache.put(entry.url, response);
+      await cache.put(entry.url, await toStorableResponse(response));
     }),
   );
 
@@ -135,23 +136,10 @@ sw.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 6000);
-        try {
-          const response = await fetch(request, { signal: controller.signal });
-          clearTimeout(timer);
-          if (response.status < 500) {
-            return response;
-          }
-        } catch {
-          clearTimeout(timer);
-        }
         const cache = await caches.open(CACHE_NAME);
-        return (
-          (await cache.match('/index.html')) ??
-          (await cache.match('/')) ??
-          Response.error()
-        );
+        // The stored page first: it opens at once on a dead or crawling network and fits the stored scripts.
+        // A new release arrives as a new service worker.
+        return (await cache.match('/index.html')) ?? fetch(request);
       })(),
     );
     return;

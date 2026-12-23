@@ -319,7 +319,19 @@ describe('Monthly Analytics Engine', () => {
     expect(summary.netBalanceUzsMinor).toBe(350000000);
     expect(summary.dailyAverageExpenseUzsMinor).toBe(10000000); // 150M / 15 days
     expect(summary.prevMonthExpenseUzsMinor).toBe(100000000);
-    expect(summary.momExpenseDeltaPct).toBeCloseTo(50, 4);
+    // 15 days of April against the first 15 days of March: 80M. The whole of March was 100M.
+    expect(summary.isMomSameDays).toBe(true);
+    expect(summary.momExpenseDeltaPct).toBeCloseTo(87.5, 4);
+    const afterwards = computeMonthlySummary({
+      monthKey: '2026-04',
+      transactions,
+      prevMonthTransactions,
+      budgets,
+      ratesMap: DEFAULT_RATES,
+      todayIso: '2026-05-02',
+    });
+    expect(afterwards.isMomSameDays).toBe(false);
+    expect(afterwards.momExpenseDeltaPct).toBeCloseTo(50, 4);
 
     expect(summary.overallBudget?.limitMinor).toBe(300000000);
     expect(summary.overallBudget?.spentMinor).toBe(150000000);

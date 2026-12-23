@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
   AlertTriangle,
+  CloudOff,
   ArrowLeftRight,
   BarChart3,
   CalendarClock,
@@ -23,6 +24,7 @@ import { useDisplayCurrency } from '../../context/DisplayCurrencyContext';
 import { useSession } from '../../context/SessionContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useI18n } from '../../i18n/use-i18n';
+import { keepLocalData } from '../../pwa/register';
 import { Button, Modal } from '../ui';
 import { ReauthModal } from './ReauthModal';
 
@@ -133,6 +135,10 @@ export function AppShell({
     return () => window.removeEventListener('keydown', handleGlobalShortcut);
   }, [onQuickAdd]);
 
+  useEffect(() => {
+    void keepLocalData();
+  }, []);
+
   const handleLocaleChange = (nextLocale: Locale) => {
     void updatePreferences({ locale: nextLocale });
   };
@@ -177,7 +183,8 @@ export function AppShell({
           href="/family"
           className="og-pill-control"
           data-testid="sync-failed-badge"
-          title={syncSnapshot.lastError ?? failedLabel}
+          title={failedLabel}
+          aria-label={failedLabel}
           style={{
             color: 'var(--sem-danger)',
             borderColor: 'var(--sem-danger-border)',
@@ -185,7 +192,8 @@ export function AppShell({
           }}
         >
           <AlertTriangle size={13} strokeWidth={1.75} aria-hidden="true" />
-          <span>{failedLabel}</span>
+          <span className={textCls}>{failedLabel}</span>
+          {compactMobile ? <span aria-hidden="true">{syncSnapshot.failedCount}</span> : null}
         </Link>
       );
     }
@@ -196,6 +204,28 @@ export function AppShell({
           <WifiOff size={13} strokeWidth={1.75} aria-hidden="true" />
           <span className={textCls}>{t('sync.offline')}</span>
         </span>
+      );
+    }
+
+    if (status === 'server_error') {
+      return (
+        <button
+          type="button"
+          className="og-pill-control"
+          onClick={() => void syncNow()}
+          title={t('sync.serverErrorHint')}
+          aria-label={t('sync.serverErrorHint')}
+          style={{
+            color: 'var(--sem-warning)',
+            borderColor: 'var(--sem-warning-border)',
+          }}
+        >
+          <CloudOff size={13} strokeWidth={1.75} aria-hidden="true" />
+          <span className={textCls}>{t('sync.serverError')}</span>
+          {compactMobile && syncSnapshot.pendingCount > 0 ? (
+            <span aria-hidden="true">{syncSnapshot.pendingCount}</span>
+          ) : null}
+        </button>
       );
     }
 
@@ -400,6 +430,7 @@ export function AppShell({
               {(syncSnapshot.failedCount ?? 0) > 0 ||
               syncSnapshot.status === 'needs_reauth' ||
               syncSnapshot.status === 'pending' ||
+              syncSnapshot.status === 'server_error' ||
               syncSnapshot.status === 'offline' ? (
                 renderSyncPill(true)
               ) : null}

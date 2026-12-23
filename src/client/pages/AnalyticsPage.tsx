@@ -621,7 +621,7 @@ export function AnalyticsPage({
           <div className="og-kpi-hero-sub">
             {momDelta ? (
               <Badge tone={momDelta.tone} size="sm">
-                {momDelta.label} {t('analytics.vsPrevMonth')}
+                {momDelta.label} {t(summary.isMomSameDays ? 'analytics.vsSameDays' : 'analytics.vsPrevMonth')}
               </Badge>
             ) : null}
             {summary.prevMonthExpenseUzsMinor > 0 ? (

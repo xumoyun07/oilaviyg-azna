@@ -386,6 +386,8 @@ export function BudgetsTab({
 
       showToast({ message: t('budgets.saved') });
       closeModal();
+    } catch {
+      setFormError(t('errors.generic'));
     } finally {
       setIsSaving(false);
     }
@@ -394,13 +396,18 @@ export function BudgetsTab({
   const handleDeleteBudget = async (budget: Budget) => {
     if (!user || !canManage) return;
     const nowIso = new Date().toISOString();
-    await sync.writeLocalAndQueue({
-      entityType: 'budget',
-      entityId: budget.id,
-      action: 'delete',
-      payload: { deletedAt: nowIso },
-      clientUpdatedAt: nowIso,
-    });
+    try {
+      await sync.writeLocalAndQueue({
+        entityType: 'budget',
+        entityId: budget.id,
+        action: 'delete',
+        payload: { deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      });
+    } catch {
+      showToast({ message: t('errors.generic') });
+      return;
+    }
     showToast({
       message: t('budgets.deleted'),
       actionLabel: t('tx.undo'),

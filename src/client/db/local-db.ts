@@ -27,6 +27,8 @@ export interface SyncOutboxItem {
   baseVersion?: string | null;
   createdAt: string;
   status: 'pending' | 'failed';
+  /** Set right before the first send. From then on the server may already have it, even without an answer. */
+  sentAt?: string;
   errorMessage: string | null;
 }
 

@@ -147,6 +147,37 @@ export interface SessionProviderProps {
   children: React.ReactNode;
 }
 
+const SIGN_OUT_KEY = 'gazna_sign_out_owed';
+
+function setSignOutOwed(owed: boolean): void {
+  try {
+    if (owed) window.localStorage.setItem(SIGN_OUT_KEY, '1');
+    else window.localStorage.removeItem(SIGN_OUT_KEY);
+  } catch {
+    // Storage can be closed in a private window
+  }
+}
+
+function isSignOutOwed(): boolean {
+  try {
+    return window.localStorage.getItem(SIGN_OUT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Ends the session on the server if the person has signed out. False: the server has not heard it yet. */
+async function finishSignOut(api: { logout: () => Promise<unknown> }): Promise<boolean> {
+  if (!isSignOutOwed()) return true;
+  try {
+    await api.logout();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) return false;
+  }
+  setSignOutOwed(false);
+  return true;
+}
+
 export function SessionProvider({
   db = localDb,
   syncManagerInstance = syncManager,
@@ -224,6 +255,16 @@ export function SessionProvider({
     };
   }, [syncManagerInstance]);
 
+  // A sign-out made without internet reaches the server as soon as the network is back
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => {
+      if (!userRef.current) void finishSignOut(authApiInstance);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [authApiInstance]);
+
   // Refresh server session on foreground resume when online
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -280,6 +321,12 @@ export function SessionProvider({
         }
 
         try {
+          if (!(await finishSignOut(authApiInstance))) {
+            if (!active) return;
+            setUser(null);
+            setIsHydrating(false);
+            return;
+          }
           const res = await authApiInstance.me();
           if (!active) return;
           await db.meta.put({
@@ -332,6 +379,7 @@ export function SessionProvider({
         await clearFamilyDataOnLogout(db);
       }
 
+      setSignOutOwed(false);
       await db.meta.put({
         key: SESSION_META_KEY,
         value: JSON.stringify(nextUser),
@@ -413,11 +461,9 @@ export function SessionProvider({
   );
 
   const logout = useCallback(async () => {
-    try {
-      await authApiInstance.logout();
-    } catch {
-      // Allow offline sign-out after user explicitly confirms
-    }
+    // Only the server can drop the sign-in cookie. Without internet the wish is kept until it answers.
+    setSignOutOwed(true);
+    await finishSignOut(authApiInstance);
     await clearFamilyDataOnLogout(db);
     if (
       typeof window !== 'undefined' &&

@@ -20,7 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { SUPPORTED_CURRENCIES } from '../../shared/money';
+import { formatMoney, SUPPORTED_CURRENCIES } from '../../shared/money';
 import type {
   Category,
   CurrencyCode,
@@ -50,9 +50,11 @@ import {
 import { useDisplayCurrency } from '../context/DisplayCurrencyContext';
 import { useSession } from '../context/SessionContext';
 import { useTheme } from '../context/ThemeContext';
-import { localDb, type OilaviyLocalDb } from '../db/local-db';
+import { localDb, type OilaviyLocalDb, type SyncOutboxItem } from '../db/local-db';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { InstallSetting } from '../components/layout/InstallApp';
 import { useI18n } from '../i18n/use-i18n';
+import { serverErrorText } from '../i18n/server-error';
 import { ApiError, createFamilyApi, familyApi } from '../sync/api-client';
 import { syncManager, type SyncManager } from '../sync/sync-manager';
 
@@ -129,15 +131,7 @@ function getErrorMessage(
   fallback: string,
   t?: ReturnType<typeof useI18n>['t'],
 ): string {
-  if (err instanceof ApiError) {
-    if (t) {
-      if (err.status === 409) return t('errors.memberExists');
-      if (err.status === 403) return t('errors.forbidden');
-      if (err.status === 401) return t('errors.unauthorized');
-    }
-    return err.message;
-  }
-  if (err instanceof Error && err.message) return err.message;
+  if (t && err instanceof ApiError) return serverErrorText(err, t);
   return fallback;
 }
 
@@ -147,6 +141,23 @@ function formatLocalMoment(iso: string, formatDate: (iso: string) => string): st
   const two = (value: number): string => String(value).padStart(2, '0');
   const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
   return `${formatDate(date)}, ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
+/** What the waiting entry was about, in the words of the person: its name or note and its sum. */
+function describeUnsent(
+  op: SyncOutboxItem,
+  t: ReturnType<typeof useI18n>['t'],
+  locale: Locale,
+): string {
+  const { note, title, name, amountMinor, currency } = op.payload;
+  const label = [title, name, note].find(
+    (value): value is string => typeof value === 'string' && value.trim() !== '',
+  );
+  const sum =
+    typeof amountMinor === 'number' && typeof currency === 'string'
+      ? formatMoney(amountMinor, currency as CurrencyCode, locale)
+      : null;
+  return [label ?? t('sync.unsentEntry'), sum].filter(Boolean).join(', ');
 }
 
 export function FamilyPage({
@@ -205,6 +216,7 @@ export function FamilyPage({
     [db],
     [] as EffectiveRateRow[],
   );
+  const [confirmDropUnsent, setConfirmDropUnsent] = useState(false);
   const failedOutbox = useLiveQuery(
     () => db.syncOutbox.where('status').equals('failed').sortBy('createdAt'),
     [db],
@@ -973,6 +985,7 @@ export function FamilyPage({
               options={SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: code }))}
               onChange={setDisplayCurrency}
             />
+            <InstallSetting />
           </div>
         </Card>
 
@@ -999,22 +1012,29 @@ export function FamilyPage({
                 <h2 className="og-subheading">{t('family.syncAndAccount')}</h2>
                 <Badge
                   tone={
-                    syncSnapshot.status === 'synced'
+                    failedOutbox.length > 0
+                      ? 'warning'
+                      : syncSnapshot.status === 'synced'
                       ? 'positive'
                       : syncSnapshot.status === 'needs_reauth' ||
+                          syncSnapshot.status === 'server_error' ||
                           syncSnapshot.status === 'pending'
                         ? 'warning'
                         : 'neutral'
                   }
                   dot
                 >
-                  {syncSnapshot.status === 'pending'
+                  {failedOutbox.length > 0
+                    ? t('sync.failed', { count: failedOutbox.length })
+                    : syncSnapshot.status === 'pending'
                     ? t('sync.pending', { count: syncSnapshot.pendingCount })
                     : syncSnapshot.status === 'syncing'
                       ? t('sync.syncing')
                       : syncSnapshot.status === 'offline'
                         ? t('sync.offline')
-                        : syncSnapshot.status === 'needs_reauth'
+                        : syncSnapshot.status === 'server_error'
+                          ? t('sync.serverError')
+                          : syncSnapshot.status === 'needs_reauth'
                           ? t('sync.needsReauth')
                           : t('sync.synced')}
                 </Badge>
@@ -1041,26 +1061,24 @@ export function FamilyPage({
                       })
                     : t('sync.neverSynced')}
                 </span>
-                {syncSnapshot.lastError ? (
-                  <span style={{ color: 'var(--sem-danger)' }}>
-                    {syncSnapshot.lastError}
-                  </span>
+                {syncSnapshot.status === 'server_error' ? (
+                  <span>{t('sync.serverErrorHint')}</span>
                 ) : null}
                 {failedOutbox.length > 0 ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                      fontSize: 'var(--fs-small)',
-                      color: 'var(--sem-danger)',
-                    }}
-                  >
-                    {failedOutbox.slice(0, 5).map((op) => (
-                      <span key={op.opId}>
-                        {op.entityType}: {op.errorMessage ?? t('sync.failed', { count: 1 })}
-                      </span>
-                    ))}
+                  <div className="og-unsent">
+                    <b>{t('sync.unsentTitle')}</b>
+                    <ul>
+                      {failedOutbox.slice(0, 5).map((op) => (
+                        <li key={op.opId}>
+                          <span>{describeUnsent(op, t, locale)}</span>
+                          <span>
+                            {/changed on server|no longer exists/i.test(op.errorMessage ?? '')
+                              ? t('sync.unsentConflict')
+                              : t('sync.unsentRejected')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 ) : null}
               </div>
@@ -1075,20 +1093,19 @@ export function FamilyPage({
                 >
                   {t('sync.syncNow')}
                 </Button>
-                {syncSnapshot.failedCount > 0 || syncSnapshot.lastError ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      void sync.clearFailedOutboxItems().then(() => {
-                        if (typeof navigator === 'undefined' || navigator.onLine) {
-                          void sync.bootstrapPull();
-                        }
-                      });
-                    }}
-                  >
-                    {t('sync.clearFailed')}
-                  </Button>
+                {failedOutbox.length > 0 ? (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void sync.retryFailedOutboxItems()}
+                    >
+                      {t('sync.retryUnsent')}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirmDropUnsent(true)}>
+                      {t('sync.dropUnsent')}
+                    </Button>
+                  </>
                 ) : null}
               </div>
             </div>
@@ -2079,6 +2096,37 @@ export function FamilyPage({
           {confirmRemoveMember
             ? t('family.removeMemberConfirm', { name: confirmRemoveMember.displayName })
             : ''}
+        </p>
+      </Modal>
+
+      <Modal
+        open={confirmDropUnsent}
+        onClose={() => setConfirmDropUnsent(false)}
+        title={t('sync.dropTitle', { count: failedOutbox.length })}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmDropUnsent(false)}>
+              {t('app.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setConfirmDropUnsent(false);
+                void sync.clearFailedOutboxItems().then(() => {
+                  if (typeof navigator === 'undefined' || navigator.onLine) {
+                    void sync.bootstrapPull();
+                  }
+                });
+              }}
+            >
+              {t('app.delete')}
+            </Button>
+          </>
+        }
+      >
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          {t('sync.dropBody')}
         </p>
       </Modal>
 

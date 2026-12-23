@@ -44,7 +44,13 @@ export class ApiError extends Error {
 export type ApiFetchOptions = Omit<RequestInit, 'body' | 'fetcher'> & {
   body?: unknown;
   fetcher?: typeof fetch;
+  timeoutMs?: number;
 };
+
+/** A dead connection often stays open without an answer. After this the request counts as failed. */
+const DEFAULT_TIMEOUT_MS = 45_000;
+/** The first load brings the whole family book, so it may take longer. */
+const PULL_TIMEOUT_MS = 90_000;
 
 function parseRetryAfterHeader(value: string | null): number | undefined {
   if (!value) return undefined;
@@ -78,7 +84,14 @@ export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
-  const { body, fetcher, headers: rawHeaders, credentials, ...rest } = options;
+  const {
+    body,
+    fetcher,
+    headers: rawHeaders,
+    credentials,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    ...rest
+  } = options;
   const headers = new Headers(rawHeaders);
 
   let serializedBody: BodyInit | undefined;
@@ -94,14 +107,22 @@ export async function apiFetch<T>(
   }
 
   const doFetch = fetcher ?? globalThis.fetch;
-  const res = await doFetch(path, {
-    ...rest,
-    headers,
-    body: serializedBody,
-    credentials: credentials ?? 'include',
-  });
-
-  const parsed = await parseResponseBody(res);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  let parsed: unknown;
+  try {
+    res = await doFetch(path, {
+      signal: controller.signal,
+      ...rest,
+      headers,
+      body: serializedBody,
+      credentials: credentials ?? 'include',
+    });
+    parsed = await parseResponseBody(res);
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!res.ok) {
     const obj =
@@ -154,6 +175,7 @@ export async function syncPullApi(
   return apiFetch<SyncPullResponse>(`/api/sync/pull${query}`, {
     method: 'GET',
     fetcher,
+    timeoutMs: PULL_TIMEOUT_MS,
   });
 }
 

@@ -28,12 +28,16 @@ import { ApiError, syncPullApi, syncPushApi } from './api-client';
 
 export const MAX_SYNC_PUSH_CHUNK = 25;
 export const DEFAULT_DEBOUNCE_MS = 800;
+/** Pauses between new tries after a failure: the network may be back without the browser noticing. */
+export const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 300_000] as const;
+const MAX_PUSH_ROUNDS = 5;
 const META_LAST_SYNCED_AT = 'last_synced_at';
 
 export type SyncStatus =
   | 'synced'
   | 'syncing'
   | 'offline'
+  | 'server_error'
   | 'pending'
   | 'needs_reauth';
 
@@ -173,6 +177,8 @@ export class SyncManager {
   private snapshot: SyncSnapshot;
   private inFlightSync: Promise<SyncSnapshot> | null = null;
   private inFlightBootstrap: Promise<SyncSnapshot> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private failedTries = 0;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private lastQueuedAtMs = 0;
   private disposed = false;
@@ -283,9 +289,13 @@ export class SyncManager {
           .toArray())
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         const previousPending = previousPendingItems[0];
+        // What has been sent may be on the server already. It stays in the queue and the new operation follows it.
+        const replaceableItems = previousPendingItems.filter((item) => !item.sentAt);
+        const hasSentItems = replaceableItems.length < previousPendingItems.length;
 
         const cancelsUnsyncedCreate =
           m.action === 'delete' &&
+          !hasSentItems &&
           previousPending?.action === 'upsert' &&
           (previousPending.baseVersion ?? null) === null;
         const baseVersion =
@@ -467,9 +477,9 @@ export class SyncManager {
           }
         }
 
-        if (previousPendingItems.length > 0) {
+        if (replaceableItems.length > 0) {
           await this.db.syncOutbox.bulkDelete(
-            previousPendingItems.map((item) => item.opId),
+            replaceableItems.map((item) => item.opId),
           );
         }
         const outboxItem: SyncOutboxItem = {
@@ -651,6 +661,25 @@ export class SyncManager {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  /** Tries again by itself after a failure. A hidden page waits: coming back to it starts a sync anyway. */
+  private scheduleRetry(minDelayMs = 0): void {
+    if (this.disposed) return;
+    const step = Math.min(this.failedTries, RETRY_DELAYS_MS.length - 1);
+    const delay = Math.max(RETRY_DELAYS_MS[step]!, minDelayMs);
+    this.failedTries += 1;
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.disposed || !this.isOnlineFn()) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void this.syncNow();
+    }, delay);
   }
 
   private scheduleDebouncedSync(): void {
@@ -744,6 +773,71 @@ export class SyncManager {
     });
   }
 
+  /** The oldest waiting operation of every record: a later one needs the version the server gives to the earlier one. */
+  private async nextOperations(pushed: ReadonlySet<string>): Promise<SyncOutboxItem[]> {
+    const pending = await this.db.syncOutbox
+      .where('status')
+      .equals('pending')
+      .sortBy('createdAt');
+    const seen = new Set<string>();
+    return pending.filter((item) => {
+      const key = toOutboxKey(item.entityType, item.entityId);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return !pushed.has(item.opId);
+    });
+  }
+
+  /** Marks the operations as sent and drops those the person has replaced or cancelled in the meantime. */
+  private async markSent(items: SyncOutboxItem[]): Promise<SyncOutboxItem[]> {
+    return this.db.transaction('rw', this.db.syncOutbox, async () => {
+      const current = (await this.db.syncOutbox.bulkGet(items.map((item) => item.opId))).filter(
+        (item): item is SyncOutboxItem => item !== undefined && item.status === 'pending',
+      );
+      const sentAt = new Date().toISOString();
+      const marked = current.map((item) => ({ ...item, sentAt: item.sentAt ?? sentAt }));
+      if (marked.length > 0) await this.db.syncOutbox.bulkPut(marked);
+      return marked;
+    });
+  }
+
+  /** Sends the rejected entries once more. The version of this device wins over the one that was in the way. */
+  async retryFailedOutboxItems(): Promise<SyncSnapshot> {
+    await this.db.transaction('rw', this.db.tables, async () => {
+      const failed = await this.db.syncOutbox.where('status').equals('failed').sortBy('createdAt');
+      for (const item of failed) {
+        await this.db.syncOutbox.delete(item.opId);
+        const newer = await this.db.syncOutbox
+          .where('[entityType+entityId]')
+          .equals([item.entityType, item.entityId])
+          .count();
+        // A later entry about the same record holds everything this one had
+        if (newer > 0) continue;
+        const isMember =
+          item.entityType === 'member_preferences' || item.entityType === 'member_role';
+        const table = getEntityTable(this.db, item.entityType);
+        const local = (await table.get(item.entityId)) as Record<string, unknown> | undefined;
+        const baseVersion = (local?.serverUpdatedAt as string | undefined) ?? null;
+        if (!isMember && item.action === 'upsert') {
+          await table.put({
+            ...item.payload,
+            serverUpdatedAt: baseVersion ?? undefined,
+          } as unknown as SyncEntityMap[typeof item.entityType]);
+        }
+        await this.db.syncOutbox.put({
+          ...item,
+          opId: crypto.randomUUID(),
+          baseVersion,
+          status: 'pending',
+          errorMessage: null,
+          sentAt: undefined,
+        });
+      }
+    });
+    await this.refreshSnapshot();
+    return this.syncNow();
+  }
+
   private async executeSyncNow(releaseLock: () => void): Promise<SyncSnapshot> {
     this.clearDebounceTimer();
     const initial = await this.readQueueAndCursor();
@@ -768,21 +862,19 @@ export class SyncManager {
     });
 
     try {
-      const pendingOps = await this.db.syncOutbox
-        .where('status')
-        .equals('pending')
-        .sortBy('createdAt');
-
       let shouldFullPull = false;
-      for (let i = 0; i < pendingOps.length; i += MAX_SYNC_PUSH_CHUNK) {
-        const chunk = pendingOps.slice(i, i + MAX_SYNC_PUSH_CHUNK);
-        const pushRes = await syncPushApi(
-          chunk.map(toSyncOperation),
-          this.fetcher,
-        );
-        const chunkHadSkippedStale = await this.applyPushResponse(chunk, pushRes);
-        if (chunkHadSkippedStale) {
-          shouldFullPull = true;
+      const pushed = new Set<string>();
+      for (let round = 0; round < MAX_PUSH_ROUNDS; round += 1) {
+        const batch = await this.nextOperations(pushed);
+        if (batch.length === 0) break;
+        for (let i = 0; i < batch.length; i += MAX_SYNC_PUSH_CHUNK) {
+          const chunk = await this.markSent(batch.slice(i, i + MAX_SYNC_PUSH_CHUNK));
+          chunk.forEach((item) => pushed.add(item.opId));
+          if (chunk.length === 0) continue;
+          const pushRes = await syncPushApi(chunk.map(toSyncOperation), this.fetcher);
+          if (await this.applyPushResponse(chunk, pushRes)) {
+            shouldFullPull = true;
+          }
         }
       }
 
@@ -794,6 +886,7 @@ export class SyncManager {
       const pullRes = await syncPullApi(cursorAfterPush, this.fetcher);
       await this.applyPullResponse(pullRes);
 
+      this.failedTries = 0;
       const finalState = await this.readQueueAndCursor();
       const nextStatus: SyncStatus =
         finalState.pendingCount > 0 ? 'pending' : 'synced';
@@ -847,6 +940,7 @@ export class SyncManager {
       const pullRes = await syncPullApi(undefined, this.fetcher);
       await this.applyPullResponse(pullRes);
 
+      this.failedTries = 0;
       const finalState = await this.readQueueAndCursor();
       releaseLock();
       return this.emitSnapshot({
@@ -884,8 +978,9 @@ export class SyncManager {
         });
       }
 
+      this.scheduleRetry((error.retryAfter ?? 0) * 1000);
       return this.emitSnapshot({
-        status: current.pendingCount > 0 ? 'pending' : 'offline',
+        status: 'server_error',
         pendingCount: current.pendingCount,
         failedCount: current.failedCount,
         lastSyncedAt: current.lastSyncedAt,
@@ -893,6 +988,7 @@ export class SyncManager {
       });
     }
 
+    if (this.isOnlineFn()) this.scheduleRetry();
     return this.emitSnapshot({
       status: 'offline',
       pendingCount: current.pendingCount,

@@ -16,6 +16,7 @@ import type { Locale, SessionUser } from '../../shared/types';
 import { useSession } from '../context/SessionContext';
 import { useTheme } from '../context/ThemeContext';
 import { useI18n } from '../i18n/use-i18n';
+import { serverErrorText } from '../i18n/server-error';
 import { ApiError } from '../sync/api-client';
 import { BrandMark } from '../components/layout/AppShell';
 import {
@@ -97,7 +98,7 @@ function mapAuthError(
     if (err.status === 409) {
       return t('errors.loginTaken');
     }
-    return err.message;
+    return serverErrorText(err, t);
   }
   return t('errors.generic');
 }

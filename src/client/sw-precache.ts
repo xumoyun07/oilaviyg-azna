@@ -46,3 +46,19 @@ export function shouldFetchPrecacheEntry(
   if (previousRevision === undefined) return true;
   return previousRevision !== entry.revision;
 }
+
+/**
+ * The host answers /index.html with a redirect to /. A browser refuses to open a page from a response that was
+ * redirected, so the copy for the cache is a fresh response with the same body.
+ */
+export async function toStorableResponse(response: Response): Promise<Response> {
+  if (!response.redirected) return response;
+  const headers = new Headers(response.headers);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  return new Response(await response.arrayBuffer(), {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}

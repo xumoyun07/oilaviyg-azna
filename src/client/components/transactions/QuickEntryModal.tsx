@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronDown, ChevronUp, Info } from 'lucide-react';
 import {
@@ -64,6 +64,18 @@ function parseNumericInput(raw: string): number {
   return Number(normalized);
 }
 
+interface EntryDraft {
+  type: TransactionType;
+  amountExpr: string;
+  currency: CurrencyCode;
+  customRateInput: string;
+  hasEditedRate: boolean;
+  categoryId: string;
+  occurredOn: string;
+  note: string;
+  paymentMethod: PaymentMethod | null;
+}
+
 export function QuickEntryModal({
   open,
   onClose,
@@ -86,7 +98,10 @@ export function QuickEntryModal({
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<'amount' | 'rate' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const draftRef = useRef<EntryDraft | null>(null);
 
   const liveData = useLiveQuery(
     async () => {
@@ -118,6 +133,20 @@ export function QuickEntryModal({
       setNote(initialTransaction.note ?? '');
       setPaymentMethod(initialTransaction.paymentMethod);
       setErrorMessage(null);
+    } else if (draftRef.current) {
+      const draft = draftRef.current;
+      draftRef.current = null;
+      setType(draft.type);
+      setAmountExpr(draft.amountExpr);
+      setCurrency(draft.currency);
+      setCustomRateInput(draft.customRateInput);
+      setHasEditedRate(draft.hasEditedRate);
+      setShowRateOverride(draft.hasEditedRate);
+      setCategoryId(draft.categoryId);
+      setOccurredOn(draft.occurredOn);
+      setNote(draft.note);
+      setPaymentMethod(draft.paymentMethod);
+      setErrorMessage(null);
     } else {
       setType('expense');
       setAmountExpr('');
@@ -133,6 +162,16 @@ export function QuickEntryModal({
     }
     setIsSubmitting(false);
   }, [open, initialTransaction]);
+
+  // The reason is shown next to the field, and the field comes into view
+  useEffect(() => {
+    if (!errorMessage) return;
+    const target =
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      formRef.current?.querySelector<HTMLElement>('[role="alert"]');
+    target?.scrollIntoView?.({ block: 'center' });
+    if (target instanceof HTMLInputElement) target.focus({ preventScroll: true });
+  }, [errorMessage, errorField]);
 
   const ratesByCurrency = useMemo(() => {
     const map = new Map<CurrencyCode, EffectiveRateRow>();
@@ -353,6 +392,8 @@ export function QuickEntryModal({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!user || isSubmitting) return;
+    setErrorField(null);
+    setErrorMessage(null);
 
     if (!isValidIsoDate(occurredOn)) {
       setErrorMessage(t('errors.dateInvalid'));
@@ -374,12 +415,14 @@ export function QuickEntryModal({
       };
     } else {
       if (amountMinor === null) {
+        setErrorField('amount');
         setErrorMessage(t('errors.invalidAmount'));
         return;
       }
 
       if (currency !== 'UZS' && (!Number.isFinite(effectiveRate) || effectiveRate <= 0)) {
         setShowRateOverride(true);
+        setErrorField('rate');
         setErrorMessage(t('tx.rateRequired', { currency }));
         return;
       }
@@ -395,6 +438,7 @@ export function QuickEntryModal({
           ? amountMinor
           : convertMinorToUzs(amountMinor, finalRate);
       if (!Number.isSafeInteger(finalUzsMinor) || finalUzsMinor <= 0) {
+        setErrorField('amount');
         setErrorMessage(t('errors.amountTooLarge'));
         return;
       }
@@ -474,6 +518,25 @@ export function QuickEntryModal({
     }
   };
 
+  /** Closed past the form (backdrop, Escape, swipe, cross): what was typed waits for the next opening. */
+  const handleDismiss = () => {
+    if (!initialTransaction && (amountExpr.trim() || note.trim())) {
+      draftRef.current = {
+        type,
+        amountExpr,
+        currency,
+        customRateInput,
+        hasEditedRate,
+        categoryId,
+        occurredOn,
+        note,
+        paymentMethod,
+      };
+      showToast({ message: t('tx.draftKept'), durationMs: 5000 });
+    }
+    onClose();
+  };
+
   const linkedSourceLabel = initialTransaction
     ? initialTransaction.sourceType === 'goal'
       ? t('tx.sourceGoal')
@@ -485,7 +548,7 @@ export function QuickEntryModal({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleDismiss}
       title={isEditing ? t('tx.editTransaction') : t('tx.quickEntry')}
       size="lg"
       footer={
@@ -506,6 +569,7 @@ export function QuickEntryModal({
     >
       <form
         id="og-quick-entry-form"
+        ref={formRef}
         onSubmit={(e) => void handleSubmit(e)}
         style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
       >
@@ -564,7 +628,8 @@ export function QuickEntryModal({
                   if (errorMessage) setErrorMessage(null);
                 }}
                 placeholder={t('tx.expressionHint')}
-                inputMode="text"
+                inputMode="decimal"
+                error={errorField === 'amount' ? (errorMessage ?? undefined) : undefined}
                 enterKeyHint="done"
                 disabled={isLinkedEdit}
                 tabular
@@ -703,6 +768,7 @@ export function QuickEntryModal({
                       setHasEditedRate(true);
                       if (errorMessage) setErrorMessage(null);
                     }}
+                    error={errorField === 'rate' ? (errorMessage ?? undefined) : undefined}
                     hint={
                       !Number.isFinite(effectiveRate) || effectiveRate <= 0
                         ? t('tx.rateRequired', { currency })
@@ -882,7 +948,7 @@ export function QuickEntryModal({
           </div>
         </div>
 
-        {errorMessage ? (
+        {errorMessage && errorField === null ? (
           <p className="og-field__error" role="alert">
             {errorMessage}
           </p>

@@ -343,13 +343,18 @@ export function GoalsTab({
   const handleDeleteGoal = async (goal: SavingsGoal) => {
     if (!user || !canManage) return;
     const nowIso = new Date().toISOString();
-    await sync.writeLocalAndQueue({
-      entityType: 'savings_goal',
-      entityId: goal.id,
-      action: 'delete',
-      payload: { deletedAt: nowIso },
-      clientUpdatedAt: nowIso,
-    });
+    try {
+      await sync.writeLocalAndQueue({
+        entityType: 'savings_goal',
+        entityId: goal.id,
+        action: 'delete',
+        payload: { deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      });
+    } catch {
+      showToast({ message: t('errors.generic') });
+      return;
+    }
     showToast({
       message: t('goals.deleted'),
       actionLabel: t('tx.undo'),

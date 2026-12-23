@@ -918,7 +918,7 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
     expect(updated?.currency).toBe('UZS');
   });
 
-  it('uses inputMode=text with math operator chips and blocks missing foreign currency rate fallback to 1', async () => {
+  it('opens the digits keyboard with math operator chips and blocks missing foreign currency rate fallback to 1', async () => {
     const db = createTestDb('operators-and-missing-rate');
     await seedBaseFamilyData(db, OWNER_USER);
     // Remove USD rate to simulate missing CBU rate
@@ -944,7 +944,7 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
     await within(dialog).findByRole('button', { name: /Oziq-ovqat/i });
 
     const amountInput = within(dialog).getByLabelText(/Summa/i) as HTMLInputElement;
-    expect(amountInput).toHaveAttribute('inputmode', 'text');
+    expect(amountInput).toHaveAttribute('inputmode', 'decimal');
 
     // Use operator chips to build "10 + 5"
     fireEvent.change(amountInput, { target: { value: '10' } });
@@ -976,5 +976,40 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
     expect(saved[0]?.currency).toBe('USD');
     expect(saved[0]?.rateToUzs).toBe(12900);
     expect(saved[0]?.uzsEquivalentMinor).toBe(19350000);
+  });
+
+  it('shows why a sum was not saved right at the field, and keeps what was typed when the form is closed by accident', async () => {
+    const db = createTestDb('draft-and-error');
+    await seedBaseFamilyData(db, OWNER_USER);
+    const fetcher = vi.fn<typeof fetch>();
+    const manager = createManager(db, { fetcher, isOnline: () => false });
+    render(
+      <App db={db} syncManagerInstance={manager} authApiInstance={createAuthApi(fetcher)} />,
+    );
+    await screen.findByText('Amallar tarixi');
+    const openEntry = () =>
+      fireEvent.click(screen.getAllByRole('button', { name: /Qo'shish/i })[0]!);
+
+    openEntry();
+    let dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: /Oziq-ovqat/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Saqlash' }));
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText('Summa')).toHaveAttribute('aria-invalid', 'true');
+    });
+    expect(within(dialog).getByLabelText('Summa')).toHaveFocus();
+
+    fireEvent.change(within(dialog).getByLabelText('Summa'), { target: { value: '45000' } });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    openEntry();
+    dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByLabelText('Summa')).toHaveValue('45000'));
+
+    // «Bekor qilish» is a decision: the next form is empty
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bekor qilish' }));
+    openEntry();
+    dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByLabelText('Summa')).toHaveValue(''));
   });
 });

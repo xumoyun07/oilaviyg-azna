@@ -220,7 +220,14 @@ describe('server sync engine (/api/sync/push & /api/sync/pull)', () => {
     );
     expect(push2.status).toBe(200);
     const body2 = (await push2.json()) as SyncPushResponse;
-    expect(body2.results).toEqual([{ opId: 'op-idemp-1', status: 'duplicate' }]);
+    // The repeated answer names the version the first one made, in case that answer was lost
+    expect(body2.results).toEqual([
+      {
+        opId: 'op-idemp-1',
+        status: 'duplicate',
+        serverUpdatedAt: (body1.results[0] as { serverUpdatedAt?: string }).serverUpdatedAt ?? body1.serverCursor,
+      },
+    ]);
 
     const db = createDb(d1);
     const rows = await db

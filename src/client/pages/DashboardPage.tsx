@@ -57,6 +57,7 @@ import { TransactionEntry } from '../components/transactions/TransactionEntry';
 import { useDisplayCurrency } from '../context/DisplayCurrencyContext';
 import { useSession } from '../context/SessionContext';
 import { localDb, type OilaviyLocalDb } from '../db/local-db';
+import { InstallCard } from '../components/layout/InstallApp';
 import { useI18n } from '../i18n/use-i18n';
 
 export interface DashboardPageProps {
@@ -508,7 +509,7 @@ export function DashboardPage({
                 </span>
                 {momDeltaBadge ? (
                   <Badge tone={momDeltaBadge.tone} size="sm">
-                    {momDeltaBadge.label} {t('analytics.vsPrevMonth')}
+                    {momDeltaBadge.label} {t(summary.isMomSameDays ? 'analytics.vsSameDays' : 'analytics.vsPrevMonth')}
                   </Badge>
                 ) : null}
               </div>
@@ -521,7 +522,7 @@ export function DashboardPage({
               <div className="og-kpi-hero-sub og-kpi-hero-sub--start">
                 {momDeltaBadge ? (
                   <Badge tone={momDeltaBadge.tone} size="sm">
-                    {momDeltaBadge.label} {t('analytics.vsPrevMonth')}
+                    {momDeltaBadge.label} {t(summary.isMomSameDays ? 'analytics.vsSameDays' : 'analytics.vsPrevMonth')}
                   </Badge>
                 ) : null}
                 <Link
@@ -576,6 +577,8 @@ export function DashboardPage({
           </div>
         </div>
       </section>
+
+      <InstallCard />
 
       {/* Desktop 2-Column Command Workspace (Trend + Recent Ledger left, Attention Rail right) */}
       <div className={!isOwnRestricted ? 'og-command-grid' : undefined} style={isOwnRestricted ? { display: 'flex', flexDirection: 'column', gap: '20px' } : undefined}>

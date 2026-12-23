@@ -89,6 +89,16 @@ Each outbox operation carries `baseVersion`, the last known `serverUpdatedAt` of
 - duplicate `opId` → `duplicate` (idempotent retry);
 - legacy operations without `baseVersion` keep the previous last-write-wins fallback for compatibility.
 
+An operation is marked with `sentAt` right before the first send. From then on it is never coalesced away: an undo or a correction made while it travels follows it as a separate operation. A `duplicate` answer carries the version the first attempt made, so a lost answer does not turn into a conflict.
+
+Failed requests are repeated after 5, 15, 30, 60 and 300 seconds while the page is visible. A request without an answer is dropped after 45 seconds (90 for a pull). HTTP errors show as "server is not answering", network errors as offline. Rejected operations stay on the device until the person sends them again or deletes them in family settings.
+
+### Service worker and installation
+
+`src/client/sw.ts` answers every page open from the stored app shell. Cloudflare redirects `/index.html` to `/`, and browsers refuse a redirected response for a page, so `toStorableResponse` stores a clean copy. `src/client/pwa/register.ts` registers the worker and reloads only a page nobody has touched when a release arrives.
+
+The dashboard and family settings have an install button (`InstallApp.tsx`): the browser's own window where it exists, steps for iPhone and other browsers, and a link to copy inside Telegram or Instagram.
+
 Server writes are atomic per batch. Child operations are applied after parents, and guarded operations reject debt overpayments, debt-total reductions below already paid amounts, and goal withdrawals that would make a goal balance negative. D1 triggers enforce the same debt/goal invariants as a last-resort guard against concurrent pushes.
 
 ### Offline-capable administration

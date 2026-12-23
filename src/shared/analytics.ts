@@ -50,6 +50,8 @@ export interface MonthlySummary {
   netBalanceUzsMinor: number;
   dailyAverageExpenseUzsMinor: number;
   prevMonthExpenseUzsMinor: number;
+  /** True while the month is not over: the change is counted against the same days of the previous month. */
+  isMomSameDays: boolean;
   momExpenseDeltaPct: number | null;
   overallBudget: BudgetProgress | null;
   categoryBreakdown: CategoryBreakdownItem[];
@@ -303,7 +305,11 @@ export function computeMonthlySummary(
     memberStats.set(tx.memberId, memberEntry);
   }
 
+  const isMomSameDays =
+    monthKey === todayIso.slice(0, 7) && timing.daysElapsed < timing.daysInMonth;
   let prevMonthExpenseUzsMinor = 0;
+  let comparableExpenseUzsMinor = 0;
+  const comparableCategoryTotals = new Map<string, number>();
   const prevCategoryTotals = new Map<string, number>();
 
   for (const tx of activePrevTx) {
@@ -313,6 +319,12 @@ export function computeMonthlySummary(
       tx.categoryId,
       (prevCategoryTotals.get(tx.categoryId) ?? 0) + tx.uzsEquivalentMinor,
     );
+    if (isMomSameDays && Number(tx.occurredOn.slice(8, 10)) > timing.daysElapsed) continue;
+    comparableExpenseUzsMinor += tx.uzsEquivalentMinor;
+    comparableCategoryTotals.set(
+      tx.categoryId,
+      (comparableCategoryTotals.get(tx.categoryId) ?? 0) + tx.uzsEquivalentMinor,
+    );
   }
 
   const netBalanceUzsMinor = totalIncomeUzsMinor - totalExpenseUzsMinor;
@@ -320,8 +332,8 @@ export function computeMonthlySummary(
     totalExpenseUzsMinor / Math.max(1, timing.daysElapsed),
   );
   const momExpenseDeltaPct =
-    prevMonthExpenseUzsMinor > 0
-      ? ((totalExpenseUzsMinor - prevMonthExpenseUzsMinor) / prevMonthExpenseUzsMinor) *
+    comparableExpenseUzsMinor > 0
+      ? ((totalExpenseUzsMinor - comparableExpenseUzsMinor) / comparableExpenseUzsMinor) *
         100
       : null;
 
@@ -359,6 +371,7 @@ export function computeMonthlySummary(
         txCount: 0,
       };
       const prevUzs = prevCategoryTotals.get(categoryId) ?? 0;
+      const comparableUzs = comparableCategoryTotals.get(categoryId) ?? 0;
       const budgetRow = categoryBudgets.get(categoryId) ?? null;
 
       return {
@@ -371,7 +384,9 @@ export function computeMonthlySummary(
         txCount: current.txCount,
         prevMonthUzsMinor: prevUzs,
         momDeltaPct:
-          prevUzs > 0 ? ((current.totalUzsMinor - prevUzs) / prevUzs) * 100 : null,
+          comparableUzs > 0
+            ? ((current.totalUzsMinor - comparableUzs) / comparableUzs) * 100
+            : null,
         budgetProgress: budgetRow
           ? computeBudgetProgress(budgetRow, activeMonthTx, ratesMap, todayIso)
           : null,
@@ -456,6 +471,7 @@ export function computeMonthlySummary(
     netBalanceUzsMinor,
     dailyAverageExpenseUzsMinor,
     prevMonthExpenseUzsMinor,
+    isMomSameDays,
     momExpenseDeltaPct,
     overallBudget,
     categoryBreakdown,

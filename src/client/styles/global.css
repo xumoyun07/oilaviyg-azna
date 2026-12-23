@@ -2760,6 +2760,138 @@
   gap: 12px;
 }
 
+/* Install the app */
+.og-install {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  background-color: var(--bg-card);
+}
+
+.og-install__icon {
+  border-radius: 12px;
+}
+
+.og-install__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 32px;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.og-install > .og-btn {
+  grid-column: 1 / -1;
+}
+
+.og-install__later {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  border-color: transparent;
+}
+
+.og-install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.og-install-steps li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.og-install-steps__no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  color: var(--pill-active-text);
+  background-color: var(--pill-active-bg);
+}
+
+.og-install-note {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.og-install-steps + .og-install-note {
+  margin-top: 16px;
+}
+
+@media (min-width: 640px) {
+  .og-install {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    padding: 16px 24px;
+  }
+
+  .og-install__text {
+    padding-right: 0;
+  }
+
+  .og-install > .og-btn {
+    grid-column: auto;
+  }
+
+  .og-install__later {
+    position: static;
+  }
+}
+
+/* Entries the server did not take */
+.og-unsent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--text-primary);
+}
+
+.og-unsent b {
+  font-weight: 600;
+  color: var(--sem-danger);
+}
+
+.og-unsent ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.og-unsent li {
+  display: flex;
+  flex-direction: column;
+}
+
+.og-unsent li span:last-child {
+  color: var(--text-secondary);
+}
+
 /* People and categories of the family */
 .og-member-list {
   display: flex;

@@ -448,13 +448,18 @@ export function RecurringTab({
   const handleDeleteTemplate = async (tpl: RecurringPayment) => {
     if (!user || !canManage) return;
     const nowIso = new Date().toISOString();
-    await sync.writeLocalAndQueue({
-      entityType: 'recurring_payment',
-      entityId: tpl.id,
-      action: 'delete',
-      payload: { deletedAt: nowIso },
-      clientUpdatedAt: nowIso,
-    });
+    try {
+      await sync.writeLocalAndQueue({
+        entityType: 'recurring_payment',
+        entityId: tpl.id,
+        action: 'delete',
+        payload: { deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      });
+    } catch {
+      showToast({ message: t('errors.generic') });
+      return;
+    }
     showToast({
       message: t('recurring.deleted'),
       actionLabel: t('tx.undo'),
@@ -621,13 +626,18 @@ export function RecurringTab({
       deletedAt: null,
     };
 
-    await sync.writeLocalAndQueue({
-      entityType: 'recurring_instance',
-      entityId: record.id,
-      action: 'upsert',
-      payload: record,
-      clientUpdatedAt: nowIso,
-    });
+    try {
+      await sync.writeLocalAndQueue({
+        entityType: 'recurring_instance',
+        entityId: record.id,
+        action: 'upsert',
+        payload: record,
+        clientUpdatedAt: nowIso,
+      });
+    } catch {
+      showToast({ message: t('errors.generic') });
+      return;
+    }
     showToast({ message: t('recurring.skippedSaved') });
   };
 
@@ -658,7 +668,12 @@ export function RecurringTab({
       });
     }
 
-    await sync.writeBatchAndQueue(mutations);
+    try {
+      await sync.writeBatchAndQueue(mutations);
+    } catch {
+      showToast({ message: t('errors.generic') });
+      return;
+    }
     showToast({
       message: t('recurring.instanceUndone'),
       actionLabel: t('tx.undo'),

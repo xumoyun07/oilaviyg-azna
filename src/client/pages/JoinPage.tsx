@@ -17,6 +17,7 @@ import { Badge, Button, Input } from '../components/ui';
 import { useSession } from '../context/SessionContext';
 import { useTheme } from '../context/ThemeContext';
 import { useI18n } from '../i18n/use-i18n';
+import { serverErrorText } from '../i18n/server-error';
 import {
   ApiError,
   authApi,
@@ -183,10 +184,10 @@ export function JoinPage({
         if (err.status === 404 || err.status === 410) {
           setSubmitError(t('auth.inviteExpired'));
         } else {
-          setSubmitError(err.message);
+          setSubmitError(serverErrorText(err, t));
         }
       } else {
-        setSubmitError(t('errors.generic'));
+        setSubmitError(serverErrorText(err, t));
       }
     } finally {
       setSubmitting(false);

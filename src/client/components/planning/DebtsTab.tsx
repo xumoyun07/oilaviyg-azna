@@ -572,13 +572,18 @@ export function DebtsTab({
   const handleDeleteDebt = async (debt: Debt) => {
     if (!user || !canManage) return;
     const nowIso = new Date().toISOString();
-    await sync.writeLocalAndQueue({
-      entityType: 'debt',
-      entityId: debt.id,
-      action: 'delete',
-      payload: { deletedAt: nowIso },
-      clientUpdatedAt: nowIso,
-    });
+    try {
+      await sync.writeLocalAndQueue({
+        entityType: 'debt',
+        entityId: debt.id,
+        action: 'delete',
+        payload: { deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      });
+    } catch {
+      showToast({ message: t('errors.generic') });
+      return;
+    }
     showToast({
       message: t('debts.deleted'),
       actionLabel: t('tx.undo'),

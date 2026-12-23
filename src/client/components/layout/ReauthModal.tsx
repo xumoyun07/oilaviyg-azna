@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Lock, LogOut } from 'lucide-react';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n/use-i18n';
+import { serverErrorText } from '../../i18n/server-error';
 import { ApiError } from '../../sync/api-client';
 import { Badge, Button, Input, Modal, Tabs } from '../ui';
 import {
@@ -89,10 +90,10 @@ export function ReauthModal(): React.ReactElement | null {
         } else if (err.status === 403) {
           setError(t('auth.turnstileRequired'));
         } else {
-          setError(err.message);
+          setError(serverErrorText(err, t));
         }
       } else {
-        setError(t('errors.generic'));
+        setError(serverErrorText(err, t));
       }
     } finally {
       setSubmitting(false);
