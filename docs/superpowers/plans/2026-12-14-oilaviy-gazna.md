@@ -1,5 +1,7 @@
 # Oilaviy G'azna Implementation Plan
 
+> **Historical document.** This implementation plan was superseded by the current code, the README, and the Implementation Status section in the design specification. Some tasks below describe earlier behaviour and should not be treated as current requirements.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build **Oilaviy G'azna**, a multi-family, offline-first Web + PWA family finance tracker in Uzbek (default), Russian, and English with dual-character `Shares Light` / `Slash Dark` themes, 4 linked currencies (`UZS`, `USD`, `RUB`, `EUR`), budgets/pacing, debts/installments, recurring payments, savings goals, monthly analytics, and client-side PDF/Excel export, running permanently on Cloudflare Free Tier.

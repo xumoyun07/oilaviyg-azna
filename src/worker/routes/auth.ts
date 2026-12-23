@@ -21,6 +21,7 @@ import {
   verifySecret,
 } from '../lib/crypto';
 import { logError, logInfo } from '../lib/logger';
+import { getFamilyRecoverableUntil } from '../lib/family-deletion';
 import {
   MAX_AUTH_FAILURES,
   MAX_IP_AUTH_FAILURES,
@@ -60,7 +61,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 function buildRateLimitTargets(
-  flow: 'login' | 'pin' | 'recover',
+  flow: 'login' | 'pin' | 'recover' | 'restore',
   accountKey: string,
   remoteIp?: string,
 ): RateLimitTarget[] {
@@ -175,6 +176,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
           familyCode,
           createdAt: nowIso,
           updatedAt: nowIso,
+          deletedAt: null,
         }),
         db.insert(members).values({
           id: memberId,
@@ -218,6 +220,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       viewScope: 'family',
       displayName,
       locale: language,
+      theme: 'system',
     };
 
     return c.json({ user, recoveryCodes: plainRecoveryCodes }, 201);
@@ -291,6 +294,19 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invalid login or password' }, 401);
     }
 
+    if (record.family.deletedAt !== null) {
+      await clearAuthFailures(db, accountKey);
+      return c.json(
+        {
+          error: 'Family is scheduled for deletion',
+          code: 'family_pending_deletion',
+          recoverableUntil: getFamilyRecoverableUntil(record.family.deletedAt),
+          canRestore: record.member.role === 'owner',
+        },
+        403,
+      );
+    }
+
     await clearAuthFailures(db, accountKey);
 
     const sessionRecord = await buildNewSessionRecord(
@@ -315,6 +331,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       viewScope: record.member.viewScope,
       displayName: record.member.displayName,
       locale: record.member.language,
+      theme: record.member.theme,
     };
 
     return c.json({ user }, 200);
@@ -408,6 +425,19 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invalid family code, name, or PIN' }, 401);
     }
 
+    if (family.deletedAt !== null) {
+      await clearAuthFailures(db, accountKey);
+      return c.json(
+        {
+          error: 'Family is scheduled for deletion',
+          code: 'family_pending_deletion',
+          recoverableUntil: getFamilyRecoverableUntil(family.deletedAt),
+          canRestore: matchedMember.role === 'owner',
+        },
+        403,
+      );
+    }
+
     await clearAuthFailures(db, accountKey);
 
     const sessionRecord = await buildNewSessionRecord(
@@ -432,6 +462,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       viewScope: matchedMember.viewScope,
       displayName: matchedMember.displayName,
       locale: matchedMember.language,
+      theme: matchedMember.theme,
     };
 
     return c.json({ user }, 200);
@@ -467,6 +498,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       record.invite.usedAt !== null ||
       !Number.isFinite(expiresAtMs) ||
       expiresAtMs <= nowMs ||
+      record.family.deletedAt !== null ||
       record.member.deletedAt !== null ||
       !record.member.isActive
     ) {
@@ -480,6 +512,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
         displayName: record.member.displayName,
         purpose: record.invite.purpose,
         hasLogin: Boolean(record.member.login),
+        ...(record.member.login ? { login: record.member.login } : {}),
       },
       200,
     );
@@ -500,6 +533,18 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       body.pin !== undefined && body.pin !== null && body.pin !== '';
     const hasPasswordField =
       body.password !== undefined && body.password !== null && body.password !== '';
+
+    let submittedLogin: string | undefined;
+    if (body.login !== undefined && body.login !== null && body.login !== '') {
+      const normalized = normalizeLogin(body.login);
+      if (!normalized) {
+        return c.json(
+          { error: 'Login must be 2-120 characters without spaces' },
+          400,
+        );
+      }
+      submittedLogin = normalized;
+    }
 
     if (!hasPinField && !hasPasswordField) {
       return c.json({ error: 'A 4-6 digit PIN or password is required' }, 400);
@@ -538,6 +583,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       record.invite.usedAt !== null ||
       !Number.isFinite(expiresAtMs) ||
       expiresAtMs <= nowMs ||
+      record.family.deletedAt !== null ||
       record.member.deletedAt !== null ||
       !record.member.isActive ||
       record.member.familyId !== record.invite.familyId
@@ -545,11 +591,25 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invite token is expired or already used' }, 410);
     }
 
-    if (!record.member.login && !hasPinField) {
+    const effectiveLogin =
+      submittedLogin !== undefined ? submittedLogin : record.member.login;
+    if (hasPasswordField && !effectiveLogin) {
+      return c.json({ error: 'Login is required for password sign-in' }, 400);
+    }
+    if (!effectiveLogin && !hasPinField) {
       return c.json(
         { error: 'PIN is required for members without a login' },
         400,
       );
+    }
+    if (submittedLogin !== undefined && submittedLogin !== record.member.login) {
+      const collision = await db
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.login, submittedLogin));
+      if (collision.some((row) => row.id !== record.member.id)) {
+        return c.json({ error: 'Login is already taken' }, 409);
+      }
     }
 
     const [pinHash, passwordHash, sessionRecord] = await Promise.all([
@@ -575,6 +635,9 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       updatedAt: nowIso,
       serverUpdatedAt: nowIso,
     };
+    if (submittedLogin !== undefined) {
+      memberUpdates.login = submittedLogin;
+    }
     const isPasswordOnlyPinReset =
       record.invite.purpose === 'reset_pin' &&
       passwordHash !== null &&
@@ -654,6 +717,7 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       viewScope: record.member.viewScope,
       displayName: record.member.displayName,
       locale: record.member.language,
+      theme: record.member.theme,
     };
 
     return c.json({ user }, 200);
@@ -765,40 +829,50 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       return c.json({ error: 'Invalid login or recovery code' }, 401);
     }
 
-    let sessionRecord: Awaited<ReturnType<typeof buildNewSessionRecord>>;
+    const familyPendingDeletion = record.family.deletedAt !== null;
+    let sessionRecord: Awaited<ReturnType<typeof buildNewSessionRecord>> | null = null;
     try {
       const [newPasswordHash, newSession] = await Promise.all([
         hashSecret(newPassword),
         buildNewSessionRecord(record.family.id, record.member.id, now),
       ]);
-      sessionRecord = newSession;
+      if (!familyPendingDeletion) {
+        sessionRecord = newSession;
+      }
 
-      await db.batch([
-        db
-          .update(members)
-          .set({
-            passwordHash: newPasswordHash,
-            updatedAt: nowIso,
-            serverUpdatedAt: nowIso,
-          })
-          .where(
-            and(
-              eq(members.id, record.member.id),
-              eq(members.familyId, record.family.id),
-            ),
+      const memberUpdate = db
+        .update(members)
+        .set({
+          passwordHash: newPasswordHash,
+          updatedAt: nowIso,
+          serverUpdatedAt: nowIso,
+        })
+        .where(
+          and(
+            eq(members.id, record.member.id),
+            eq(members.familyId, record.family.id),
           ),
-        db
-          .update(sessions)
-          .set({ revokedAt: nowIso })
-          .where(
-            and(
-              eq(sessions.familyId, record.family.id),
-              eq(sessions.memberId, record.member.id),
-              isNull(sessions.revokedAt),
-            ),
+        );
+      const revokeSessions = db
+        .update(sessions)
+        .set({ revokedAt: nowIso })
+        .where(
+          and(
+            eq(sessions.familyId, record.family.id),
+            eq(sessions.memberId, record.member.id),
+            isNull(sessions.revokedAt),
           ),
-        db.insert(sessions).values(sessionRecord.row),
-      ]);
+        );
+
+      if (familyPendingDeletion || sessionRecord === null) {
+        await db.batch([memberUpdate, revokeSessions]);
+      } else {
+        await db.batch([
+          memberUpdate,
+          revokeSessions,
+          db.insert(sessions).values(sessionRecord.row),
+        ]);
+      }
     } catch (error) {
       try {
         await db
@@ -821,6 +895,18 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
 
     await clearAuthFailures(db, accountKey);
 
+    if (familyPendingDeletion || sessionRecord === null) {
+      return c.json(
+        {
+          error: 'Family is scheduled for deletion',
+          code: 'family_pending_deletion',
+          recoverableUntil: getFamilyRecoverableUntil(record.family.deletedAt),
+          canRestore: true,
+        },
+        403,
+      );
+    }
+
     setSessionCookie(c, sessionRecord.rawToken);
     logInfo('auth_owner_recovered', {
       familyId: record.family.id,
@@ -836,8 +922,132 @@ export function createAuthRoutes(deps: RouteDeps = {}) {
       viewScope: record.member.viewScope,
       displayName: record.member.displayName,
       locale: record.member.language,
+      theme: record.member.theme,
     };
 
+    return c.json({ user }, 200);
+  });
+
+
+  router.post('/restore-family', async (c) => {
+    const body = await parseJsonObject(c);
+    if (!body) {
+      return c.json({ error: 'Invalid JSON request body' }, 400);
+    }
+
+    const remoteIp = extractClientIp(c.req.raw);
+    const turnstileOk = await verifyTurnstile(
+      getTurnstileTokenFromBody(body),
+      c.env,
+      remoteIp,
+      deps.turnstileFetcher,
+    );
+    if (!turnstileOk) {
+      return c.json({ error: 'Turnstile verification failed' }, 403);
+    }
+
+    const login = normalizeLogin(body.login);
+    const password = body.password;
+    if (
+      !login ||
+      typeof password !== 'string' ||
+      password.length === 0 ||
+      password.length > 256
+    ) {
+      return c.json({ error: 'Login and password are required' }, 400);
+    }
+
+    const db = c.get('db');
+    const now = getRequestNow(c);
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    const accountKey = `restore:${login}`;
+    const rateTargets = buildRateLimitTargets('restore', accountKey, remoteIp);
+    const rateStatus = await checkRateLimits(
+      db,
+      rateTargets.map((t) => t.key),
+      now,
+    );
+    if (!rateStatus.allowed) {
+      c.header('Retry-After', String(rateStatus.retryAfter));
+      return c.json(
+        {
+          error: 'Too many failed restore attempts. Try again later.',
+          retryAfter: rateStatus.retryAfter,
+        },
+        429,
+      );
+    }
+
+    const rows = await db
+      .select({
+        member: members,
+        family: families,
+      })
+      .from(members)
+      .innerJoin(families, eq(members.familyId, families.id))
+      .where(
+        and(
+          eq(members.login, login),
+          eq(members.role, 'owner'),
+          isNull(members.deletedAt),
+          eq(members.isActive, true),
+        ),
+      );
+    const record = rows[0];
+    const passwordOk =
+      Boolean(record?.member.passwordHash) &&
+      (await verifySecret(password, record!.member.passwordHash!));
+    if (!record || !passwordOk) {
+      await recordAuthFailures(db, rateTargets, now);
+      return c.json({ error: 'Invalid login or password' }, 401);
+    }
+
+    if (record.family.deletedAt === null) {
+      return c.json({ error: 'Family is not scheduled for deletion' }, 409);
+    }
+    const recoverableUntil = getFamilyRecoverableUntil(record.family.deletedAt);
+    if (!recoverableUntil || Date.parse(recoverableUntil) <= nowMs) {
+      return c.json(
+        {
+          error: 'Family deletion is final',
+          code: 'family_purged',
+          recoverableUntil,
+        },
+        410,
+      );
+    }
+
+    const sessionRecord = await buildNewSessionRecord(
+      record.family.id,
+      record.member.id,
+      now,
+    );
+    await db.batch([
+      db
+        .update(families)
+        .set({ deletedAt: null, updatedAt: nowIso })
+        .where(eq(families.id, record.family.id)),
+      db.insert(sessions).values(sessionRecord.row),
+    ]);
+    await clearAuthFailures(db, accountKey);
+    setSessionCookie(c, sessionRecord.rawToken);
+    logInfo('auth_family_restored', {
+      familyId: record.family.id,
+      memberId: record.member.id,
+    });
+
+    const user: SessionUser = {
+      memberId: record.member.id,
+      familyId: record.family.id,
+      familyCode: record.family.familyCode,
+      familyName: record.family.name,
+      role: record.member.role,
+      viewScope: record.member.viewScope,
+      displayName: record.member.displayName,
+      locale: record.member.language,
+      theme: record.member.theme,
+    };
     return c.json({ user }, 200);
   });
 

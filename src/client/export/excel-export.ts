@@ -22,7 +22,14 @@ type SheetRow = SheetCell[];
 function safeExcelCell(cell: SheetCell): SheetCell {
   if (typeof cell !== 'string' || cell.length === 0) return cell;
   const first = cell[0];
-  if (first === '=' || first === '@' || first === '\t' || first === '\r') {
+  if (
+    first === '=' ||
+    first === '@' ||
+    first === '+' ||
+    first === '-' ||
+    first === '\t' ||
+    first === '\r'
+  ) {
     return `'${cell}`;
   }
   return cell;

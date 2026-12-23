@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import type {
   Locale,
   SessionUser,
@@ -19,6 +20,7 @@ import {
   type OilaviyLocalDb,
 } from '../db/local-db';
 import { useI18n } from '../i18n/use-i18n';
+import { hasExplicitThemePreference, useTheme } from './ThemeContext';
 import {
   ApiError,
   authApi,
@@ -28,6 +30,7 @@ import {
   type LoginPinInput,
   type RecoverOwnerInput,
   type RegisterOwnerInput,
+  type RestoreFamilyInput,
 } from '../sync/api-client';
 import {
   syncManager,
@@ -62,9 +65,14 @@ export interface SessionContextValue {
   loginPin: (input: LoginPinInput) => Promise<SessionUser>;
   joinInvite: (input: JoinInviteInput) => Promise<SessionUser>;
   recoverOwner: (input: RecoverOwnerInput) => Promise<SessionUser>;
+  restoreFamily: (input: RestoreFamilyInput) => Promise<SessionUser>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<SessionUser | null>;
   updateLocalPreferences: (prefs: LocalPreferenceUpdate) => Promise<void>;
+  updatePreferences: (prefs: {
+    locale?: Locale;
+    theme?: ThemePreference;
+  }) => Promise<void>;
   syncNow: () => Promise<SyncSnapshot>;
 }
 
@@ -122,9 +130,13 @@ const SessionContext = createContext<SessionContextValue>({
   recoverOwner: async () => {
     throw new Error('SessionProvider is not mounted');
   },
+  restoreFamily: async () => {
+    throw new Error('SessionProvider is not mounted');
+  },
   logout: async () => {},
   refreshMe: async () => null,
   updateLocalPreferences: async () => {},
+  updatePreferences: async () => {},
   syncNow: async () => defaultSyncSnapshot,
 });
 
@@ -142,6 +154,7 @@ export function SessionProvider({
   children,
 }: SessionProviderProps): React.ReactElement {
   const { setLocale } = useI18n();
+  const { setTheme } = useTheme();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isHydrating, setIsHydrating] = useState<boolean>(true);
   const [syncSnapshot, setSyncSnapshot] = useState<SyncSnapshot>(() =>
@@ -156,6 +169,15 @@ export function SessionProvider({
     return navOnline && syncManagerInstance.isOnline();
   }, [syncManagerInstance]);
 
+  const applyServerThemeIfNeeded = useCallback(
+    (nextUser: SessionUser) => {
+      if (nextUser.theme && !hasExplicitThemePreference()) {
+        setTheme(nextUser.theme);
+      }
+    },
+    [setTheme],
+  );
+
   const refreshMe = useCallback(async (): Promise<SessionUser | null> => {
     if (!isEffectivelyOnline()) {
       return userRef.current;
@@ -169,6 +191,7 @@ export function SessionProvider({
       });
       userRef.current = res.user;
       setUser(res.user);
+      applyServerThemeIfNeeded(res.user);
       if (
         prevUser &&
         (prevUser.viewScope !== res.user.viewScope || prevUser.role !== res.user.role)
@@ -186,7 +209,7 @@ export function SessionProvider({
       }
       return null;
     }
-  }, [authApiInstance, db, isEffectivelyOnline, syncManagerInstance]);
+  }, [applyServerThemeIfNeeded, authApiInstance, db, isEffectivelyOnline, syncManagerInstance]);
 
   // Keep sync snapshot reactive and manage auto-sync listeners
   useEffect(() => {
@@ -241,6 +264,7 @@ export function SessionProvider({
           ) {
             setLocale(cachedUser.locale);
           }
+          applyServerThemeIfNeeded(cachedUser);
           if (isEffectivelyOnline()) {
             void refreshMe();
             void syncManagerInstance.syncNow().catch(() => undefined);
@@ -264,6 +288,7 @@ export function SessionProvider({
           });
           setUser(res.user);
           setLocale(res.user.locale);
+          applyServerThemeIfNeeded(res.user);
           setIsHydrating(false);
           void syncManagerInstance.bootstrapPull().catch(() => undefined);
         } catch {
@@ -313,6 +338,7 @@ export function SessionProvider({
       });
       setUser(nextUser);
       setLocale(nextUser.locale);
+      applyServerThemeIfNeeded(nextUser);
 
       if (mode === 'bootstrap') {
         await syncManagerInstance.bootstrapPull().catch(() => undefined);
@@ -320,7 +346,7 @@ export function SessionProvider({
         await syncManagerInstance.syncNow().catch(() => undefined);
       }
     },
-    [db, setLocale, syncManagerInstance],
+    [applyServerThemeIfNeeded, db, setLocale, syncManagerInstance],
   );
 
   const registerOwner = useCallback(
@@ -377,6 +403,15 @@ export function SessionProvider({
     [authApiInstance, persistAndActivateSession],
   );
 
+  const restoreFamily = useCallback(
+    async (input: RestoreFamilyInput): Promise<SessionUser> => {
+      const res = await authApiInstance.restoreFamily(input);
+      await persistAndActivateSession(res.user, 'bootstrap');
+      return res.user;
+    },
+    [authApiInstance, persistAndActivateSession],
+  );
+
   const logout = useCallback(async () => {
     try {
       await authApiInstance.logout();
@@ -405,6 +440,7 @@ export function SessionProvider({
       const updated: SessionUser = {
         ...current,
         ...(prefs.locale !== undefined ? { locale: prefs.locale } : {}),
+        ...(prefs.theme !== undefined ? { theme: prefs.theme } : {}),
         ...(prefs.displayName !== undefined
           ? { displayName: prefs.displayName }
           : {}),
@@ -422,9 +458,55 @@ export function SessionProvider({
     [db, setLocale],
   );
 
+  const updatePreferences = useCallback(
+    async (prefs: { locale?: Locale; theme?: ThemePreference }) => {
+      const current = userRef.current;
+      if (!current) return;
+      const locale = prefs.locale ?? current.locale;
+      const theme = prefs.theme ?? current.theme ?? 'system';
+      if (prefs.locale !== undefined) setLocale(prefs.locale);
+      if (prefs.theme !== undefined) setTheme(prefs.theme);
+      const updated: SessionUser = { ...current, locale, theme };
+      await db.meta.put({
+        key: SESSION_META_KEY,
+        value: JSON.stringify(updated),
+      });
+      userRef.current = updated;
+      setUser(updated);
+      const updatedAt = new Date().toISOString();
+      await syncManagerInstance
+        .writeLocalAndQueue({
+          entityType: 'member_preferences',
+          entityId: current.memberId,
+          action: 'upsert',
+          payload: {
+            memberId: current.memberId,
+            language: locale,
+            theme,
+            updatedAt,
+          },
+          clientUpdatedAt: updatedAt,
+        })
+        .catch(() => undefined);
+    },
+    [db, setLocale, setTheme, syncManagerInstance],
+  );
+
   const syncNow = useCallback(async () => {
     return syncManagerInstance.syncNow();
   }, [syncManagerInstance]);
+
+  const selfMember = useLiveQuery(
+    async () => (user ? db.members.get(user.memberId) : undefined),
+    [db, user?.memberId],
+  );
+
+  useEffect(() => {
+    if (!user || !selfMember) return;
+    if (selfMember.role !== user.role || selfMember.viewScope !== user.viewScope) {
+      void refreshMe();
+    }
+  }, [refreshMe, selfMember?.role, selfMember?.viewScope, user]);
 
   const needsReauth = user !== null && syncSnapshot.status === 'needs_reauth';
 
@@ -440,9 +522,11 @@ export function SessionProvider({
       loginPin,
       joinInvite,
       recoverOwner,
+      restoreFamily,
       logout,
       refreshMe,
       updateLocalPreferences,
+      updatePreferences,
       syncNow,
     }),
     [
@@ -456,9 +540,11 @@ export function SessionProvider({
       loginPin,
       joinInvite,
       recoverOwner,
+      restoreFamily,
       logout,
       refreshMe,
       updateLocalPreferences,
+      updatePreferences,
       syncNow,
     ],
   );

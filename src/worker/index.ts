@@ -2,12 +2,13 @@ import { Hono } from 'hono';
 import { routePath } from 'hono/route';
 import { createDb } from './db/client';
 import type { WorkerEnv } from './env';
-import { logError } from './lib/logger';
+import { logError, logInfo } from './lib/logger';
 import { type AppEnv } from './middleware/auth';
 import { createAuthRoutes } from './routes/auth';
 import { createFamilyRoutes } from './routes/family';
 import { createSyncRoutes } from './routes/sync';
 import { refreshCbuRates } from './services/rates';
+import { purgeExpiredFamilies, purgeProcessedSyncOps } from './services/maintenance';
 
 export interface AppDeps {
   turnstileFetcher?: typeof fetch;
@@ -68,6 +69,10 @@ export default {
     _ctx: ExecutionContext,
   ): Promise<void> {
     const db = createDb(env.DB);
+    const now = new Date();
     await refreshCbuRates(db);
+    const prunedOps = await purgeProcessedSyncOps(db, now);
+    const purgedFamilies = await purgeExpiredFamilies(db, now);
+    logInfo('scheduled_maintenance_completed', { prunedOps, purgedFamilies });
   },
 } satisfies ExportedHandler<WorkerEnv>;

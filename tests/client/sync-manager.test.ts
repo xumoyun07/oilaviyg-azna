@@ -200,12 +200,11 @@ describe('Client Offline-First Storage, SyncManager & i18n', () => {
       clientUpdatedAt: deleteAt,
     });
 
-    const softDeleted = await db.transactions.get(tx.id);
+    const afterDelete = await db.transactions.get(tx.id);
     const outboxAfterDelete = await db.syncOutbox.orderBy('createdAt').toArray();
-    expect(softDeleted?.deletedAt).toBe(deleteAt);
-    expect(outboxAfterDelete).toHaveLength(2);
-    expect(outboxAfterDelete[1].action).toBe('delete');
-    expect(manager.getSnapshot().pendingCount).toBe(2);
+    expect(afterDelete).toBeUndefined();
+    expect(outboxAfterDelete).toHaveLength(0);
+    expect(manager.getSnapshot().pendingCount).toBe(0);
   });
 
   it('reconnect pushes 30 queued ops in chunks of <=25 (25 + 5), applies recomputedParents, and clears acked outbox items', async () => {

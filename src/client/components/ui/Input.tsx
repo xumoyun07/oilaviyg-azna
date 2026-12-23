@@ -5,6 +5,7 @@ export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   labelTrailing?: React.ReactNode;
+  labelHint?: string;
   error?: string;
   hint?: string;
   leftIcon?: React.ReactNode;
@@ -24,6 +25,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       id,
       label,
       labelTrailing,
+      labelHint,
       error,
       hint,
       leftIcon,
@@ -44,7 +46,14 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const internalRef = useRef<HTMLInputElement | null>(null);
     const inputId = id ?? generatedId;
     const hintId = hint ? `${inputId}-hint` : undefined;
+    const labelHintId = labelHint ? `${inputId}-label-hint` : undefined;
     const errorId = error ? `${inputId}-error` : undefined;
+    const describedBy = [
+      error ? errorId : hint ? hintId : null,
+      labelHint ? labelHintId : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     const hasValue =
       typeof rest.value === 'string'
@@ -79,8 +88,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
     return (
       <div className={`og-field ${fullWidth ? 'og-field--full' : ''}`}>
-        {label || labelTrailing ? (
-          labelTrailing ? (
+        {label || labelTrailing || labelHint ? (
+          labelTrailing || labelHint ? (
             <div className="og-field__header">
               {label ? (
                 <label htmlFor={inputId} className="og-field__label">
@@ -89,6 +98,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               ) : (
                 <span />
               )}
+              {labelHint ? (
+                <span id={labelHintId} className="og-field__label-hint">
+                  {labelHint}
+                </span>
+              ) : null}
               {labelTrailing}
             </div>
           ) : label ? (
@@ -108,7 +122,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             aria-invalid={error ? true : undefined}
             aria-required={rest.required || undefined}
-            aria-describedby={error ? errorId : hintId}
+            aria-describedby={describedBy || undefined}
             className={inputClasses}
             {...rest}
           />

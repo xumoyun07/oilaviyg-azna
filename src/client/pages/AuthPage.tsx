@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowLeft,
   Check,
   Copy,
   Download,
   Eye,
   EyeOff,
+  KeyRound,
   Moon,
   Sun,
+  WifiOff,
 } from 'lucide-react';
 import type { Locale, SessionUser } from '../../shared/types';
 import { useSession } from '../context/SessionContext';
@@ -19,88 +23,53 @@ import {
   TURNSTILE_DEV_BYPASS_TOKEN,
   TurnstileWidget,
 } from '../components/layout/TurnstileWidget';
-import { Badge, Button, Card, Input, Select, Tabs } from '../components/ui';
+import { Badge, Button, Input, type InputProps } from '../components/ui';
 
 type AuthTab = 'signin' | 'register' | 'recover';
 type SignInMethod = 'password' | 'pin';
+type AuthField =
+  | 'signInLogin'
+  | 'signInPassword'
+  | 'pinFamilyCode'
+  | 'pinDisplayName'
+  | 'pinCode'
+  | 'familyName'
+  | 'ownerName'
+  | 'ownerLogin'
+  | 'ownerPassword'
+  | 'recoverLogin'
+  | 'recoveryCode'
+  | 'recoverNewPassword';
+type AuthValidationKind =
+  | 'login'
+  | 'required'
+  | 'newPassword'
+  | 'pin'
+  | 'familyCode'
+  | 'recoveryCode';
 
 const AUTH_COPY: Record<
   Locale,
   {
     downloadTxt: string;
     passwordHint: string;
-    pinHint: string;
     loginHint: string;
-    specimenPeriod: string;
-    specimenStatus: string;
-    specimenBalanceLabel: string;
-    specimenBalanceValue: string;
-    specimenRows: Array<{ title: string; meta: string; amount: string; eq?: string }>;
-    specimenFoot: string;
   }
 > = {
   uz: {
     downloadTxt: 'Yuklab olish (.txt)',
     passwordHint: 'Kamida 8 ta belgi',
-    pinHint: '4–6 ta raqam',
     loginHint: "Bo'sh joylarsiz kamida 2 ta belgi",
-    specimenPeriod: 'Namuna: dekabr daftari',
-    specimenStatus: 'Oflayn tayyor',
-    specimenBalanceLabel: "Oy qoldig'i",
-    specimenBalanceValue: "6 420 000 so'm",
-    specimenRows: [
-      { title: 'Oziq-ovqat', meta: 'Chorsu bozor · Naqd', amount: "-185 000 so'm" },
-      { title: "Muddatli to'lov", meta: 'Uzum Nasiya · 3/6', amount: "-420 000 so'm" },
-      {
-        title: "Yozgi ta'til",
-        meta: 'Oila maqsadi · Karta',
-        amount: '-$150.00',
-        eq: "≈ 1 927 500 so'm",
-      },
-    ],
-    specimenFoot: 'Oflayn IndexedDB sinxronlash, Markaziy bank va shaxsiy kurslar, PIN taklifnoma',
   },
   ru: {
     downloadTxt: 'Скачать (.txt)',
     passwordHint: 'Минимум 8 символов',
-    pinHint: '4–6 цифр',
     loginHint: 'Минимум 2 символа без пробелов',
-    specimenPeriod: 'Пример: бюджет за декабрь',
-    specimenStatus: 'Работает офлайн',
-    specimenBalanceLabel: 'Остаток месяца',
-    specimenBalanceValue: '6 420 000 сум',
-    specimenRows: [
-      { title: 'Продукты', meta: 'Базар Чорсу · Наличные', amount: '-185 000 сум' },
-      { title: 'Рассрочка', meta: 'Uzum Nasiya · 3/6', amount: '-420 000 сум' },
-      {
-        title: 'Летний отпуск',
-        meta: 'Цель семьи · Карта',
-        amount: '-$150.00',
-        eq: '≈ 1 927 500 сум',
-      },
-    ],
-    specimenFoot: 'Офлайн-база IndexedDB, курсы ЦБ РУз и свои, вход семьи по PIN',
   },
   en: {
     downloadTxt: 'Download (.txt)',
     passwordHint: 'At least 8 characters',
-    pinHint: '4–6 digits',
     loginHint: 'At least 2 characters, no spaces',
-    specimenPeriod: 'Sample: December ledger',
-    specimenStatus: 'Offline ready',
-    specimenBalanceLabel: 'Monthly Remaining',
-    specimenBalanceValue: '6,420,000 UZS',
-    specimenRows: [
-      { title: 'Groceries', meta: 'Chorsu market · Cash', amount: '-185,000 UZS' },
-      { title: 'Installment', meta: 'Uzum Nasiya · 3/6', amount: '-420,000 UZS' },
-      {
-        title: 'Summer trip',
-        meta: 'Family goal · Card',
-        amount: '-$150.00',
-        eq: '≈ 1,927,500 UZS',
-      },
-    ],
-    specimenFoot: 'Offline IndexedDB sync, CBU and custom family rates, single-use PIN invites',
   },
 };
 
@@ -108,6 +77,9 @@ function mapAuthError(
   err: unknown,
   t: ReturnType<typeof useI18n>['t'],
 ): string {
+  if (err instanceof TypeError) {
+    return t('auth.networkError');
+  }
   if (err instanceof ApiError) {
     if (err.status === 429) {
       const secs = err.retryAfter ?? 60;
@@ -130,9 +102,47 @@ function mapAuthError(
   return t('errors.generic');
 }
 
+function RevealPasswordInput({
+  revealLabel,
+  hideLabel,
+  ...props
+}: Omit<InputProps, 'type' | 'rightSlot'> & {
+  revealLabel: string;
+  hideLabel: string;
+}): React.ReactElement {
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <Input
+      {...props}
+      type={revealed ? 'text' : 'password'}
+      rightSlot={
+        <button
+          type="button"
+          className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
+          aria-pressed={revealed}
+          aria-label={revealed ? hideLabel : revealLabel}
+          onClick={() => setRevealed((prev) => !prev)}
+        >
+          {revealed ? (
+            <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </button>
+      }
+    />
+  );
+}
+
 export function AuthPage(): React.ReactElement {
-  const { registerOwner, activatePendingRegistration, login, loginPin, recoverOwner } =
-    useSession();
+  const {
+    registerOwner,
+    activatePendingRegistration,
+    login,
+    loginPin,
+    recoverOwner,
+    restoreFamily,
+  } = useSession();
   const { resolvedTheme, setTheme } = useTheme();
   const { locale, setLocale, t } = useI18n();
   const copy = AUTH_COPY[locale] ?? AUTH_COPY.uz;
@@ -168,6 +178,11 @@ export function AuthPage(): React.ReactElement {
   const [showPinFamilyCode, setShowPinFamilyCode] = useState(false);
   const [showRecoveryCode, setShowRecoveryCode] = useState(false);
   const [showRegisteredFamilyCode, setShowRegisteredFamilyCode] = useState(false);
+  const [pendingDeletion, setPendingDeletion] = useState<{
+    canRestore: boolean;
+    recoverableUntil: string | null;
+  } | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   // Recovery codes confirmation gate
   const [pendingRegistration, setPendingRegistration] = useState<{
@@ -175,10 +190,117 @@ export function AuthPage(): React.ReactElement {
     recoveryCodes: string[];
   } | null>(null);
   const [copiedCodes, setCopiedCodes] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({});
+  const [isOnline, setIsOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine !== false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const switchTab = (next: AuthTab) => {
     setActiveTab(next);
     setError(null);
+    setPendingDeletion(null);
+    setFieldErrors({});
+    setTurnstileResetKey((k) => k + 1);
+  };
+
+  const validateField = (
+    kind: AuthValidationKind,
+    value: string,
+  ): string | undefined => {
+    const trimmed = value.trim();
+    if (kind === 'login') {
+      if (!trimmed) return t('errors.requiredField');
+      if (trimmed.length < 2 || /\s/.test(trimmed)) return t('errors.loginInvalid');
+      return undefined;
+    }
+    if (kind === 'newPassword') {
+      if (!value) return t('errors.requiredField');
+      if (value.length < 8) return t('errors.passwordTooShort');
+      return undefined;
+    }
+    if (kind === 'pin') {
+      if (!trimmed) return t('errors.requiredField');
+      if (!/^\d{4,6}$/.test(trimmed)) return t('errors.pinInvalid');
+      return undefined;
+    }
+    if (!trimmed) return t('errors.requiredField');
+    return undefined;
+  };
+
+  const validateFields = (
+    entries: Array<[AuthField, string, AuthValidationKind]>,
+  ): boolean => {
+    const next: Partial<Record<AuthField, string>> = {};
+    for (const [field, value, kind] of entries) {
+      const message = validateField(kind, value);
+      if (message) next[field] = message;
+    }
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const setFieldValue = (
+    field: AuthField,
+    value: string,
+    setter: (next: string) => void,
+    kind: AuthValidationKind,
+  ) => {
+    setter(value);
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const message = validateField(kind, value);
+      if (!message) {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      }
+      return { ...prev, [field]: message };
+    });
+  };
+
+  const touchField = (
+    field: AuthField,
+    value: string,
+    kind: AuthValidationKind,
+  ) => {
+    const message = validateField(kind, value);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (message) next[field] = message;
+      else delete next[field];
+      return next;
+    });
+  };
+
+  const handleBack = () => {
+    if (activeTab !== 'signin') {
+      switchTab('signin');
+      return;
+    }
+    setSignInMethod('password');
+    setError(null);
+    setPendingDeletion(null);
+    setFieldErrors({});
+    setTurnstileResetKey((k) => k + 1);
+  };
+
+  const toggleSignInMethod = () => {
+    setSignInMethod((prev) => (prev === 'password' ? 'pin' : 'password'));
+    setError(null);
+    setPendingDeletion(null);
+    setFieldErrors({});
     setTurnstileResetKey((k) => k + 1);
   };
 
@@ -193,6 +315,19 @@ export function AuthPage(): React.ReactElement {
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setPendingDeletion(null);
+    const valid =
+      signInMethod === 'password'
+        ? validateFields([
+            ['signInLogin', signInLogin, 'login'],
+            ['signInPassword', signInPassword, 'required'],
+          ])
+        : validateFields([
+            ['pinFamilyCode', pinFamilyCode, 'familyCode'],
+            ['pinDisplayName', pinDisplayName, 'required'],
+            ['pinCode', pinCode, 'pin'],
+          ]);
+    if (!valid) return;
     const token = resolveTurnstileToken();
     if (!token) return;
 
@@ -214,9 +349,57 @@ export function AuthPage(): React.ReactElement {
       }
     } catch (err) {
       setTurnstileResetKey((k) => k + 1);
-      setError(mapAuthError(err, t));
+      if (err instanceof ApiError && err.code === 'family_pending_deletion') {
+        setPendingDeletion({
+          canRestore: signInMethod === 'password' && Boolean(err.details?.canRestore),
+          recoverableUntil:
+            typeof err.details?.recoverableUntil === 'string'
+              ? err.details.recoverableUntil
+              : null,
+        });
+        setError(
+          t(
+            signInMethod === 'password'
+              ? 'auth.familyPendingDeletion'
+              : 'auth.familyPendingDeletionPin',
+          ),
+        );
+      } else {
+        setError(mapAuthError(err, t));
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRestoreFamily = async () => {
+    if (!pendingDeletion || restoring) return;
+    setError(null);
+    if (
+      !validateFields([
+        ['signInLogin', signInLogin, 'login'],
+        ['signInPassword', signInPassword, 'required'],
+      ])
+    ) {
+      return;
+    }
+    const token = resolveTurnstileToken();
+    if (!token) return;
+    setRestoring(true);
+    try {
+      await restoreFamily({
+        login: signInLogin.trim(),
+        password: signInPassword,
+        turnstileToken: token,
+      });
+    } catch (err) {
+      setTurnstileResetKey((k) => k + 1);
+      setError(mapAuthError(err, t));
+      if (!(err instanceof ApiError && err.code === 'family_pending_deletion')) {
+        setPendingDeletion(null);
+      }
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -228,16 +411,14 @@ export function AuthPage(): React.ReactElement {
     const trimmedName = ownerName.trim();
     const trimmedLogin = ownerLogin.trim().toLowerCase();
 
-    if (!trimmedFamily || !trimmedName) {
-      setError(t('errors.requiredField'));
-      return;
-    }
-    if (trimmedLogin.length < 2 || /\s/.test(trimmedLogin)) {
-      setError(t('errors.loginInvalid'));
-      return;
-    }
-    if (ownerPassword.length < 8) {
-      setError(t('errors.passwordTooShort'));
+    if (
+      !validateFields([
+        ['familyName', trimmedFamily, 'required'],
+        ['ownerName', trimmedName, 'required'],
+        ['ownerLogin', ownerLogin, 'login'],
+        ['ownerPassword', ownerPassword, 'newPassword'],
+      ])
+    ) {
       return;
     }
 
@@ -269,8 +450,13 @@ export function AuthPage(): React.ReactElement {
   const handleRecoverSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (recoverNewPassword.length < 8) {
-      setError(t('errors.passwordTooShort'));
+    if (
+      !validateFields([
+        ['recoverLogin', recoverLogin, 'login'],
+        ['recoveryCode', recoveryCode, 'recoveryCode'],
+        ['recoverNewPassword', recoverNewPassword, 'newPassword'],
+      ])
+    ) {
       return;
     }
     const token = resolveTurnstileToken();
@@ -286,7 +472,11 @@ export function AuthPage(): React.ReactElement {
       });
     } catch (err) {
       setTurnstileResetKey((k) => k + 1);
-      setError(mapAuthError(err, t));
+      setError(
+        err instanceof ApiError && err.code === 'family_pending_deletion'
+          ? t('auth.familyPendingDeletionRecovered')
+          : mapAuthError(err, t),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -332,282 +522,156 @@ export function AuthPage(): React.ReactElement {
   const handleConfirmSavedCodes = async () => {
     if (!pendingRegistration) return;
     setSubmitting(true);
+    setError(null);
     try {
       await activatePendingRegistration(pendingRegistration.user);
+    } catch (err) {
+      setError(mapAuthError(err, t));
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="og-shell">
-      <header className="og-header">
-        <div className="og-header__inner">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <BrandMark />
-            <span
-              style={{
-                fontWeight: 600,
-                fontSize: '15px',
-                color: 'var(--text-heading)',
-              }}
-            >
-              {t('app.name')}
-            </span>
-          </div>
+  const clearSignInNotice = () => {
+    setError(null);
+  };
 
-          <div className="og-header-controls">
-            <select
-              aria-label={t('family.language')}
-              className="og-select-compact"
-              value={locale}
-              onChange={(e) => setLocale(e.target.value as Locale)}
-            >
-              <option value="uz">UZ</option>
-              <option value="ru">RU</option>
-              <option value="en">EN</option>
-            </select>
+  const renderHeaderControls = (): React.ReactElement => (
+    <div className="og-header-controls">
+      <select
+        aria-label={t('family.language')}
+        className="og-select-compact"
+        value={locale}
+        onChange={(e) => setLocale(e.target.value as Locale)}
+      >
+        <option value="uz">UZ</option>
+        <option value="ru">RU</option>
+        <option value="en">EN</option>
+      </select>
 
-            <button
-              type="button"
-              className="og-icon-btn"
-              data-testid="theme-toggle"
-              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              aria-label={t('family.theme')}
-            >
-              {resolvedTheme === 'dark' ? (
-                <Sun size={16} strokeWidth={1.75} />
-              ) : (
-                <Moon size={16} strokeWidth={1.75} />
-              )}
-            </button>
-          </div>
+      <button
+        type="button"
+        className="og-icon-btn"
+        data-testid="theme-toggle"
+        onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+        aria-label={t('family.theme')}
+      >
+        {resolvedTheme === 'dark' ? (
+          <Sun size={16} strokeWidth={1.75} />
+        ) : (
+          <Moon size={16} strokeWidth={1.75} />
+        )}
+      </button>
+    </div>
+  );
+
+  const renderAuthScreen = (): React.ReactElement => {
+    const isPin = activeTab === 'signin' && signInMethod === 'pin';
+    const heading = pendingRegistration
+      ? t('auth.recoveryCodesTitle')
+      : activeTab === 'signin'
+        ? isPin
+          ? t('auth.mobileTitlePin')
+          : t('auth.mobileTitleSignin')
+        : activeTab === 'register'
+          ? t('auth.mobileTitleRegister')
+          : t('auth.mobileTitleRecover');
+    const subtitle = pendingRegistration
+      ? t('auth.recoveryCodesWarning')
+      : activeTab === 'signin'
+        ? isPin
+          ? t('auth.mobileSubtitlePin')
+          : t('auth.mobileSubtitleSignin')
+        : activeTab === 'register'
+          ? t('auth.mobileSubtitleRegister')
+          : t('auth.mobileSubtitleRecover');
+    const showBack = !pendingRegistration && (activeTab !== 'signin' || isPin);
+    const canRestore =
+      signInMethod === 'password' && Boolean(pendingDeletion?.canRestore);
+
+    const renderError = (): React.ReactElement => (
+      <p
+        className="og-auth-error"
+        role={error ? 'alert' : undefined}
+        aria-live={error ? 'assertive' : undefined}
+      >
+        {error ? (
+          <>
+            <AlertCircle size={15} strokeWidth={1.75} aria-hidden="true" />
+            <span>{error}</span>
+          </>
+        ) : null}
+      </p>
+    );
+
+    const renderOffline = (): React.ReactElement | null =>
+      !isOnline ? (
+        <div className="og-auth-offline" role="status">
+          <WifiOff size={15} strokeWidth={1.75} aria-hidden="true" />
+          <span>{t('auth.offlineNotice')}</span>
         </div>
-      </header>
+      ) : null;
 
-      <main className="og-auth-layout">
-        {/* Headline + factual supporting line stay first on every viewport (§2) */}
-        <div
-          className="og-auth-head"
-          style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
-        >
-          <h1 className="og-display-hero" style={{ maxWidth: '22ch' }}>
-            {t('app.tagline')}
-          </h1>
+    const renderPasswordRule = (value: string): React.ReactElement => {
+      const valid = value.length >= 8;
+      return (
+        <>
           <p
-            style={{
-              fontSize: '15px',
-              lineHeight: 1.5,
-              color: 'var(--text-secondary)',
-              maxWidth: '48ch',
-            }}
+            className={
+              valid
+                ? 'og-auth-rule og-auth-rule--valid'
+                : 'og-auth-rule'
+            }
           >
-            {t('app.taglineSupporting')}
+            <span className="og-auth-rule__mark" aria-hidden="true">
+              {valid ? <Check size={14} strokeWidth={1.75} /> : null}
+            </span>
+            <span>{copy.passwordHint}</span>
           </p>
-        </div>
+          {valid ? (
+            <span className="og-auth-sr" role="status">
+              {t('auth.passwordRuleMet')}
+            </span>
+          ) : null}
+        </>
+      );
+    };
 
-        {/* Sample Household Ledger Specimen (side-by-side on desktop, below auth form on phones) */}
-        <section
-          className="og-auth-specimen"
-          style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
-        >
-          {/* Real Product Ledger Specimen (theme-aware Shares Light / Slash Dark) */}
-          <div
-            className="og-card og-card--bordered og-auth-specimen-card"
-            aria-hidden="true"
-            style={{
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-heading)' }}>
-                {copy.specimenPeriod}
-              </span>
-              <span
-                className="tabular-nums"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '12px',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <span>UZS</span>
-                <span>USD</span>
-                <span>RUB</span>
-                <span>EUR</span>
-              </span>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'flex-end',
-                justifyContent: 'space-between',
-                gap: '16px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  {copy.specimenBalanceLabel}
-                </span>
-                <span
-                  className="og-display-kpi tabular-nums"
-                  style={{ fontSize: '28px' }}
-                >
-                  {copy.specimenBalanceValue}
-                </span>
-              </div>
-
-              <svg
-                width="132"
-                height="40"
-                viewBox="0 0 132 40"
-                fill="none"
-                style={{ flexShrink: 0 }}
-              >
-                <line
-                  x1="0"
-                  y1="36"
-                  x2="132"
-                  y2="8"
-                  stroke="var(--chart-pace)"
-                  strokeWidth="1.25"
-                  strokeDasharray="4 4"
-                />
-                <path
-                  d="M2 35 L24 31 L46 27 L68 23 L90 17 L112 14 L130 10"
-                  stroke="var(--chart-stroke)"
-                  strokeWidth="2.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle
-                  cx="130"
-                  cy="10"
-                  r="3.5"
-                  fill="var(--chart-dot-fill)"
-                  stroke="var(--chart-dot-stroke)"
-                  strokeWidth="1.5"
-                />
-              </svg>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                borderTop: '1px solid var(--border-hairline)',
-              }}
-            >
-              {copy.specimenRows.map((row, idx) => (
-                <div
-                  key={row.title}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '12px 0',
-                    borderTop:
-                      idx > 0 ? '1px solid var(--border-hairline)' : undefined,
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                    <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-heading)' }}>
-                      {row.title}
-                    </span>
-                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {row.meta}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      gap: '2px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <span
-                      className="tabular-nums"
-                      style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-heading)' }}
-                    >
-                      {row.amount}
-                    </span>
-                    {row.eq ? (
-                      <span
-                        className="tabular-nums"
-                        style={{
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: '11px',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {row.eq}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                paddingTop: '12px',
-                borderTop: '1px solid var(--border-hairline)',
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <span
-                style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '9999px',
-                  backgroundColor: 'var(--sem-positive)',
-                  flexShrink: 0,
-                }}
-              />
-              <span>{copy.specimenStatus}</span>
-            </div>
+    return (
+      <div className="og-auth">
+        <header className="og-auth-topbar">
+          <div className="og-auth-brand">
+            <BrandMark />
+            <span>{t('app.name')}</span>
           </div>
+          {renderHeaderControls()}
+        </header>
 
-          <p style={{ fontSize: '13px', color: 'var(--text-muted)', maxWidth: '60ch' }}>
-            {copy.specimenFoot}
-          </p>
-        </section>
+        <main className="og-auth-main">
+          <section className="og-auth-intro">
+            {showBack ? (
+              <button
+                type="button"
+                className="og-auth-back"
+                onClick={handleBack}
+              >
+                <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('auth.back')}</span>
+              </button>
+            ) : null}
+            <h1 className="og-auth-title">{heading}</h1>
+            <p className="og-auth-subtitle">{subtitle}</p>
+          </section>
 
-        {/* Auth Card — above the fold on phones & right column on desktop */}
-        <section className="og-auth-form">
-          <Card padding="lg">
+          <section className="og-auth-panel">
             {pendingRegistration ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <h2 className="og-heading">{t('auth.recoveryCodesTitle')}</h2>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <>
+                <div className="og-auth-badges">
+                  <Badge tone="neutral" size="md">
+                    {pendingRegistration.user.familyName}
+                  </Badge>
+                  <span className="og-auth-code-badge">
                     <Badge tone="neutral" size="md">
-                      {pendingRegistration.user.familyName}
-                    </Badge>
-                    <Badge tone="accent" size="md">
                       {t('family.familyCode')}:{' '}
                       {showRegisteredFamilyCode
                         ? pendingRegistration.user.familyCode
@@ -622,54 +686,50 @@ export function AuthPage(): React.ReactElement {
                           ? t('family.hideCode')
                           : t('family.showCode')
                       }
-                      onClick={() => setShowRegisteredFamilyCode((prev) => !prev)}
+                      onClick={() =>
+                        setShowRegisteredFamilyCode((prev) => !prev)
+                      }
                     >
                       {showRegisteredFamilyCode ? (
-                        <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <EyeOff
+                          size={14}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
                       ) : (
                         <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
                       )}
                     </button>
-                  </div>
-                  <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}>
-                    {t('auth.recoveryCodesWarning')}
-                  </p>
+                  </span>
                 </div>
 
                 <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                    gap: '10px',
-                  }}
+                  className="og-auth-codes"
+                  role="list"
+                  aria-label={t('auth.recoveryCodesTitle')}
                 >
-                  {pendingRegistration.recoveryCodes.map((code) => (
+                  {pendingRegistration.recoveryCodes.map((code, idx) => (
                     <div
                       key={code}
-                      className="tabular-nums"
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: 'var(--radius-input-box)',
-                        border: '1px solid var(--border-hairline)',
-                        backgroundColor: 'var(--bg-page)',
-                        fontFamily:
-                          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        textAlign: 'center',
-                        color: 'var(--text-heading)',
-                        letterSpacing: '0.04em',
-                      }}
+                      className="og-auth-code"
+                      role="listitem"
                     >
-                      {code}
+                      <span
+                        className="og-auth-code__idx tabular-nums"
+                        aria-hidden="true"
+                      >
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="tabular-nums">{code}</span>
                     </div>
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <div className="og-auth-code-actions">
                   <Button
                     variant="secondary"
-                    size="sm"
+                    size="md"
+                    fullWidth
                     onClick={() => void handleCopyRecoveryCodes()}
                     icon={
                       copiedCodes ? (
@@ -683,7 +743,8 @@ export function AuthPage(): React.ReactElement {
                   </Button>
                   <Button
                     variant="secondary"
-                    size="sm"
+                    size="md"
+                    fullWidth
                     onClick={handleDownloadRecoveryCodes}
                     icon={<Download size={14} strokeWidth={1.75} />}
                   >
@@ -691,80 +752,53 @@ export function AuthPage(): React.ReactElement {
                   </Button>
                 </div>
 
-                <Button
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  loading={submitting}
-                  onClick={() => void handleConfirmSavedCodes()}
-                >
-                  {t('auth.recoveryCodesSaved')}
-                </Button>
-              </div>
+                <div className="og-auth-footer">
+                  {renderError()}
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    loading={submitting}
+                    onClick={() => void handleConfirmSavedCodes()}
+                  >
+                    {t('auth.recoveryCodesSaved')}
+                  </Button>
+                </div>
+              </>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                <Tabs
-                  fullWidth
-                  variant="pill"
-                  activeTab={activeTab}
-                  onChange={(id) => switchTab(id as AuthTab)}
-                  tabs={[
-                    { id: 'signin', label: t('auth.login') },
-                    { id: 'register', label: t('auth.register') },
-                    { id: 'recover', label: t('auth.recoverTab') },
-                  ]}
-                />
+              <>
+                {renderOffline()}
 
                 {activeTab === 'signin' ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                    <Tabs
-                      fullWidth
-                      variant="underline"
-                      activeTab={signInMethod}
-                      onChange={(id) => {
-                        setSignInMethod(id as SignInMethod);
-                        setError(null);
-                      }}
-                      tabs={[
-                        { id: 'password', label: t('auth.loginWithPassword') },
-                        { id: 'pin', label: t('auth.loginWithPin') },
-                      ]}
-                    />
-
+                  <>
                     <form
+                      className="og-auth-form"
                       onSubmit={handleSignInSubmit}
-                      style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+                      noValidate
                     >
-                      {signInMethod === 'password' ? (
-                        <>
-                          <Input
-                            label={t('auth.username')}
-                            value={signInLogin}
-                            onChange={(e) => setSignInLogin(e.target.value)}
-                            autoComplete="username"
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            required
-                          />
-                          <Input
-                            label={t('auth.password')}
-                            type="password"
-                            value={signInPassword}
-                            onChange={(e) => setSignInPassword(e.target.value)}
-                            autoComplete="current-password"
-                            required
-                          />
-                        </>
-                      ) : (
+                      {isPin ? (
                         <>
                           <Input
                             label={t('auth.familyCode')}
                             type={showPinFamilyCode ? 'text' : 'password'}
                             value={pinFamilyCode}
-                            onChange={(e) =>
-                              setPinFamilyCode(e.target.value.toUpperCase())
+                            onChange={(e) => {
+                              setFieldValue(
+                                'pinFamilyCode',
+                                e.target.value.toUpperCase(),
+                                setPinFamilyCode,
+                                'familyCode',
+                              );
+                              clearSignInNotice();
+                            }}
+                            onBlur={() =>
+                              touchField(
+                                'pinFamilyCode',
+                                pinFamilyCode,
+                                'familyCode',
+                              )
                             }
+                            error={fieldErrors.pinFamilyCode}
                             monospace
                             placeholder="••••••"
                             autoComplete="off"
@@ -782,12 +816,22 @@ export function AuthPage(): React.ReactElement {
                                     ? t('family.hideCode')
                                     : t('family.showCode')
                                 }
-                                onClick={() => setShowPinFamilyCode((prev) => !prev)}
+                                onClick={() =>
+                                  setShowPinFamilyCode((prev) => !prev)
+                                }
                               >
                                 {showPinFamilyCode ? (
-                                  <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
+                                  <EyeOff
+                                    size={15}
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                  />
                                 ) : (
-                                  <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+                                  <Eye
+                                    size={15}
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                  />
                                 )}
                               </button>
                             }
@@ -796,225 +840,477 @@ export function AuthPage(): React.ReactElement {
                           <Input
                             label={t('auth.displayName')}
                             value={pinDisplayName}
-                            onChange={(e) => setPinDisplayName(e.target.value)}
+                            onChange={(e) => {
+                              setFieldValue(
+                                'pinDisplayName',
+                                e.target.value,
+                                setPinDisplayName,
+                                'required',
+                              );
+                              clearSignInNotice();
+                            }}
+                            onBlur={() =>
+                              touchField(
+                                'pinDisplayName',
+                                pinDisplayName,
+                                'required',
+                              )
+                            }
+                            error={fieldErrors.pinDisplayName}
                             autoComplete="name"
                             enterKeyHint="next"
                             required
                           />
-                          <Input
+                          <RevealPasswordInput
                             label={t('auth.pin')}
-                            type="password"
+                            value={pinCode}
+                            onChange={(e) => {
+                              const next = e.target.value.replace(/[^0-9]/g, '');
+                              setFieldValue('pinCode', next, setPinCode, 'pin');
+                              clearSignInNotice();
+                            }}
+                            onBlur={() =>
+                              touchField('pinCode', pinCode, 'pin')
+                            }
+                            error={fieldErrors.pinCode}
                             inputMode="numeric"
+                            maxLength={6}
+                            monospace
                             autoComplete="current-password"
                             autoCorrect="off"
                             spellCheck={false}
                             enterKeyHint="done"
-                            maxLength={6}
-                            value={pinCode}
-                            onChange={(e) =>
-                              setPinCode(e.target.value.replace(/\D/g, ''))
+                            revealLabel={t('family.showCode')}
+                            hideLabel={t('family.hideCode')}
+                            required
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <Input
+                            label={t('auth.username')}
+                            value={signInLogin}
+                            onChange={(e) => {
+                              setFieldValue(
+                                'signInLogin',
+                                e.target.value,
+                                setSignInLogin,
+                                'login',
+                              );
+                              clearSignInNotice();
+                            }}
+                            onBlur={() =>
+                              touchField('signInLogin', signInLogin, 'login')
                             }
-                            monospace
-                            hint={copy.pinHint}
+                            error={fieldErrors.signInLogin}
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            enterKeyHint="next"
+                            labelHint={copy.loginHint}
+                            required
+                          />
+                          <RevealPasswordInput
+                            label={t('auth.password')}
+                            value={signInPassword}
+                            onChange={(e) => {
+                              setFieldValue(
+                                'signInPassword',
+                                e.target.value,
+                                setSignInPassword,
+                                'required',
+                              );
+                              clearSignInNotice();
+                            }}
+                            onBlur={() =>
+                              touchField(
+                                'signInPassword',
+                                signInPassword,
+                                'required',
+                              )
+                            }
+                            error={fieldErrors.signInPassword}
+                            autoComplete="current-password"
+                            enterKeyHint="done"
+                            revealLabel={t('auth.showPassword')}
+                            hideLabel={t('auth.hidePassword')}
                             required
                           />
                         </>
                       )}
 
-                      <TurnstileWidget
-                        onToken={setTurnstileToken}
-                        resetKey={turnstileResetKey}
-                      />
+                      <div className="og-auth-turnstile">
+                        <TurnstileWidget
+                          onToken={setTurnstileToken}
+                          resetKey={turnstileResetKey}
+                          size="flexible"
+                        />
+                      </div>
 
-                      {error ? (
-                        <p
-                          role="alert"
-                          style={{ fontSize: '13px', color: 'var(--sem-danger)' }}
-                        >
-                          {error}
-                        </p>
-                      ) : null}
-
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        size="lg"
-                        fullWidth
-                        loading={submitting}
-                      >
-                        {t('auth.login')}
-                      </Button>
+                      <div className="og-auth-footer">
+                        {canRestore ? (
+                          <div className="og-auth-restore" role="alert">
+                            <div className="og-auth-restore__text">
+                              <AlertCircle
+                                size={15}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {error ?? t('auth.familyPendingDeletion')}
+                              </span>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="lg"
+                              fullWidth
+                              loading={restoring}
+                              onClick={() => void handleRestoreFamily()}
+                              icon={<KeyRound size={15} strokeWidth={1.75} />}
+                            >
+                              {t('auth.restoreFamily')}
+                            </Button>
+                          </div>
+                        ) : (
+                          <>
+                            {renderError()}
+                            <Button
+                              type="submit"
+                              variant="primary"
+                              size="lg"
+                              fullWidth
+                              loading={submitting}
+                            >
+                              {t('auth.login')}
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </form>
-                  </div>
+
+                    <div className="og-auth-links">
+                      <button
+                        type="button"
+                        className="og-auth-link"
+                        onClick={toggleSignInMethod}
+                      >
+                        {isPin
+                          ? t('auth.switchToPassword')
+                          : t('auth.switchToPin')}
+                      </button>
+                      {!isPin ? (
+                        <button
+                          type="button"
+                          className="og-auth-link"
+                          onClick={() => switchTab('recover')}
+                        >
+                          {t('auth.forgotPassword')}
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="og-auth-switch">
+                      <button
+                        type="button"
+                        className="og-auth-link"
+                        onClick={() => switchTab('register')}
+                      >
+                        {t('auth.registerLink')}
+                      </button>
+                    </div>
+                  </>
                 ) : null}
 
                 {activeTab === 'register' ? (
-                  <form
-                    onSubmit={handleRegisterSubmit}
-                    style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
-                  >
-                    <Input
-                      label={t('auth.familyName')}
-                      value={familyName}
-                      onChange={(e) => setFamilyName(e.target.value)}
-                      autoComplete="organization"
-                      enterKeyHint="next"
-                      required
-                    />
-                    <Input
-                      label={t('auth.displayName')}
-                      value={ownerName}
-                      onChange={(e) => setOwnerName(e.target.value)}
-                      autoComplete="name"
-                      enterKeyHint="next"
-                      required
-                    />
-                    <Input
-                      label={t('auth.username')}
-                      value={ownerLogin}
-                      onChange={(e) => setOwnerLogin(e.target.value)}
-                      hint={copy.loginHint}
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      required
-                    />
-                    <Input
-                      label={t('auth.password')}
-                      type="password"
-                      value={ownerPassword}
-                      onChange={(e) => setOwnerPassword(e.target.value)}
-                      hint={copy.passwordHint}
-                      autoComplete="new-password"
-                      minLength={8}
-                      required
-                    />
-                    <Select
-                      label={t('family.language')}
-                      value={locale}
-                      onChange={(e) => setLocale(e.target.value as Locale)}
+                  <>
+                    <form
+                      className="og-auth-form"
+                      onSubmit={handleRegisterSubmit}
+                      noValidate
                     >
-                      <option value="uz">O&apos;zbek (Lotin)</option>
-                      <option value="ru">Русский</option>
-                      <option value="en">English</option>
-                    </Select>
+                      <Input
+                        label={t('auth.familyName')}
+                        value={familyName}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'familyName',
+                            e.target.value,
+                            setFamilyName,
+                            'required',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField('familyName', familyName, 'required')
+                        }
+                        error={fieldErrors.familyName}
+                        autoComplete="organization"
+                        enterKeyHint="next"
+                        required
+                      />
+                      <Input
+                        label={t('auth.displayName')}
+                        value={ownerName}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'ownerName',
+                            e.target.value,
+                            setOwnerName,
+                            'required',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField('ownerName', ownerName, 'required')
+                        }
+                        error={fieldErrors.ownerName}
+                        autoComplete="name"
+                        enterKeyHint="next"
+                        required
+                      />
+                      <Input
+                        label={t('auth.username')}
+                        value={ownerLogin}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'ownerLogin',
+                            e.target.value,
+                            setOwnerLogin,
+                            'login',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField('ownerLogin', ownerLogin, 'login')
+                        }
+                        error={fieldErrors.ownerLogin}
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        labelHint={copy.loginHint}
+                        required
+                      />
+                      <RevealPasswordInput
+                        label={t('auth.password')}
+                        value={ownerPassword}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'ownerPassword',
+                            e.target.value,
+                            setOwnerPassword,
+                            'newPassword',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField(
+                            'ownerPassword',
+                            ownerPassword,
+                            'newPassword',
+                          )
+                        }
+                        error={fieldErrors.ownerPassword}
+                        autoComplete="new-password"
+                        enterKeyHint="done"
+                        revealLabel={t('auth.showPassword')}
+                        hideLabel={t('auth.hidePassword')}
+                        required
+                      />
+                      {renderPasswordRule(ownerPassword)}
 
-                    <TurnstileWidget
-                      onToken={setTurnstileToken}
-                      resetKey={turnstileResetKey}
-                    />
+                      <div className="og-auth-turnstile">
+                        <TurnstileWidget
+                          onToken={setTurnstileToken}
+                          resetKey={turnstileResetKey}
+                          size="flexible"
+                        />
+                      </div>
 
-                    {error ? (
-                      <p
-                        role="alert"
-                        style={{ fontSize: '13px', color: 'var(--sem-danger)' }}
+                      <div className="og-auth-footer">
+                        {renderError()}
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="lg"
+                          fullWidth
+                          loading={submitting}
+                        >
+                          {t('auth.registerOwner')}
+                        </Button>
+                      </div>
+                    </form>
+                    <div className="og-auth-switch">
+                      <span>{t('auth.haveFamily')}</span>
+                      <button
+                        type="button"
+                        className="og-auth-link"
+                        onClick={() => switchTab('signin')}
                       >
-                        {error}
-                      </p>
-                    ) : null}
-
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="lg"
-                      fullWidth
-                      loading={submitting}
-                    >
-                      {t('auth.registerOwner')}
-                    </Button>
-                  </form>
+                        {t('auth.login')}
+                      </button>
+                    </div>
+                  </>
                 ) : null}
 
                 {activeTab === 'recover' ? (
-                  <form
-                    onSubmit={handleRecoverSubmit}
-                    style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
-                  >
-                    <Input
-                      label={t('auth.username')}
-                      value={recoverLogin}
-                      onChange={(e) => setRecoverLogin(e.target.value)}
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      required
-                    />
-                    <Input
-                      label={t('auth.recoveryCode')}
-                      type={showRecoveryCode ? 'text' : 'password'}
-                      value={recoveryCode}
-                      onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
-                      placeholder="••••-••••-••••-••••"
-                      monospace
-                      autoComplete="off"
-                      autoCapitalize="characters"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      enterKeyHint="next"
-                      rightSlot={
-                        <button
-                          type="button"
-                          className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
-                          aria-pressed={showRecoveryCode}
-                          aria-label={
-                            showRecoveryCode
-                              ? t('family.hideCode')
-                              : t('family.showCode')
-                          }
-                          onClick={() => setShowRecoveryCode((prev) => !prev)}
-                        >
-                          {showRecoveryCode ? (
-                            <EyeOff size={15} strokeWidth={1.75} aria-hidden="true" />
-                          ) : (
-                            <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
-                          )}
-                        </button>
-                      }
-                      required
-                    />
-                    <Input
-                      label={t('auth.newPassword')}
-                      type="password"
-                      value={recoverNewPassword}
-                      onChange={(e) => setRecoverNewPassword(e.target.value)}
-                      hint={copy.passwordHint}
-                      autoComplete="new-password"
-                      minLength={8}
-                      required
-                    />
-
-                    <TurnstileWidget
-                      onToken={setTurnstileToken}
-                      resetKey={turnstileResetKey}
-                    />
-
-                    {error ? (
-                      <p
-                        role="alert"
-                        style={{ fontSize: '13px', color: 'var(--sem-danger)' }}
-                      >
-                        {error}
-                      </p>
-                    ) : null}
-
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="lg"
-                      fullWidth
-                      loading={submitting}
+                  <>
+                    <form
+                      className="og-auth-form"
+                      onSubmit={handleRecoverSubmit}
+                      noValidate
                     >
-                      {t('auth.recoverOwner')}
-                    </Button>
-                  </form>
+                      <Input
+                        label={t('auth.username')}
+                        value={recoverLogin}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'recoverLogin',
+                            e.target.value,
+                            setRecoverLogin,
+                            'login',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField('recoverLogin', recoverLogin, 'login')
+                        }
+                        error={fieldErrors.recoverLogin}
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        labelHint={copy.loginHint}
+                        required
+                      />
+                      <Input
+                        label={t('auth.recoveryCode')}
+                        type={showRecoveryCode ? 'text' : 'password'}
+                        value={recoveryCode}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'recoveryCode',
+                            e.target.value.toUpperCase(),
+                            setRecoveryCode,
+                            'recoveryCode',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField(
+                            'recoveryCode',
+                            recoveryCode,
+                            'recoveryCode',
+                          )
+                        }
+                        error={fieldErrors.recoveryCode}
+                        monospace
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        rightSlot={
+                          <button
+                            type="button"
+                            className="og-icon-btn og-icon-btn--compact og-input__clear-btn"
+                            aria-pressed={showRecoveryCode}
+                            aria-label={
+                              showRecoveryCode
+                                ? t('family.hideCode')
+                                : t('family.showCode')
+                            }
+                            onClick={() =>
+                              setShowRecoveryCode((prev) => !prev)
+                            }
+                          >
+                            {showRecoveryCode ? (
+                              <EyeOff
+                                size={15}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Eye
+                                size={15}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </button>
+                        }
+                        required
+                      />
+                      <RevealPasswordInput
+                        label={t('auth.newPassword')}
+                        value={recoverNewPassword}
+                        onChange={(e) => {
+                          setFieldValue(
+                            'recoverNewPassword',
+                            e.target.value,
+                            setRecoverNewPassword,
+                            'newPassword',
+                          );
+                          setError(null);
+                        }}
+                        onBlur={() =>
+                          touchField(
+                            'recoverNewPassword',
+                            recoverNewPassword,
+                            'newPassword',
+                          )
+                        }
+                        error={fieldErrors.recoverNewPassword}
+                        autoComplete="new-password"
+                        enterKeyHint="done"
+                        revealLabel={t('auth.showPassword')}
+                        hideLabel={t('auth.hidePassword')}
+                        required
+                      />
+                      {renderPasswordRule(recoverNewPassword)}
+
+                      <div className="og-auth-turnstile">
+                        <TurnstileWidget
+                          onToken={setTurnstileToken}
+                          resetKey={turnstileResetKey}
+                          size="flexible"
+                        />
+                      </div>
+
+                      <div className="og-auth-footer">
+                        {renderError()}
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="lg"
+                          fullWidth
+                          loading={submitting}
+                        >
+                          {t('auth.recoverOwner')}
+                        </Button>
+                      </div>
+                    </form>
+                    <div className="og-auth-switch">
+                      <button
+                        type="button"
+                        className="og-auth-link"
+                        onClick={() => switchTab('signin')}
+                      >
+                        {t('auth.login')}
+                      </button>
+                    </div>
+                  </>
                 ) : null}
-              </div>
+              </>
             )}
-          </Card>
-        </section>
-      </main>
-    </div>
-  );
+          </section>
+        </main>
+      </div>
+    );
+  };
+
+  return renderAuthScreen();
 }

@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Plus,
   Target,
+  CalendarDays,
+  PiggyBank,
 } from 'lucide-react';
 import {
   computeMonthlySummary,
@@ -12,6 +14,11 @@ import {
   getPreviousMonthKey,
   type PacingStatus,
 } from '../../shared/analytics';
+import {
+  getOccurrencePendingStatus,
+  getOccurrencesForMonth,
+  type RecurringOccurrence,
+} from '../../shared/recurrence';
 import { formatMoney } from '../../shared/money';
 import type {
   Budget,
@@ -42,9 +49,11 @@ import {
   Button,
   Card,
   CategoryIcon,
+  Fact,
   EmptyState,
   type BadgeTone,
 } from '../components/ui';
+import { TransactionEntry } from '../components/transactions/TransactionEntry';
 import { useDisplayCurrency } from '../context/DisplayCurrencyContext';
 import { useSession } from '../context/SessionContext';
 import { localDb, type OilaviyLocalDb } from '../db/local-db';
@@ -232,13 +241,7 @@ export function DashboardPage({
   );
 
   const safeDailyDisplay = useMemo(() => {
-    if (!summary.overallBudget) {
-      return {
-        label: t('analytics.dailyAverage'),
-        amountText: formatMoney(dailyAvgDisplayMinor, effectiveCurrency, locale),
-        subText: t('dashboard.budgetPace'),
-      };
-    }
+    if (!summary.overallBudget) return null;
     const overall = summary.overallBudget;
     const converted = convertCurrencyMinor(
       overall.safeDailyAllowanceMinor,
@@ -249,54 +252,62 @@ export function DashboardPage({
     const targetCurrency = converted !== null ? effectiveCurrency : overall.budget.currency;
     const targetMinor =
       converted !== null ? converted : overall.safeDailyAllowanceMinor;
+    const leftMinor = convertCurrencyMinor(
+      overall.remainingMinor,
+      overall.budget.currency,
+      targetCurrency,
+      ratesMap,
+    );
     return {
       label: t('dashboard.safeDailyAllowance'),
       amountText: formatMoney(targetMinor, targetCurrency, locale),
-      subText: `${t('budgets.overallBudget')} · ${Math.round(overall.percentUsed)}%`,
+      leftLabel: t(overall.remainingMinor < 0 ? 'budgets.overspent' : 'dashboard.budgetLeft'),
+      leftText: formatMoney(Math.abs(leftMinor ?? overall.remainingMinor), targetCurrency, locale),
     };
-  }, [
-    dailyAvgDisplayMinor,
-    effectiveCurrency,
-    locale,
-    ratesMap,
-    summary.overallBudget,
-    t,
-  ]);
+  }, [effectiveCurrency, locale, ratesMap, summary.overallBudget, t]);
 
   const momDeltaBadge = formatExpenseMomDelta(summary.momExpenseDeltaPct);
 
   const upcomingBills = useMemo(() => {
     if (isOwnRestricted) return [];
-    const instanceByRec = new Map<string, RecurringInstance>();
+    const instanceByKey = new Map<string, RecurringInstance>();
     for (const inst of recurringInstances) {
       if (inst.periodKey !== currentMonthKey) continue;
-      const existing = instanceByRec.get(inst.recurringId);
+      const key = `${inst.recurringId}|${inst.periodKey}`;
+      const existing = instanceByKey.get(key);
       if (!existing || inst.updatedAt > existing.updatedAt) {
-        instanceByRec.set(inst.recurringId, inst);
+        instanceByKey.set(key, inst);
       }
     }
-
-    const order: Record<PendingBillStatus, number> = {
+    const order: Record<'overdue' | 'due_soon' | 'upcoming', number> = {
       overdue: 0,
       due_soon: 1,
       upcoming: 2,
     };
-
-    return recurringPayments
-      .filter((tpl) => tpl.isActive)
-      .filter((tpl) => {
-        const inst = instanceByRec.get(tpl.id);
-        return inst?.status !== 'paid' && inst?.status !== 'skipped';
-      })
-      .map((tpl) => ({
-        template: tpl,
-        status: getPendingRecurringStatus(tpl, currentMonthKey, todayIso),
-      }))
+    const bills: Array<{
+      key: string;
+      template: RecurringPayment;
+      occurrence: RecurringOccurrence;
+      status: 'overdue' | 'due_soon' | 'upcoming';
+    }> = [];
+    for (const template of recurringPayments.filter((tpl) => tpl.isActive)) {
+      for (const occurrence of getOccurrencesForMonth(template, currentMonthKey)) {
+        const instance = instanceByKey.get(`${template.id}|${occurrence.periodKey}`);
+        if (instance?.status === 'paid' || instance?.status === 'skipped') continue;
+        bills.push({
+          key: `${template.id}|${occurrence.periodKey}`,
+          template,
+          occurrence,
+          status: getOccurrencePendingStatus(occurrence.dueDate, todayIso),
+        });
+      }
+    }
+    return bills
       .sort((a, b) => {
         if (order[a.status] !== order[b.status]) {
           return order[a.status] - order[b.status];
         }
-        return a.template.dayOfMonth - b.template.dayOfMonth;
+        return a.occurrence.dueDate.localeCompare(b.occurrence.dueDate);
       })
       .slice(0, 4);
   }, [
@@ -420,18 +431,10 @@ export function DashboardPage({
       ) : null}
 
       {/* Compact Header — family & currency live cleanly in the left rail */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-        }}
-      >
+      <div className="og-lid">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
-          <h1 className="og-page-title">{formatMonth(currentMonthKey)}</h1>
-          <span className="og-page-meta">{t('nav.dashboard')}</span>
+          <h1 className="og-page-title">{t('nav.dashboard')}</h1>
+          <span className="og-page-meta">{formatMonth(currentMonthKey)}</span>
         </div>
 
         <Link
@@ -444,108 +447,135 @@ export function DashboardPage({
         </Link>
       </div>
 
-      {/* Hero KPI Strip (strict 4-col on desktop, 2x2 bento on mobile — zero orphan row) */}
-      <div data-testid="dashboard-kpi-strip" className="og-kpi-grid-4">
-        {/* 1. Total Income */}
-        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-            {t('dashboard.monthlyIncome')}
+      {/* KPI band — one surface, one question-appropriate hero, three borderless supporting stats */}
+      <section
+        data-testid="dashboard-kpi-strip"
+        className="og-kpi-band"
+        aria-label={t('nav.dashboard')}
+      >
+        <div className="og-kpi-hero">
+          <span className="og-kpi-label">
+            {summary.overallBudget && safeDailyDisplay
+              ? safeDailyDisplay.label
+              : t('dashboard.netBalance')}
           </span>
-          <div className="og-kpi-value og-kpi-figure tabular-nums">
-            {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
+          <div className="og-kpi-hero-value tabular-nums">
+            {summary.overallBudget && safeDailyDisplay
+              ? safeDailyDisplay.amountText
+              : formatMoney(netDisplayMinor, effectiveCurrency, locale)}
           </div>
-          <div className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            {savingsRatePct !== null
-              ? `${t('analytics.savingsRate')}: ${savingsRatePct}%`
-              : formatMonth(currentMonthKey)}
-          </div>
-        </Card>
 
-        {/* 2. Total Expense */}
-        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-            {t('dashboard.monthlyExpense')}
-          </span>
-          <div className="og-kpi-value og-kpi-figure tabular-nums">
-            {formatMoney(expenseDisplayMinor, effectiveCurrency, locale)}
+          {summary.overallBudget && safeDailyDisplay ? (
+            <>
+              {summary.overallBudget.safeDailyAllowanceMinor > 0 ? (
+                <p className="og-kpi-hero-caption">{t('dashboard.safeDailyHint')}</p>
+              ) : null}
+              <div className="og-kpi-hero-caption og-kpi-pair">
+                <span>{t('budgets.overallBudget')}</span>
+                <b>{`${Math.round(summary.overallBudget.percentUsed)}%`}</b>
+              </div>
+              <div
+                className="og-progress-track og-kpi-progress"
+                role="progressbar"
+                aria-label={t('budgets.overallBudget')}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(
+                  100,
+                  Math.max(0, Math.round(summary.overallBudget.percentUsed)),
+                )}
+              >
+                <div
+                  className="og-progress-fill"
+                  style={{
+                    transform: `scaleX(${Math.min(
+                      1,
+                      Math.max(0, summary.overallBudget.percentUsed / 100),
+                    )})`,
+                    backgroundColor:
+                      summary.overallBudget.pacingStatus === 'exceeded'
+                        ? 'var(--sem-danger)'
+                        : summary.overallBudget.pacingStatus === 'fast_pace'
+                          ? 'var(--sem-warning)'
+                          : 'var(--text-heading)',
+                  }}
+                />
+              </div>
+              <div className="og-kpi-hero-sub">
+                <span className="og-kpi-pair">
+                  <span>{safeDailyDisplay.leftLabel}</span>
+                  <b>{safeDailyDisplay.leftText}</b>
+                </span>
+                {momDeltaBadge ? (
+                  <Badge tone={momDeltaBadge.tone} size="sm">
+                    {momDeltaBadge.label} {t('analytics.vsPrevMonth')}
+                  </Badge>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="og-kpi-hero-caption">
+                {t('dashboard.monthlyNet')}
+              </div>
+              <div className="og-kpi-hero-sub og-kpi-hero-sub--start">
+                {momDeltaBadge ? (
+                  <Badge tone={momDeltaBadge.tone} size="sm">
+                    {momDeltaBadge.label} {t('analytics.vsPrevMonth')}
+                  </Badge>
+                ) : null}
+                <Link
+                  href="/planning?tab=budgets"
+                  className="og-inline-link"
+                >
+                  <span>{t('budgets.addBudget')}</span>
+                  <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                </Link>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className={`og-kpi-stats${summary.overallBudget ? ' og-kpi-stats--four' : ''}`}>
+          <div className="og-kpi-stat">
+            <span className="og-kpi-label">{t('dashboard.monthlyIncome')}</span>
+            <span className="og-kpi-stat-value og-kpi-stat-value--in tabular-nums">
+              {formatMoney(incomeDisplayMinor, effectiveCurrency, locale)}
+            </span>
           </div>
-          <div
-            className="tabular-nums"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              flexWrap: 'wrap',
-              fontSize: '12px',
-              color: 'var(--text-muted)',
-              minHeight: '20px',
-            }}
-          >
-            <span>
-              {summary.savingsDepositUzsMinor > 0 ? (
-                t('dashboard.ofWhichToGoals', {
+          <div className="og-kpi-stat">
+            <span className="og-kpi-label">{t('dashboard.monthlyExpense')}</span>
+            <span className="og-kpi-stat-value tabular-nums">
+              {formatMoney(expenseDisplayMinor, effectiveCurrency, locale)}
+            </span>
+            {summary.savingsDepositUzsMinor > 0 ? (
+              <span className="og-kpi-stat-caption tabular-nums">
+                {t('dashboard.ofWhichToGoals', {
                   amount: formatMoney(
                     savingsDepositDisplayMinor,
                     effectiveCurrency,
                     locale,
                   ),
-                })
-              ) : (
-                <>
-                  {t('analytics.dailyAverage')}:{' '}
-                  <span style={{ whiteSpace: 'nowrap' }}>
-                    {formatMoney(
-                      dailyAvgDisplayMinor,
-                      effectiveCurrency,
-                      locale,
-                    )}
-                  </span>
-                </>
-              )}
-            </span>
-            {momDeltaBadge ? (
-              <Badge tone={momDeltaBadge.tone} size="sm">
-                {momDeltaBadge.label} {t('analytics.vsPrevMonth')}
-              </Badge>
+                })}
+              </span>
             ) : null}
           </div>
-        </Card>
-
-        {/* 3. Net Remaining Balance */}
-        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-            {t('dashboard.netBalance')}
-          </span>
-          <div
-            className="og-kpi-value og-kpi-figure tabular-nums"
-            style={{
-              color:
-                summary.netBalanceUzsMinor < 0
-                  ? 'var(--sem-danger)'
-                  : 'var(--text-heading)',
-            }}
-          >
-            {formatMoney(netDisplayMinor, effectiveCurrency, locale)}
+          {summary.overallBudget ? (
+            <div className="og-kpi-stat">
+              <span className="og-kpi-label">{t('dashboard.netBalance')}</span>
+              <span className="og-kpi-stat-value tabular-nums">
+                {formatMoney(netDisplayMinor, effectiveCurrency, locale)}
+              </span>
+            </div>
+          ) : null}
+          <div className="og-kpi-stat">
+            <span className="og-kpi-label">{t('analytics.dailyAverage')}</span>
+            <span className="og-kpi-stat-value tabular-nums">
+              {formatMoney(dailyAvgDisplayMinor, effectiveCurrency, locale)}
+            </span>
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            {t('dashboard.monthlyNet')}
-          </div>
-        </Card>
-
-        {/* 4. Safe Daily Allowance */}
-        <Card padding="sm" className="og-kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-            {safeDailyDisplay.label}
-          </span>
-          <div className="og-kpi-value og-kpi-figure tabular-nums">
-            {safeDailyDisplay.amountText}
-          </div>
-          <div className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            {safeDailyDisplay.subText}
-          </div>
-        </Card>
-      </div>
+        </div>
+      </section>
 
       {/* Desktop 2-Column Command Workspace (Trend + Recent Ledger left, Attention Rail right) */}
       <div className={!isOwnRestricted ? 'og-command-grid' : undefined} style={isOwnRestricted ? { display: 'flex', flexDirection: 'column', gap: '20px' } : undefined}>
@@ -561,10 +591,12 @@ export function DashboardPage({
                 flexWrap: 'wrap',
               }}
             >
-              <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                {formatMonth(currentMonthKey)}
-              </span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <h2 className="og-subheading">{t('analytics.monthlyTrend')}</h2>
+                <span style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
+                  {t('analytics.chartSubtitle')}
+                </span>
+              </div>
             </div>
 
             <div className="og-chart-frame">
@@ -617,23 +649,25 @@ export function DashboardPage({
                 ))}
               </div>
             ) : recentTransactions.length === 0 ? (
-              <EmptyState
-                icon={<Plus size={20} strokeWidth={1.75} />}
-                title={t('dashboard.recentTransactions')}
-                description={t('dashboard.emptyState')}
-                action={
-                  onQuickAdd ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={onQuickAdd}
-                      icon={<Plus size={16} strokeWidth={1.75} />}
-                    >
-                      {t('tx.addTransaction')}
-                    </Button>
-                  ) : undefined
-                }
-              />
+              <div style={{ padding: '0 16px' }}>
+                <EmptyState
+                  icon={<Plus size={20} strokeWidth={1.75} />}
+                  title={t('dashboard.noRecentTransactions')}
+                  description={t('dashboard.emptyState')}
+                  action={
+                    onQuickAdd ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={onQuickAdd}
+                        icon={<Plus size={16} strokeWidth={1.75} />}
+                      >
+                        {t('tx.addTransaction')}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {recentTransactions.map((tx) => {
@@ -670,127 +704,19 @@ export function DashboardPage({
                         cursor: editable ? 'pointer' : 'default',
                       }}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '12px',
-                          minWidth: 0,
-                          flex: 1,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: '36px',
-                            height: '36px',
-                            borderRadius: '9999px',
-                            border: '1px solid var(--border-hairline)',
-                            backgroundColor: 'var(--bg-panel)',
-                            color: 'var(--text-heading)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <CategoryIcon name={cat?.icon} size={16} />
-                        </div>
-
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '2px',
-                            minWidth: 0,
-                            flex: 1,
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: '14px',
-                              fontWeight: 600,
-                              color: 'var(--text-heading)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {cat ? getCategoryLabel(cat) : t('tx.category')}
-                          </span>
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              fontSize: '12px',
-                              color: 'var(--text-muted)',
-                              minWidth: 0,
-                            }}
-                          >
-                            <span className="tabular-nums" style={{ flexShrink: 0 }}>
-                              {formatDate(tx.occurredOn)}
-                            </span>
-                            {tx.note ? (
-                              <span
-                                style={{
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                  minWidth: 0,
-                                }}
-                              >
-                                {tx.note}
-                              </span>
-                            ) : null}
-                            {!isOwnRestricted && member ? (
-                              <span
-                                style={{
-                                  flexShrink: 1,
-                                  maxWidth: '92px',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {member.displayName}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'flex-end',
-                          gap: '2px',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span
-                          className="tabular-nums"
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: 600,
-                            color:
-                              tx.type === 'income'
-                                ? 'var(--sem-positive)'
-                                : 'var(--text-heading)',
-                          }}
-                        >
-                          {tx.type === 'income' ? '+' : '-'}
-                          {formatMoney(tx.amountMinor, tx.currency, locale)}
-                        </span>
-                        {convertedMinor !== null ? (
-                          <span
-                            className="tabular-nums"
-                            style={{ fontSize: '11px', color: 'var(--text-muted)' }}
-                          >
-                            ≈ {formatMoney(convertedMinor, effectiveCurrency, locale)}
-                          </span>
-                        ) : null}
-                      </div>
+                      <TransactionEntry
+                        tx={tx}
+                        title={cat ? getCategoryLabel(cat) : t('tx.category')}
+                        iconName={cat?.icon}
+                        note={tx.note}
+                        memberName={isOwnRestricted ? null : member?.displayName}
+                        showDate
+                        converted={
+                          convertedMinor !== null
+                            ? { minor: convertedMinor, currency: effectiveCurrency }
+                            : null
+                        }
+                      />
                     </div>
                   );
                 })}
@@ -808,16 +734,9 @@ export function DashboardPage({
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
               {/* 1. Upcoming / Overdue Recurring Bills */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                  }}
-                >
-                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+              <div className="og-rail-group">
+                <div className="og-rail-group__head">
+                  <h2 className="og-subheading">
                     {t('dashboard.upcomingBills')}
                   </h2>
 
@@ -831,12 +750,12 @@ export function DashboardPage({
                 </div>
 
                 {upcomingBills.length === 0 ? (
-                  <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                  <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
                     {t('dashboard.allBillsSettled')}
                   </p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    {upcomingBills.map(({ template, status }, idx) => {
+                  <div className="og-mini-list">
+                    {upcomingBills.map(({ key, template, occurrence, status }) => {
                       const cat = categoryMap.get(template.categoryId);
                       const badgeTone: BadgeTone =
                         status === 'overdue'
@@ -852,90 +771,30 @@ export function DashboardPage({
                             : t('recurring.upcoming');
 
                       return (
-                        <div
-                          key={template.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '12px',
-                            padding: '8px 0',
-                            borderTop:
-                              idx > 0 ? '1px solid var(--border-hairline)' : undefined,
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              minWidth: 0,
-                            }}
-                          >
-                            <div
-                              style={{
-                                width: '30px',
-                                height: '30px',
-                                borderRadius: '9999px',
-                                border: '1px solid var(--border-hairline)',
-                                backgroundColor: 'var(--bg-panel)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
-                              }}
-                            >
-                              <CategoryIcon name={cat?.icon} size={14} />
-                            </div>
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '2px',
-                                minWidth: 0,
-                              }}
-                            >
-                              <span
-                                style={{
-                                  fontSize: '13px',
-                                  fontWeight: 600,
-                                  color: 'var(--text-heading)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {template.title}
-                              </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <Badge tone={badgeTone} size="sm" dot>
-                                  {badgeLabel}
-                                </Badge>
-                                <span
-                                  className="tabular-nums"
-                                  style={{ fontSize: '11px', color: 'var(--text-muted)' }}
-                                >
-                                  {t('recurring.dayBadge', { day: template.dayOfMonth })}
+                        <div key={key} className="og-mini">
+                          <div className="og-token og-token--sm og-token--out">
+                            <CategoryIcon name={cat?.icon} size={15} />
+                          </div>
+                          <div className="og-mini__main">
+                            <div className="og-entry__head">
+                              <span className="og-entry__name">{template.title}</span>
+                              <span className="og-entry__sum">
+                                <span className="og-sum">
+                                  {formatMoney(
+                                    template.expectedAmountMinor,
+                                    template.currency,
+                                    locale,
+                                  )}
                                 </span>
-                              </div>
+                              </span>
+                            </div>
+                            <div className="og-facts">
+                              <Fact icon={CalendarDays}>{formatDate(occurrence.dueDate)}</Fact>
+                              <Badge tone={badgeTone} size="sm" dot>
+                                {badgeLabel}
+                              </Badge>
                             </div>
                           </div>
-
-                          <span
-                            className="tabular-nums"
-                            style={{
-                              fontSize: '13px',
-                              fontWeight: 600,
-                              color: 'var(--text-heading)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {formatMoney(
-                              template.expectedAmountMinor,
-                              template.currency,
-                              locale,
-                            )}
-                          </span>
                         </div>
                       );
                     })}
@@ -943,19 +802,10 @@ export function DashboardPage({
                 )}
               </div>
 
-              <div style={{ borderTop: '1px solid var(--border-hairline)' }} />
-
               {/* 2. Budget Alerts */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                  }}
-                >
-                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+              <div className="og-rail-group">
+                <div className="og-rail-group__head">
+                  <h2 className="og-subheading">
                     {t('dashboard.budgetAlerts')}
                   </h2>
                   <Link
@@ -967,61 +817,38 @@ export function DashboardPage({
                 </div>
 
                 {budgetAlerts.length === 0 ? (
-                  <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                  <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
                     {hasAnyMonthBudgets
                       ? t('dashboard.allBudgetsOnTrack')
                       : t('budgets.noBudgets')}
                   </p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div className="og-mini-list">
                     {budgetAlerts.map((alert) => {
                       const meta = getPacingMeta(alert.status);
                       return (
-                        <div
-                          key={alert.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: '8px',
-                            padding: '8px 12px',
-                            borderRadius: 'var(--radius-inner)',
-                            border: '1px solid var(--border-hairline)',
-                            backgroundColor: 'var(--bg-panel)',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                        <div key={alert.id} className="og-mini">
+                          <div className="og-token og-token--sm og-token--out">
                             {alert.iconName ? (
                               <CategoryIcon name={alert.iconName} size={15} />
                             ) : (
                               <Target size={15} strokeWidth={1.75} aria-hidden="true" />
                             )}
-                            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                              <span
-                                style={{
-                                  fontSize: '13px',
-                                  fontWeight: 600,
-                                  color: 'var(--text-heading)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {alert.title}
-                              </span>
-                              <span
-                                className="tabular-nums"
-                                style={{ fontSize: '11px', color: 'var(--text-muted)' }}
-                              >
-                                {alert.spentText} / {alert.limitText}
+                          </div>
+                          <div className="og-mini__main">
+                            <div className="og-entry__head">
+                              <span className="og-entry__name">{alert.title}</span>
+                              <Badge tone={meta.tone} size="sm" dot>
+                                {t(meta.labelKey)} ({Math.round(alert.percentUsed)}%)
+                              </Badge>
+                            </div>
+                            <div className="og-mini__pair">
+                              <b>{alert.spentText}</b>
+                              <span>
+                                {t('budgets.limit')} {alert.limitText}
                               </span>
                             </div>
                           </div>
-
-                          <Badge tone={meta.tone} size="sm" dot>
-                            {t(meta.labelKey)} ({Math.round(alert.percentUsed)}%)
-                          </Badge>
                         </div>
                       );
                     })}
@@ -1029,19 +856,10 @@ export function DashboardPage({
                 )}
               </div>
 
-              <div style={{ borderTop: '1px solid var(--border-hairline)' }} />
-
               {/* 3. Active Savings Goals */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                  }}
-                >
-                  <h2 className="og-subheading" style={{ fontSize: '16px' }}>
+              <div className="og-rail-group">
+                <div className="og-rail-group__head">
+                  <h2 className="og-subheading">
                     {t('dashboard.activeGoals')}
                   </h2>
                   <Link
@@ -1053,11 +871,11 @@ export function DashboardPage({
                 </div>
 
                 {activeGoals.length === 0 ? (
-                  <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                  <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
                     {t('goals.noGoals')}
                   </p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div className="og-mini-list">
                     {activeGoals.map((goal) => {
                       const pct =
                         goal.targetAmountMinor > 0
@@ -1069,51 +887,36 @@ export function DashboardPage({
                             )
                           : 0;
                       return (
-                        <div
-                          key={goal.id}
-                          style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
-                        >
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              flexWrap: 'wrap',
-                              gap: '6px 8px',
-                              fontSize: '13px',
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontWeight: 500,
-                                color: 'var(--text-heading)',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {goal.title}
-                            </span>
-                            <span
-                              className="tabular-nums"
-                              style={{
-                                fontSize: '12px',
-                                color: 'var(--text-secondary)',
-                                flexShrink: 0,
-                              }}
-                            >
-                              {formatMoney(goal.currentAmountMinor, goal.currency, locale)} /{' '}
-                              {formatMoney(goal.targetAmountMinor, goal.currency, locale)} ({pct}%)
-                            </span>
+                        <div key={goal.id} className="og-mini">
+                          <div className="og-token og-token--sm og-token--in">
+                            <PiggyBank size={15} strokeWidth={1.75} aria-hidden="true" />
                           </div>
-                          <div className="og-progress-track og-progress-track--thin">
-                            <div
-                              className="og-progress-fill"
-                              style={{
-                                backgroundColor: 'var(--accent-editorial)',
-                                transform: `scaleX(${(pct / 100).toFixed(4)})`,
-                              }}
-                            />
+                          <div className="og-mini__main">
+                            <div className="og-entry__head">
+                              <span className="og-entry__name">{goal.title}</span>
+                              <span className="og-plan__percent">{`${pct}%`}</span>
+                            </div>
+                            <div className="og-progress-track og-progress-track--thin">
+                              <div
+                                className="og-progress-fill"
+                                style={{
+                                  backgroundColor: 'var(--sem-positive)',
+                                  transform: `scaleX(${(pct / 100).toFixed(4)})`,
+                                }}
+                              />
+                            </div>
+                            <div className="og-mini__pair">
+                              <b>{formatMoney(goal.currentAmountMinor, goal.currency, locale)}</b>
+                              <span>
+                                {t('dashboard.goalOf', {
+                                  amount: formatMoney(
+                                    goal.targetAmountMinor,
+                                    goal.currency,
+                                    locale,
+                                  ),
+                                })}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       );

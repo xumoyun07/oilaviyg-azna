@@ -16,7 +16,7 @@ import type {
   TransactionType,
 } from '../../../shared/types';
 import { useI18n } from '../../i18n/use-i18n';
-import { Card, EmptyState } from '../ui';
+import { Card, ChoiceGroup, EmptyState } from '../ui';
 
 /** Return today's local calendar date in `YYYY-MM-DD` format. */
 export function getTodayLocalIso(): string {
@@ -201,37 +201,13 @@ export function CurrencyPickerPills({
 }: CurrencyPickerPillsProps): React.ReactElement {
   const { t } = useI18n();
   return (
-    <div className="og-field og-field--full">
-      <span className="og-field__label">{label ?? t('tx.currency')}</span>
-      <div
-        role="group"
-        aria-label={label ?? t('tx.currency')}
-        className="og-currency-grid"
-      >
-        {SUPPORTED_CURRENCIES.map((cur) => {
-          const active = value === cur;
-          return (
-            <button
-              key={cur}
-              type="button"
-              className="og-pill-control tabular-nums"
-              aria-pressed={active}
-              disabled={disabled}
-              onClick={() => {
-                if (!disabled) onChange(cur);
-              }}
-              style={
-                disabled
-                  ? { opacity: active ? 0.75 : 0.45, cursor: 'not-allowed' }
-                  : undefined
-              }
-            >
-              {cur}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <ChoiceGroup<CurrencyCode>
+      label={label ?? t('tx.currency')}
+      value={value}
+      options={SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: code }))}
+      onChange={onChange}
+      disabled={disabled}
+    />
   );
 }
 
@@ -245,7 +221,7 @@ export interface ProgressBarProps {
 export function PlanningProgressBar({
   percent,
   label,
-  color = 'var(--accent-editorial)',
+  color = 'var(--text-heading)',
 }: ProgressBarProps): React.ReactElement {
   const clamped = Math.min(100, Math.max(0, percent));
   return (

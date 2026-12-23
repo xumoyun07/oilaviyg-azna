@@ -29,6 +29,7 @@ function makeTestEnv(d1: D1Database): WorkerEnv {
       fetch: async () => new Response('Not found', { status: 404 }),
     } as unknown as Fetcher,
     TURNSTILE_SECRET_KEY: 'test-bypass',
+    TURNSTILE_BYPASS_IN_TEST: 'true',
   };
 }
 

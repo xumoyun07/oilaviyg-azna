@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Copy, Pencil, Plus, Target, Trash2, Wallet } from 'lucide-react';
+import { Copy, Plus, Target, Wallet } from 'lucide-react';
 import {
   computeMonthlySummary,
   getPreviousMonthKey,
@@ -41,6 +41,7 @@ import {
   useToast,
   type BadgeTone,
 } from '../ui';
+import { PlanCard } from './PlanCard';
 import { CurrencyPickerPills } from './planning-helpers';
 
 export interface BudgetsTabProps {
@@ -104,179 +105,69 @@ function BudgetProgressCard({
   const { budget } = progress;
   const pacingTone = getPacingTone(progress.pacingStatus);
   const pacingLabel = t(getPacingLabelKey(progress.pacingStatus));
-  const fillWidthPct = Math.min(100, Math.max(0, progress.percentUsed));
   const elapsedMarkerPct = Math.min(100, Math.max(0, progress.elapsedMonthPct));
-  const roundedPercent = Math.round(progress.percentUsed);
   const isOver = progress.remainingMinor < 0;
 
+  const money = (minor: number): string => formatMoney(minor, budget.currency, locale);
+
   return (
-    <Card
-      variant={isOverall ? 'elevated' : 'bordered'}
-      padding="md"
-      data-testid={
-        isOverall ? 'overall-budget-card' : `budget-card-${budget.id}`
+    <PlanCard
+      testId={isOverall ? 'overall-budget-card' : `budget-card-${budget.id}`}
+      raised={isOverall}
+      title={title}
+      icon={
+        isOverall ? (
+          <Wallet size={18} strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <CategoryIcon name={iconName} size={18} />
+        )
       }
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '16px',
+      amount={{
+        label: isOver ? t('budgets.overspent') : t('budgets.remaining'),
+        value: money(Math.abs(progress.remainingMinor)),
+        tone: isOver ? 'danger' : undefined,
       }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: 'var(--radius-inner)',
-              border: '1px solid var(--border-hairline)',
-              backgroundColor: 'var(--bg-page)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--text-heading)',
-              flexShrink: 0,
-            }}
-          >
-            {isOverall ? (
-              <Wallet size={18} strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <CategoryIcon name={iconName} size={18} />
-            )}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  fontSize: isOverall ? '16px' : '15px',
-                  fontWeight: 600,
-                  color: 'var(--text-heading)',
-                }}
-              >
-                {title}
-              </span>
-              <Badge tone="neutral" size="sm">
-                {budget.currency}
-              </Badge>
-              <Badge tone={pacingTone} size="sm" dot>
-                {pacingLabel}
-              </Badge>
-            </div>
-            <div
-              className="tabular-nums"
-              style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
-            >
-              {t('budgets.spent')}:{' '}
-              <strong style={{ color: 'var(--text-heading)' }}>
-                {formatMoney(progress.spentMinor, budget.currency, locale)}
-              </strong>{' '}
-              / {formatMoney(progress.limitMinor, budget.currency, locale)} ({roundedPercent}%)
-            </div>
-          </div>
-        </div>
-
-        {canManage ? (
-          <div className="og-action-pair">
-            <button
-              type="button"
-              className="og-icon-btn"
-              onClick={() => onEdit(budget)}
-              aria-label={`${t('app.edit')}: ${title}`}
-              title={t('app.edit')}
-            >
-              <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="og-icon-btn"
-              onClick={() => onDelete(budget)}
-              aria-label={`${t('app.delete')}: ${title}`}
-              title={t('app.delete')}
-            >
-              <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
-      </div>
-
-      {/* Progress bar with elapsed-month marker tick (GPU-composited scaleX fill) */}
-      <div
-        style={{
-          position: 'relative',
-          height: '8px',
-        }}
-        role="progressbar"
-        aria-valuenow={roundedPercent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={title}
-      >
-        <div className="og-progress-track">
-          <div
-            className="og-progress-fill"
-            style={{
-              backgroundColor: getProgressFillColor(progress.pacingStatus),
-              transform: `scaleX(${(fillWidthPct / 100).toFixed(4)})`,
-            }}
+      badges={
+        <>
+          {budget.currency !== 'UZS' ? (
+            <Badge tone="neutral" size="sm">
+              {budget.currency}
+            </Badge>
+          ) : null}
+          <Badge tone={pacingTone} size="sm" dot>
+            {pacingLabel}
+          </Badge>
+        </>
+      }
+      progress={{
+        percent: progress.percentUsed,
+        color: getProgressFillColor(progress.pacingStatus),
+        marker: (
+          <span
+            className="og-plan__marker"
+            data-testid={`elapsed-marker-${budget.id}`}
+            title={t('budgets.elapsedMarker', {
+              pct: Math.round(progress.elapsedMonthPct),
+            })}
+            style={{ left: `${elapsedMarkerPct}%` }}
           />
-        </div>
-        <div
-          data-testid={`elapsed-marker-${budget.id}`}
-          title={t('budgets.elapsedMarker', {
-            pct: Math.round(progress.elapsedMonthPct),
-          })}
-          style={{
-            position: 'absolute',
-            left: `${elapsedMarkerPct}%`,
-            top: '-3px',
-            bottom: '-3px',
-            width: '2px',
-            transform: 'translateX(-1px)',
-            backgroundColor: 'var(--text-heading)',
-            borderRadius: '1px',
-          }}
-        />
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-          fontSize: '12px',
-          color: 'var(--text-secondary)',
-        }}
-      >
-        <span className="tabular-nums">
-          {isOver ? t('budgets.overspent') : t('budgets.remaining')}:{' '}
-          <strong
-            style={{
-              color: isOver ? 'var(--sem-danger)' : 'var(--text-heading)',
-            }}
-          >
-            {formatMoney(Math.abs(progress.remainingMinor), budget.currency, locale)}
-          </strong>
-        </span>
-        {!isPastMonth ? (
-          <span className="tabular-nums">
-            {t('budgets.safeDailyAllowance')}:{' '}
-            <strong style={{ color: 'var(--text-heading)' }}>
-              {formatMoney(progress.safeDailyAllowanceMinor, budget.currency, locale)}
-            </strong>
-          </span>
-        ) : null}
-      </div>
-    </Card>
+        ),
+      }}
+      ends={[
+        { label: t('budgets.spent'), value: money(progress.spentMinor) },
+        { label: t('budgets.limit'), value: money(progress.limitMinor) },
+      ]}
+      lines={[
+        isPastMonth || isOver
+          ? null
+          : {
+              label: t('budgets.safeDailyAllowance'),
+              value: money(progress.safeDailyAllowanceMinor),
+            },
+      ]}
+      onEdit={canManage ? () => onEdit(budget) : undefined}
+      onDelete={canManage ? () => onDelete(budget) : undefined}
+    />
   );
 }
 
@@ -578,28 +469,15 @@ export function BudgetsTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Section Header & Actions */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <h2 className="og-subheading">{t('budgets.title')}</h2>
-          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-            {formatMonth(monthKey)}
-          </span>
-        </div>
-
+      {/* The month is already named above, next to the arrows */}
+      <div className="og-plan-top">
+        <h2 className="og-subheading">{t('budgets.title')}</h2>
         {canManage ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <>
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
+              className="og-plan-top__extra"
               loading={isCopying}
               disabled={!liveData}
               onClick={() => void handleCopyFromPrevMonth()}
@@ -608,15 +486,17 @@ export function BudgetsTab({
               {t('budgets.copyFromPrevMonth')}
             </Button>
             <Button
+              aria-label={t('budgets.addLimit')}
               variant="secondary"
               size="sm"
               disabled={!liveData}
               onClick={openCreateModal}
               icon={<Plus size={16} strokeWidth={1.75} />}
             >
-              {t('budgets.addLimit')}
+              <span className="og-plan-top__long">{t('budgets.addLimit')}</span>
+              <span className="og-plan-top__short">{t('app.add')}</span>
             </Button>
-          </div>
+          </>
         ) : null}
       </div>
 
@@ -643,25 +523,22 @@ export function BudgetsTab({
           ))}
         </div>
       ) : !hasAnyBudgets ? (
-        <Card padding="lg">
-          <EmptyState
-            icon={<Target size={20} strokeWidth={1.75} />}
-            title={t('budgets.noBudgets')}
-            description={t('budgets.noBudgetsDescription')}
-            action={
-              canManage ? (
-                <Button
-                  variant="secondary"
-                  disabled={!liveData}
-                  onClick={openCreateModal}
-                  icon={<Plus size={16} strokeWidth={1.75} />}
-                >
-                  {t('budgets.addLimit')}
-                </Button>
-              ) : undefined
-            }
-          />
-        </Card>
+        <EmptyState
+          icon={<Target size={20} strokeWidth={1.75} />}
+          title={t('budgets.noBudgets')}
+          description={t('budgets.noBudgetsDescription')}
+          action={
+            canManage ? (
+              <Button
+                variant="secondary"
+                onClick={openCreateModal}
+                icon={<Plus size={16} strokeWidth={1.75} />}
+              >
+                {t('budgets.addLimit')}
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {(() => {
@@ -698,7 +575,7 @@ export function BudgetsTab({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))',
                   gap: '12px',
                 }}
               >
@@ -792,7 +669,7 @@ export function BudgetsTab({
               setAmountInput(e.target.value);
               if (formError) setFormError(null);
             }}
-            placeholder={currency === 'UZS' ? '1500000' : '500'}
+            placeholder={currency === 'UZS' ? '1 500 000' : '500'}
             inputMode="decimal"
             enterKeyHint="done"
             tabular

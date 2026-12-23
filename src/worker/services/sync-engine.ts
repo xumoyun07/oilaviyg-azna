@@ -28,12 +28,21 @@ import type {
   TransactionType,
 } from '../../shared/types';
 import { convertMinorToUzs } from '../../shared/money';
+import {
+  getRecurringDayOfWeek,
+  getRecurringMonthOfYear,
+  isValidIsoDateString,
+  isValidRecurringPeriodKey,
+} from '../../shared/recurrence';
 import type { DrizzleD1 } from '../db/client';
 import {
   budgets,
+  cbuExchangeRates,
   categories,
   debtPayments,
   debts,
+  familyExchangeRateOverrides,
+  type ForeignCurrencyCode,
   goalContributions,
   members,
   recurringInstances,
@@ -44,6 +53,7 @@ import {
 } from '../db/schema';
 import type { SessionContextData } from '../env';
 import { serializeMember } from '../middleware/auth';
+import { isValidLocale, isValidTheme, isValidViewScope } from '../lib/validation';
 import { getEffectiveFamilyRates } from './rates';
 
 export const MAX_SYNC_PUSH_OPS = 25;
@@ -75,6 +85,7 @@ type RecurringPaymentRow = typeof recurringPayments.$inferSelect;
 type RecurringInstanceRow = typeof recurringInstances.$inferSelect;
 type SavingsGoalRow = typeof savingsGoals.$inferSelect;
 type GoalContributionRow = typeof goalContributions.$inferSelect;
+type RateOverrideRow = typeof familyExchangeRateOverrides.$inferSelect;
 
 const VALID_ENTITY_TYPES = new Set<SyncEntityType>([
   'category',
@@ -86,9 +97,13 @@ const VALID_ENTITY_TYPES = new Set<SyncEntityType>([
   'recurring_instance',
   'savings_goal',
   'goal_contribution',
+  'member_preferences',
+  'member_role',
+  'rate_override',
 ]);
 
 const VALID_CURRENCIES = new Set<CurrencyCode>(['UZS', 'USD', 'RUB', 'EUR']);
+const VALID_FOREIGN_CURRENCIES = new Set<ForeignCurrencyCode>(['USD', 'RUB', 'EUR']);
 const VALID_TX_TYPES = new Set<TransactionType>(['expense', 'income']);
 const VALID_PAYMENT_METHODS = new Set<PaymentMethod>(['cash', 'card']);
 const VALID_SOURCE_TYPES = new Set<TransactionSourceType>([
@@ -148,10 +163,8 @@ function isValidMonthKey(value: unknown): value is string {
 
 function isValidPeriodKey(value: unknown): value is string {
   return (
-    typeof value === 'string' &&
-    (/^\d{4}-\d{2}$/.test(value) ||
-      /^\d{4}-\d{2}-\d{2}$/.test(value) ||
-      /^\d{4}-W\d{2}$/.test(value))
+    isValidRecurringPeriodKey(value) ||
+    (typeof value === 'string' && isValidDateString(value))
   );
 }
 
@@ -259,9 +272,34 @@ function canMemberAccessRecord(
   session: SessionContextData,
   entityType: SyncEntityType,
   action: 'upsert' | 'delete',
+  entityId: string,
   existingMemberId: string | null,
   payload: Record<string, unknown>,
 ): { allowed: true } | { allowed: false; reason: string } {
+  if (entityType === 'member_preferences') {
+    if (action !== 'upsert') {
+      return { allowed: false, reason: 'Forbidden for current role and view scope' };
+    }
+    if (entityId !== session.memberId) {
+      return { allowed: false, reason: 'Cannot modify another member preferences' };
+    }
+    if (existingMemberId !== null && existingMemberId !== session.memberId) {
+      return { allowed: false, reason: 'Cannot modify another member preferences' };
+    }
+    if (payload.memberId !== undefined && payload.memberId !== session.memberId) {
+      return { allowed: false, reason: 'Cannot assign preferences to another member' };
+    }
+    return { allowed: true };
+  }
+
+  if (
+    (entityType === 'member_role' || entityType === 'rate_override') &&
+    session.role !== 'owner' &&
+    session.role !== 'admin'
+  ) {
+    return { allowed: false, reason: 'Forbidden for member role' };
+  }
+
   if (session.role === 'owner' || session.role === 'admin') {
     return { allowed: true };
   }
@@ -349,6 +387,9 @@ interface PrefetchCaches {
   recurringInstancesById: Map<string, RecurringInstanceRow>;
   savingsGoalsById: Map<string, SavingsGoalRow>;
   goalContributionsById: Map<string, GoalContributionRow>;
+  rateOverridesByCurrency: Map<string, RateOverrideRow>;
+  debtPaidTotals: Map<string, number>;
+  goalBalances: Map<string, number>;
   debtsWithChildPayments: Set<string>;
   goalsWithChildContribs: Set<string>;
   maxFamilyCursorMs: number;
@@ -370,6 +411,9 @@ async function prefetchBatchState(
     recurring_instance: new Set(),
     savings_goal: new Set(),
     goal_contribution: new Set(),
+    member_preferences: new Set(),
+    member_role: new Set(),
+    rate_override: new Set(),
   };
 
   const referencedMemberIds = new Set<string>();
@@ -411,6 +455,8 @@ async function prefetchBatchState(
     ...referencedRecurringIds,
   ]);
   const allGoalIds = new Set([...entityIdsByType.savings_goal, ...referencedGoalIds]);
+  for (const id of entityIdsByType.member_preferences) referencedMemberIds.add(id);
+  for (const id of entityIdsByType.member_role) referencedMemberIds.add(id);
 
   const [
     latestProcessedRows,
@@ -428,6 +474,9 @@ async function prefetchBatchState(
     goalContributionRows,
     childPaymentDebtRows,
     childContribGoalRows,
+    rateOverrideRows,
+    debtTotalsRows,
+    goalBalanceRows,
   ] = await Promise.all([
     db
       .select({ processedAt: syncProcessedOps.processedAt })
@@ -533,6 +582,52 @@ async function prefetchBatchState(
             ),
           )
       : Promise.resolve([]),
+    entityIdsByType.rate_override.size > 0
+      ? db
+          .select()
+          .from(familyExchangeRateOverrides)
+          .where(
+            and(
+              eq(familyExchangeRateOverrides.familyId, familyId),
+              inArray(
+                familyExchangeRateOverrides.currency,
+                [...entityIdsByType.rate_override] as ForeignCurrencyCode[],
+              ),
+            ),
+          )
+      : Promise.resolve([]),
+    allDebtIds.size > 0
+      ? db
+          .select({
+            debtId: debtPayments.debtId,
+            total: sql<number>`COALESCE(SUM(${debtPayments.appliedParentAmountMinor}), 0)`,
+          })
+          .from(debtPayments)
+          .where(
+            and(
+              eq(debtPayments.familyId, familyId),
+              inArray(debtPayments.debtId, [...allDebtIds]),
+              isNull(debtPayments.deletedAt),
+            ),
+          )
+          .groupBy(debtPayments.debtId)
+      : Promise.resolve([]),
+    allGoalIds.size > 0
+      ? db
+          .select({
+            goalId: goalContributions.goalId,
+            balance: sql<number>`COALESCE(SUM(CASE WHEN ${goalContributions.direction} = 'deposit' THEN ${goalContributions.appliedParentAmountMinor} ELSE -${goalContributions.appliedParentAmountMinor} END), 0)`,
+          })
+          .from(goalContributions)
+          .where(
+            and(
+              eq(goalContributions.familyId, familyId),
+              inArray(goalContributions.goalId, [...allGoalIds]),
+              isNull(goalContributions.deletedAt),
+            ),
+          )
+          .groupBy(goalContributions.goalId)
+      : Promise.resolve([]),
   ]);
 
   let maxFamilyCursorMs = 0;
@@ -632,6 +727,24 @@ async function prefetchBatchState(
     for (const row of extraGoalContribs) goalContributionsById.set(row.id, row);
   }
 
+  const rateOverridesByCurrency = new Map<string, RateOverrideRow>();
+  for (const row of rateOverrideRows) {
+    rateOverridesByCurrency.set(row.currency, row);
+    if (row.familyId === familyId) {
+      maxFamilyCursorMs = maxTimestampMs(maxFamilyCursorMs, row.serverUpdatedAt);
+    }
+  }
+  const debtPaidTotals = new Map<string, number>();
+  for (const row of debtTotalsRows) {
+    const total = Number(row.total);
+    debtPaidTotals.set(row.debtId, Number.isFinite(total) ? total : 0);
+  }
+  const goalBalances = new Map<string, number>();
+  for (const row of goalBalanceRows) {
+    const balance = Number(row.balance);
+    goalBalances.set(row.goalId, Number.isFinite(balance) ? balance : 0);
+  }
+
   return {
     processedOpsById,
     membersById,
@@ -644,6 +757,9 @@ async function prefetchBatchState(
     recurringInstancesById,
     savingsGoalsById: indexById(savingsGoalRows),
     goalContributionsById,
+    rateOverridesByCurrency,
+    debtPaidTotals,
+    goalBalances,
     debtsWithChildPayments: new Set(childPaymentDebtRows.map((r) => r.debtId)),
     goalsWithChildContribs: new Set(childContribGoalRows.map((r) => r.goalId)),
     maxFamilyCursorMs,
@@ -677,35 +793,40 @@ function getExistingFromCache(
   caches: PrefetchCaches,
   entityType: SyncEntityType,
   entityId: string,
-): { familyId: string; updatedAt: string; ownerMemberId: string | null } | null {
+): {
+  familyId: string;
+  updatedAt: string;
+  serverUpdatedAt: string;
+  ownerMemberId: string | null;
+} | null {
   switch (entityType) {
     case 'category': {
       const r = caches.categoriesById.get(entityId);
-      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: null } : null;
+      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: null } : null;
     }
     case 'transaction': {
       const r = caches.transactionsById.get(entityId);
       return r
-        ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: r.memberId }
+        ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: r.memberId }
         : null;
     }
     case 'budget': {
       const r = caches.budgetsById.get(entityId);
-      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: null } : null;
+      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: null } : null;
     }
     case 'debt': {
       const r = caches.debtsById.get(entityId);
-      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: null } : null;
+      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: null } : null;
     }
     case 'debt_payment': {
       const r = caches.debtPaymentsById.get(entityId);
       return r
-        ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: r.memberId }
+        ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: r.memberId }
         : null;
     }
     case 'recurring_payment': {
       const r = caches.recurringPaymentsById.get(entityId);
-      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: null } : null;
+      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: null } : null;
     }
     case 'recurring_instance': {
       const r = caches.recurringInstancesById.get(entityId);
@@ -713,18 +834,42 @@ function getExistingFromCache(
         ? {
             familyId: r.familyId,
             updatedAt: r.updatedAt,
+            serverUpdatedAt: r.serverUpdatedAt,
             ownerMemberId: r.paidByMemberId,
           }
         : null;
     }
     case 'savings_goal': {
       const r = caches.savingsGoalsById.get(entityId);
-      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: null } : null;
+      return r ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: null } : null;
     }
     case 'goal_contribution': {
       const r = caches.goalContributionsById.get(entityId);
       return r
-        ? { familyId: r.familyId, updatedAt: r.updatedAt, ownerMemberId: r.memberId }
+        ? { familyId: r.familyId, updatedAt: r.updatedAt, serverUpdatedAt: r.serverUpdatedAt, ownerMemberId: r.memberId }
+        : null;
+    }
+    case 'member_preferences':
+    case 'member_role': {
+      const r = caches.membersById.get(entityId);
+      return r
+        ? {
+            familyId: r.familyId,
+            updatedAt: r.updatedAt,
+            serverUpdatedAt: r.serverUpdatedAt,
+            ownerMemberId: r.id,
+          }
+        : null;
+    }
+    case 'rate_override': {
+      const r = caches.rateOverridesByCurrency.get(entityId);
+      return r
+        ? {
+            familyId: r.familyId,
+            updatedAt: r.updatedAt,
+            serverUpdatedAt: r.serverUpdatedAt,
+            ownerMemberId: null,
+          }
         : null;
     }
   }
@@ -733,6 +878,7 @@ function getExistingFromCache(
 interface MutationContext {
   db: DrizzleD1;
   caches: PrefetchCaches;
+  session: SessionContextData;
   familyId: string;
   entityId: string;
   payload: Record<string, unknown>;
@@ -797,6 +943,13 @@ function buildSoftDeleteStatement(
     case 'debt_payment': {
       const existing = caches.debtPaymentsById.get(entityId)!;
       caches.debtPaymentsById.set(entityId, { ...existing, ...patch });
+      if (existing.deletedAt === null) {
+        const current = caches.debtPaidTotals.get(existing.debtId) ?? 0;
+        caches.debtPaidTotals.set(
+          existing.debtId,
+          Math.max(0, current - existing.appliedParentAmountMinor),
+        );
+      }
       affectedDebtIds.add(existing.debtId);
       return db
         .update(debtPayments)
@@ -840,6 +993,14 @@ function buildSoftDeleteStatement(
     case 'goal_contribution': {
       const existing = caches.goalContributionsById.get(entityId)!;
       caches.goalContributionsById.set(entityId, { ...existing, ...patch });
+      if (existing.deletedAt === null) {
+        const signed =
+          existing.direction === 'deposit'
+            ? existing.appliedParentAmountMinor
+            : -existing.appliedParentAmountMinor;
+        const current = caches.goalBalances.get(existing.goalId) ?? 0;
+        caches.goalBalances.set(existing.goalId, Math.max(0, current - signed));
+      }
       affectedGoalIds.add(existing.goalId);
       goalIdsTouchedByContrib.add(existing.goalId);
       return db
@@ -852,6 +1013,22 @@ function buildSoftDeleteStatement(
           ),
         );
     }
+    case 'rate_override': {
+      const existing = caches.rateOverridesByCurrency.get(entityId)!;
+      caches.rateOverridesByCurrency.set(entityId, { ...existing, ...patch });
+      return db
+        .update(familyExchangeRateOverrides)
+        .set(patch)
+        .where(
+          and(
+            eq(familyExchangeRateOverrides.familyId, familyId),
+            eq(familyExchangeRateOverrides.currency, existing.currency),
+          ),
+        );
+    }
+    case 'member_preferences':
+    case 'member_role':
+      throw new Error('Unsupported soft delete for member sync entity');
   }
 }
 
@@ -1166,8 +1343,15 @@ function upsertDebt(ctx: MutationContext): UpsertBuildResult {
       reason: 'Cannot change currency after payments or contributions exist',
     };
   }
+  const paidTotal = caches.debtPaidTotals.get(entityId) ?? existing?.paidAmountMinor ?? 0;
+  if (payload.totalAmountMinor < paidTotal) {
+    return {
+      ok: false,
+      reason: 'totalAmountMinor cannot be less than already paid amount',
+    };
+  }
   const paidAmountMinor = hasChildPayments
-    ? (existing?.paidAmountMinor ?? 0)
+    ? paidTotal
     : (payload.paidAmountMinor ?? existing?.paidAmountMinor ?? 0);
   const status: DebtStatus =
     paidAmountMinor >= payload.totalAmountMinor
@@ -1275,6 +1459,21 @@ function upsertDebtPayment(ctx: MutationContext): UpsertBuildResult {
   const noteRes = parseOptionalNullableString(payload.note, 2000);
   if (!noteRes.ok) return { ok: false, reason: 'Invalid note' };
 
+  const debt = caches.debtsById.get(payload.debtId);
+  if (!debt || debt.familyId !== familyId || debt.deletedAt !== null) {
+    return { ok: false, reason: GENERIC_CONFLICT_REASON };
+  }
+  if (existing && existing.debtId !== payload.debtId) {
+    return { ok: false, reason: 'Cannot move a payment to another debt' };
+  }
+  const currentPaidTotal = caches.debtPaidTotals.get(payload.debtId) ?? 0;
+  const previousApplied =
+    existing && existing.deletedAt === null ? existing.appliedParentAmountMinor : 0;
+  const nextApplied = ts.deletedAt === null ? payload.appliedParentAmountMinor : 0;
+  if (currentPaidTotal - previousApplied + nextApplied > debt.totalAmountMinor) {
+    return { ok: false, reason: 'Payment exceeds remaining debt amount' };
+  }
+
   const row: DebtPaymentRow = {
     id: entityId,
     familyId,
@@ -1294,6 +1493,10 @@ function upsertDebtPayment(ctx: MutationContext): UpsertBuildResult {
   };
   caches.debtPaymentsById.set(entityId, row);
   caches.debtsWithChildPayments.add(row.debtId);
+  caches.debtPaidTotals.set(
+    row.debtId,
+    currentPaidTotal - previousApplied + nextApplied,
+  );
   affectedDebtIds.add(row.debtId);
   if (existing && existing.debtId !== row.debtId) {
     affectedDebtIds.add(existing.debtId);
@@ -1355,6 +1558,56 @@ function upsertRecurringPayment(ctx: MutationContext): UpsertBuildResult {
   const isActive = payload.isActive === undefined ? true : payload.isActive;
   if (typeof isActive !== 'boolean') return { ok: false, reason: 'Invalid isActive flag' };
 
+  let startDate: string;
+  if (payload.startDate === undefined) {
+    startDate = existing?.startDate ?? '1970-01-01';
+  } else {
+    if (typeof payload.startDate !== 'string' || !isValidIsoDateString(payload.startDate)) {
+      return { ok: false, reason: 'Invalid startDate' };
+    }
+    startDate = payload.startDate;
+  }
+
+  let dayOfWeek: number | null = existing?.dayOfWeek ?? null;
+  if (payload.dayOfWeek !== undefined) {
+    if (payload.dayOfWeek === null) {
+      dayOfWeek = null;
+    } else if (
+      typeof payload.dayOfWeek !== 'number' ||
+      !Number.isInteger(payload.dayOfWeek) ||
+      payload.dayOfWeek < 1 ||
+      payload.dayOfWeek > 7
+    ) {
+      return { ok: false, reason: 'dayOfWeek must be between 1 and 7' };
+    } else {
+      dayOfWeek = payload.dayOfWeek;
+    }
+  }
+
+  let monthOfYear: number | null = existing?.monthOfYear ?? null;
+  if (payload.monthOfYear !== undefined) {
+    if (payload.monthOfYear === null) {
+      monthOfYear = null;
+    } else if (
+      typeof payload.monthOfYear !== 'number' ||
+      !Number.isInteger(payload.monthOfYear) ||
+      payload.monthOfYear < 1 ||
+      payload.monthOfYear > 12
+    ) {
+      return { ok: false, reason: 'monthOfYear must be between 1 and 12' };
+    } else {
+      monthOfYear = payload.monthOfYear;
+    }
+  }
+
+  const frequency = payload.frequency as RecurringFrequency;
+  if (frequency === 'weekly' && dayOfWeek === null) {
+    dayOfWeek = getRecurringDayOfWeek({ startDate, dayOfWeek: null });
+  }
+  if (frequency === 'yearly' && monthOfYear === null) {
+    monthOfYear = getRecurringMonthOfYear({ startDate, monthOfYear: null });
+  }
+
   const row: RecurringPaymentRow = {
     id: entityId,
     familyId,
@@ -1362,8 +1615,11 @@ function upsertRecurringPayment(ctx: MutationContext): UpsertBuildResult {
     categoryId: payload.categoryId,
     expectedAmountMinor: payload.expectedAmountMinor,
     currency: payload.currency,
-    frequency: payload.frequency as RecurringFrequency,
+    frequency,
     dayOfMonth: payload.dayOfMonth,
+    startDate,
+    dayOfWeek,
+    monthOfYear,
     isActive,
     createdAt: ts.createdAt,
     updatedAt: incomingUpdatedAt,
@@ -1382,6 +1638,9 @@ function upsertRecurringPayment(ctx: MutationContext): UpsertBuildResult {
           currency: row.currency,
           frequency: row.frequency,
           dayOfMonth: row.dayOfMonth,
+          startDate: row.startDate,
+          dayOfWeek: row.dayOfWeek,
+          monthOfYear: row.monthOfYear,
           isActive: row.isActive,
           updatedAt: row.updatedAt,
           serverUpdatedAt: row.serverUpdatedAt,
@@ -1643,6 +1902,32 @@ function upsertGoalContribution(ctx: MutationContext): UpsertBuildResult {
   const noteRes = parseOptionalNullableString(payload.note, 2000);
   if (!noteRes.ok) return { ok: false, reason: 'Invalid note' };
 
+  const goal = caches.savingsGoalsById.get(payload.goalId);
+  if (!goal || goal.familyId !== familyId || goal.deletedAt !== null) {
+    return { ok: false, reason: GENERIC_CONFLICT_REASON };
+  }
+  if (existing && existing.goalId !== payload.goalId) {
+    return { ok: false, reason: 'Cannot move a contribution to another goal' };
+  }
+  const currentBalance = caches.goalBalances.get(payload.goalId) ?? 0;
+  const previousSigned =
+    existing && existing.deletedAt === null
+      ? existing.direction === 'deposit'
+        ? existing.appliedParentAmountMinor
+        : -existing.appliedParentAmountMinor
+      : 0;
+  const nextDirection = payload.direction as GoalContributionDirection;
+  const nextSigned =
+    ts.deletedAt === null
+      ? nextDirection === 'deposit'
+        ? payload.appliedParentAmountMinor
+        : -payload.appliedParentAmountMinor
+      : 0;
+  const nextBalance = currentBalance - previousSigned + nextSigned;
+  if (nextBalance < 0) {
+    return { ok: false, reason: 'Withdrawal exceeds goal balance' };
+  }
+
   const row: GoalContributionRow = {
     id: entityId,
     familyId,
@@ -1663,6 +1948,7 @@ function upsertGoalContribution(ctx: MutationContext): UpsertBuildResult {
   };
   caches.goalContributionsById.set(entityId, row);
   caches.goalsWithChildContribs.add(row.goalId);
+  caches.goalBalances.set(row.goalId, nextBalance);
   affectedGoalIds.add(row.goalId);
   goalIdsTouchedByContrib.add(row.goalId);
   if (existing && existing.goalId !== row.goalId) {
@@ -1698,6 +1984,121 @@ function upsertGoalContribution(ctx: MutationContext): UpsertBuildResult {
   return { ok: true, statement };
 }
 
+
+function upsertMemberPreferences(ctx: MutationContext): UpsertBuildResult {
+  const { db, caches, session, familyId, entityId, payload, incomingUpdatedAt, serverUpdatedAt } = ctx;
+  const existing = caches.membersById.get(entityId);
+  if (!existing || existing.familyId !== familyId || existing.deletedAt !== null || !existing.isActive) {
+    return { ok: false, reason: GENERIC_CONFLICT_REASON };
+  }
+  if (entityId !== session.memberId) {
+    return { ok: false, reason: 'Cannot modify another member preferences' };
+  }
+  const language = payload.language === undefined ? existing.language : payload.language;
+  if (!isValidLocale(language)) return { ok: false, reason: 'Invalid language' };
+  const theme = payload.theme === undefined ? existing.theme : payload.theme;
+  if (!isValidTheme(theme)) return { ok: false, reason: 'Invalid theme' };
+  const row = {
+    ...existing,
+    language,
+    theme,
+    updatedAt: incomingUpdatedAt,
+    serverUpdatedAt,
+  };
+  caches.membersById.set(entityId, row);
+  const statement = db
+    .update(members)
+    .set({
+      language: row.language,
+      theme: row.theme,
+      updatedAt: row.updatedAt,
+      serverUpdatedAt: row.serverUpdatedAt,
+    })
+    .where(and(eq(members.id, entityId), eq(members.familyId, familyId)));
+  return { ok: true, statement };
+}
+
+function upsertMemberRole(ctx: MutationContext): UpsertBuildResult {
+  const { db, caches, session, familyId, entityId, payload, incomingUpdatedAt, serverUpdatedAt } = ctx;
+  if (session.role !== 'owner' && session.role !== 'admin') {
+    return { ok: false, reason: 'Forbidden for member role' };
+  }
+  const existing = caches.membersById.get(entityId);
+  if (!existing || existing.familyId !== familyId || existing.deletedAt !== null || !existing.isActive) {
+    return { ok: false, reason: GENERIC_CONFLICT_REASON };
+  }
+  if (existing.role === 'owner') {
+    return { ok: false, reason: 'Owner role cannot be changed via sync' };
+  }
+  let role = existing.role;
+  if (payload.role !== undefined) {
+    if (payload.role !== 'member' && payload.role !== 'admin') {
+      return { ok: false, reason: 'Role must be member or admin' };
+    }
+    role = payload.role;
+  }
+  const viewScope = payload.viewScope === undefined ? existing.viewScope : payload.viewScope;
+  if (!isValidViewScope(viewScope)) {
+    return { ok: false, reason: 'Invalid viewScope' };
+  }
+  const row = {
+    ...existing,
+    role,
+    viewScope,
+    updatedAt: incomingUpdatedAt,
+    serverUpdatedAt,
+  };
+  caches.membersById.set(entityId, row);
+  const statement = db
+    .update(members)
+    .set({
+      role: row.role,
+      viewScope: row.viewScope,
+      updatedAt: row.updatedAt,
+      serverUpdatedAt: row.serverUpdatedAt,
+    })
+    .where(and(eq(members.id, entityId), eq(members.familyId, familyId)));
+  return { ok: true, statement };
+}
+
+function upsertRateOverride(ctx: MutationContext): UpsertBuildResult {
+  const { db, caches, familyId, entityId, payload, incomingUpdatedAt, serverUpdatedAt } = ctx;
+  if (!VALID_FOREIGN_CURRENCIES.has(entityId as ForeignCurrencyCode)) {
+    return { ok: false, reason: 'Invalid currency' };
+  }
+  const currency = entityId as ForeignCurrencyCode;
+  if (!isPositiveNumber(payload.rateToUzs)) {
+    return { ok: false, reason: 'rateToUzs must be a positive number' };
+  }
+  const existing = caches.rateOverridesByCurrency.get(currency);
+  const row: RateOverrideRow = {
+    familyId,
+    currency,
+    rateToUzs: payload.rateToUzs,
+    updatedAt: incomingUpdatedAt,
+    serverUpdatedAt,
+    deletedAt: null,
+  };
+  caches.rateOverridesByCurrency.set(currency, row);
+  const statement = existing
+    ? db
+        .update(familyExchangeRateOverrides)
+        .set({
+          rateToUzs: row.rateToUzs,
+          updatedAt: row.updatedAt,
+          serverUpdatedAt: row.serverUpdatedAt,
+          deletedAt: null,
+        })
+        .where(
+          and(
+            eq(familyExchangeRateOverrides.familyId, familyId),
+            eq(familyExchangeRateOverrides.currency, currency),
+          ),
+        )
+    : db.insert(familyExchangeRateOverrides).values(row);
+  return { ok: true, statement };
+}
+
 const UPSERT_BUILDERS: Record<SyncEntityType, (ctx: MutationContext) => UpsertBuildResult> = {
   category: upsertCategory,
   transaction: upsertTransaction,
@@ -1708,6 +2109,9 @@ const UPSERT_BUILDERS: Record<SyncEntityType, (ctx: MutationContext) => UpsertBu
   recurring_instance: upsertRecurringInstance,
   savings_goal: upsertSavingsGoal,
   goal_contribution: upsertGoalContribution,
+  member_preferences: upsertMemberPreferences,
+  member_role: upsertMemberRole,
+  rate_override: upsertRateOverride,
 };
 
 function appendParentRecomputeStatements(
@@ -1880,6 +2284,16 @@ export async function processSyncPush(
       results.push(rejectResult(opId, 'Invalid clientUpdatedAt timestamp'));
       continue;
     }
+    const usesVersionProtocol = Object.prototype.hasOwnProperty.call(op, 'baseVersion');
+    if (
+      usesVersionProtocol &&
+      op.baseVersion !== null &&
+      op.baseVersion !== undefined &&
+      !isValidIsoTimestamp(op.baseVersion)
+    ) {
+      results.push(rejectResult(opId, 'Invalid baseVersion timestamp'));
+      continue;
+    }
 
     const rawPayload =
       action === 'delete' && (op.payload === undefined || op.payload === null)
@@ -1912,11 +2326,19 @@ export async function processSyncPush(
       results.push(rejectResult(opId, GENERIC_CONFLICT_REASON));
       continue;
     }
+    if (
+      action === 'delete' &&
+      (entityType === 'member_preferences' || entityType === 'member_role')
+    ) {
+      results.push(rejectResult(opId, 'Unsupported delete action'));
+      continue;
+    }
 
     const accessCheck = canMemberAccessRecord(
       session,
       entityType,
       action,
+      entityId,
       existing ? existing.ownerMemberId : null,
       rawPayload,
     );
@@ -1934,7 +2356,26 @@ export async function processSyncPush(
       incomingUpdatedAt = rawPayload.updatedAt;
     }
 
-    if (existing && Date.parse(incomingUpdatedAt) < Date.parse(existing.updatedAt)) {
+    if (usesVersionProtocol) {
+      const baseVersion = op.baseVersion ?? null;
+      if (existing) {
+        if (baseVersion === null || baseVersion !== existing.serverUpdatedAt) {
+          results.push({
+            opId,
+            status: 'conflict',
+            reason: 'Record changed on server; pull and retry',
+          });
+          continue;
+        }
+      } else if (baseVersion !== null) {
+        results.push({
+          opId,
+          status: 'conflict',
+          reason: 'Record no longer exists on server; pull and retry',
+        });
+        continue;
+      }
+    } else if (existing && Date.parse(incomingUpdatedAt) < Date.parse(existing.updatedAt)) {
       seenOpIdsInBatch.add(opId);
       writeStatements.push(
         db.insert(syncProcessedOps).values({
@@ -1990,6 +2431,7 @@ export async function processSyncPush(
     const built = UPSERT_BUILDERS[entityType]({
       db,
       caches,
+      session,
       familyId,
       entityId,
       payload: rawPayload,
@@ -2084,6 +2526,8 @@ export async function processSyncPull(
     recurringInstanceRows,
     savingsGoalRows,
     goalContributionRows,
+    cbuRateRows,
+    rateOverrideRows,
   ] = await Promise.all([
     getEffectiveFamilyRates(db, familyId),
     db
@@ -2165,6 +2609,12 @@ export async function processSyncPull(
           .from(goalContributions)
           .where(syncScopeFilter(goalContributions))
           .orderBy(asc(goalContributions.serverUpdatedAt)),
+    db.select().from(cbuExchangeRates),
+    db
+      .select()
+      .from(familyExchangeRateOverrides)
+      .where(eq(familyExchangeRateOverrides.familyId, familyId))
+      .orderBy(asc(familyExchangeRateOverrides.currency)),
   ]);
 
   let cursorMs = normalizedSince !== undefined ? Date.parse(normalizedSince) : 0;
@@ -2198,5 +2648,18 @@ export async function processSyncPull(
     savingsGoals: savingsGoalRows,
     goalContributions: goalContributionRows,
     rates,
+    cbuRates: cbuRateRows.map((row) => ({
+      currency: row.currency,
+      rateToUzs: row.rateToUzs,
+      effectiveDate: row.effectiveDate,
+      updatedAt: row.updatedAt,
+    })),
+    rateOverrides: rateOverrideRows.map((row) => ({
+      currency: row.currency,
+      rateToUzs: row.rateToUzs,
+      updatedAt: row.updatedAt,
+      serverUpdatedAt: row.serverUpdatedAt,
+      deletedAt: row.deletedAt,
+    })),
   };
 }

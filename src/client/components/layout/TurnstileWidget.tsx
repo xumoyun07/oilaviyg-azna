@@ -7,6 +7,7 @@ interface TurnstileApi {
     options: {
       sitekey: string;
       theme?: 'light' | 'dark' | 'auto';
+      size?: 'normal' | 'flexible' | 'compact';
       callback?: (token: string) => void;
       'expired-callback'?: () => void;
       'error-callback'?: () => void;
@@ -68,11 +69,13 @@ export const TURNSTILE_DEV_BYPASS_TOKEN = 'bypass-ok';
 export interface TurnstileWidgetProps {
   onToken: (token: string) => void;
   resetKey?: number;
+  size?: 'normal' | 'flexible' | 'compact';
 }
 
 export function TurnstileWidget({
   onToken,
   resetKey = 0,
+  size = 'normal',
 }: TurnstileWidgetProps): React.ReactElement | null {
   const siteKey = getTurnstileSiteKey();
   const { resolvedTheme } = useTheme();
@@ -96,6 +99,7 @@ export function TurnstileWidget({
         widgetId = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme: resolvedTheme,
+          size,
           callback: (token) => onTokenRef.current(token),
           'expired-callback': () => onTokenRef.current(''),
           'error-callback': () => onTokenRef.current(''),
@@ -115,7 +119,7 @@ export function TurnstileWidget({
         }
       }
     };
-  }, [siteKey, resolvedTheme, resetKey]);
+  }, [siteKey, resolvedTheme, resetKey, size]);
 
   if (!siteKey) {
     return null;
@@ -127,6 +131,7 @@ export function TurnstileWidget({
       style={{
         display: 'flex',
         justifyContent: 'center',
+        width: '100%',
         minHeight: '65px',
       }}
     />

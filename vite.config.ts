@@ -12,6 +12,25 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false },
     },
   },
+  build: {
+    manifest: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            {
+              name: 'dexie-vendor',
+              test: /node_modules[\\/](dexie|dexie-react-hooks)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -22,11 +41,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeManifestIcons: false,
       manifest: {
-        name: "Oilaviy G'azna",
-        short_name: "G'azna",
+        name: 'Gʻazna',
+        short_name: 'Gʻazna',
         description: "Multi-family offline-first personal & household finance tracker",
-        theme_color: '#ffffff',
-        background_color: '#ffffff',
+        theme_color: '#2f5a52',
+        background_color: '#e1dbcf',
         display: 'standalone',
         start_url: '/',
         icons: [

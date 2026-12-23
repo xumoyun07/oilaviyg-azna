@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Route, Switch } from 'wouter';
 import { AppShell } from './components/layout/AppShell';
 import { QuickEntryModal } from './components/transactions/QuickEntryModal';
@@ -8,13 +8,27 @@ import { SessionProvider, useSession } from './context/SessionContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { type OilaviyLocalDb } from './db/local-db';
 import { I18nProvider, useI18n } from './i18n/use-i18n';
-import { AnalyticsPage } from './pages/AnalyticsPage';
-import { AuthPage } from './pages/AuthPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { FamilyPage } from './pages/FamilyPage';
-import { FeedPage } from './pages/FeedPage';
-import { JoinPage } from './pages/JoinPage';
-import { PlanningPage } from './pages/PlanningPage';
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })),
+);
+const AuthPage = lazy(() =>
+  import('./pages/AuthPage').then((module) => ({ default: module.AuthPage })),
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })),
+);
+const FamilyPage = lazy(() =>
+  import('./pages/FamilyPage').then((module) => ({ default: module.FamilyPage })),
+);
+const FeedPage = lazy(() =>
+  import('./pages/FeedPage').then((module) => ({ default: module.FeedPage })),
+);
+const JoinPage = lazy(() =>
+  import('./pages/JoinPage').then((module) => ({ default: module.JoinPage })),
+);
+const PlanningPage = lazy(() =>
+  import('./pages/PlanningPage').then((module) => ({ default: module.PlanningPage })),
+);
 import { type createAuthApi } from './sync/api-client';
 import { type SyncManager } from './sync/sync-manager';
 import type { Transaction } from '../shared/types';
@@ -24,6 +38,22 @@ export interface AppProps {
   syncManagerInstance?: SyncManager;
   authApiInstance?: ReturnType<typeof createAuthApi>;
   workspaceFallback?: React.ReactNode;
+}
+
+function RouteFallback(): React.ReactElement {
+  const { t } = useI18n();
+  return (
+    <div
+      className="og-shell"
+      role="status"
+      aria-label={t('app.loading')}
+      style={{ padding: '24px 16px', maxWidth: '1040px', width: '100%', margin: '0 auto' }}
+    >
+      <div className="og-skeleton" aria-hidden="true" style={{ height: '84px' }} />
+      <div className="og-skeleton" aria-hidden="true" style={{ height: '200px', marginTop: '20px' }} />
+      <span className="og-mobile-sync-text">{t('app.loading')}</span>
+    </div>
+  );
 }
 
 function AppRoutes({
@@ -64,7 +94,9 @@ function AppRoutes({
       <Switch>
         <Route path="/join/:token?">
           {(params) => (
-            <JoinPage token={params.token ?? ''} authApiInstance={authApiInstance} />
+            <Suspense fallback={<RouteFallback />}>
+              <JoinPage token={params.token ?? ''} authApiInstance={authApiInstance} />
+            </Suspense>
           )}
         </Route>
 
@@ -115,7 +147,11 @@ function AppRoutes({
             }
 
             if (!user) {
-              return <AuthPage />;
+              return (
+                <Suspense fallback={<RouteFallback />}>
+                  <AuthPage />
+                </Suspense>
+              );
             }
 
             return (
@@ -123,7 +159,8 @@ function AppRoutes({
                 {workspaceFallback ? (
                   workspaceFallback
                 ) : (
-                  <Switch>
+                  <Suspense fallback={<RouteFallback />}>
+                    <Switch>
                     <Route path="/">
                       {() => (
                         <DashboardPage
@@ -137,6 +174,7 @@ function AppRoutes({
                       {() => (
                         <FeedPage
                           onEditTransaction={openEditTransaction}
+                          onQuickAdd={openQuickAdd}
                           db={db}
                           sync={syncManagerInstance}
                         />
@@ -164,7 +202,8 @@ function AppRoutes({
                         />
                       )}
                     </Route>
-                  </Switch>
+                    </Switch>
+                  </Suspense>
                 )}
 
                 <QuickEntryModal

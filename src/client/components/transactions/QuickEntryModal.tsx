@@ -23,7 +23,7 @@ import { useSession } from '../../context/SessionContext';
 import { localDb, type OilaviyLocalDb } from '../../db/local-db';
 import { useI18n } from '../../i18n/use-i18n';
 import { syncManager, type SyncManager } from '../../sync/sync-manager';
-import { Button, CategoryIcon, Input, Modal, Tabs, useToast } from '../ui';
+import { Button, CategoryIcon, ChoiceGroup, Input, Modal, Tabs, useToast } from '../ui';
 
 export interface QuickEntryModalProps {
   open: boolean;
@@ -521,7 +521,7 @@ export function QuickEntryModal({
               borderRadius: 'var(--radius-input-box)',
               backgroundColor: 'var(--bg-panel)',
               border: '1px solid var(--border-hairline)',
-              fontSize: '13px',
+              fontSize: 'var(--fs-small)',
               lineHeight: 1.45,
               color: 'var(--text-secondary)',
             }}
@@ -574,9 +574,9 @@ export function QuickEntryModal({
                     <span
                       className="tabular-nums"
                       style={{
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: 'var(--accent-editorial)',
+                        fontSize: 'var(--fs-small)',
+                        fontWeight: 500,
+                        color: 'var(--text-heading)',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -626,32 +626,13 @@ export function QuickEntryModal({
                 </div>
               ) : null}
 
-              <div
-                role="group"
-                aria-label={t('tx.currency')}
-                className="og-currency-grid"
-              >
-                {SUPPORTED_CURRENCIES.map((code) => {
-                  const selected = currency === code;
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      aria-pressed={selected}
-                      disabled={isLinkedEdit}
-                      onClick={() => handleCurrencySelect(code)}
-                      className="og-pill-control tabular-nums"
-                      style={
-                        isLinkedEdit
-                          ? { opacity: selected ? 0.72 : 0.45, cursor: 'not-allowed' }
-                          : undefined
-                      }
-                    >
-                      {code}
-                    </button>
-                  );
-                })}
-              </div>
+              <ChoiceGroup<CurrencyCode>
+                ariaLabel={t('tx.currency')}
+                value={currency}
+                options={SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: code }))}
+                onChange={handleCurrencySelect}
+                disabled={isLinkedEdit}
+              />
             </div>
 
             {/* Foreign currency rate & UZS equivalent */}
@@ -678,7 +659,7 @@ export function QuickEntryModal({
                 >
                   <span
                     className="tabular-nums"
-                    style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
+                    style={{ fontSize: 'var(--fs-small)', color: 'var(--text-secondary)' }}
                   >
                     {t('tx.rateLabel', {
                       currency,
@@ -739,7 +720,7 @@ export function QuickEntryModal({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      fontSize: '13px',
+                      fontSize: 'var(--fs-small)',
                     }}
                   >
                     <span style={{ color: 'var(--text-muted)' }}>
@@ -747,7 +728,7 @@ export function QuickEntryModal({
                     </span>
                     <span
                       className="tabular-nums"
-                      style={{ fontWeight: 600, color: 'var(--text-heading)' }}
+                      style={{ fontWeight: 500, color: 'var(--text-heading)' }}
                     >
                       {formatMoney(uzsEquivalentMinor, 'UZS', locale)}
                     </span>
@@ -792,14 +773,14 @@ export function QuickEntryModal({
                       padding: '8px 10px',
                       borderRadius: 'var(--radius-input-box)',
                       border: selected
-                        ? '1px solid var(--cta-bg)'
+                        ? '1px solid var(--border-strong)'
                         : '1px solid var(--border-hairline)',
                       backgroundColor: selected
-                        ? 'var(--accent-subtle-bg)'
+                        ? 'var(--pill-active-bg)'
                         : 'var(--bg-page)',
-                      color: selected ? 'var(--text-heading)' : 'var(--text-secondary)',
-                      fontSize: '13px',
-                      fontWeight: selected ? 600 : 500,
+                      color: selected ? 'var(--pill-active-text)' : 'var(--text-secondary)',
+                      fontSize: 'var(--fs-small)',
+                      fontWeight: 500,
                       textAlign: 'left',
                       opacity: isLinkedEdit ? (selected ? 0.85 : 0.45) : 1,
                       cursor: isLinkedEdit ? 'not-allowed' : undefined,
@@ -816,7 +797,7 @@ export function QuickEntryModal({
                         borderRadius: '9999px',
                         backgroundColor: 'var(--bg-panel)',
                         color: selected
-                          ? 'var(--accent-editorial)'
+                          ? 'var(--text-heading)'
                           : 'var(--text-secondary)',
                         flexShrink: 0,
                       }}
@@ -824,11 +805,7 @@ export function QuickEntryModal({
                       <CategoryIcon name={cat.icon} size={15} />
                     </span>
                     <span
-                      style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
+                      style={{ minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.25 }}
                     >
                       {label}
                     </span>
@@ -857,14 +834,14 @@ export function QuickEntryModal({
                   aria-label={t('tx.paymentMethod')}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gridTemplateColumns: 'auto minmax(0, 1fr) minmax(0, 1fr)',
                     gap: '8px',
                     alignItems: 'center',
                   }}
                 >
                   {(
                     [
-                      { value: null, label: '--', ariaLabel: t('app.none') },
+                      { value: null, label: t('tx.paymentUnknown'), ariaLabel: t('tx.paymentUnknown') },
                       { value: 'cash', label: t('tx.cash'), ariaLabel: t('tx.cash') },
                       { value: 'card', label: t('tx.card'), ariaLabel: t('tx.card') },
                     ] as const

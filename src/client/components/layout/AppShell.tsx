@@ -11,6 +11,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Settings2,
   Sun,
   User,
   Users,
@@ -22,7 +23,6 @@ import { useDisplayCurrency } from '../../context/DisplayCurrencyContext';
 import { useSession } from '../../context/SessionContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useI18n } from '../../i18n/use-i18n';
-import { familyApi } from '../../sync/api-client';
 import { Button, Modal } from '../ui';
 import { ReauthModal } from './ReauthModal';
 
@@ -38,31 +38,20 @@ const LOCALE_OPTIONS: Array<{ value: Locale; label: string }> = [
   { value: 'en', label: 'EN' },
 ];
 
+/** The star of the lock, the same drawing as the icon of the app and the site. */
 export function BrandMark(): React.ReactElement {
   return (
     <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
+      width="38"
+      height="38"
+      viewBox="-180 -160 360 320"
       aria-hidden="true"
       style={{ flexShrink: 0 }}
     >
-      <rect
-        x="2.5"
-        y="3.5"
-        width="19"
-        height="17"
-        rx="4"
-        stroke="var(--accent-editorial)"
-        strokeWidth="1.75"
-      />
+      <path fill="var(--brass)" d="M47 -0L56 -23L33 -30L24 -49L0 -41L-24 -49L-33 -30L-56 -23L-47 -0L-56 23L-33 30L-24 49L0 41L24 49L33 30L56 23Z" />
       <path
-        d="M7 14.5L10.5 11L13.5 13.5L17 9.5"
-        stroke="var(--text-heading)"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        fill="currentColor"
+        d="M34 -75L87 -93L100 -125L71 -152L28 -152L12 -118ZM84 -34L129 -12L172 -29L172 -57L141 -87L102 -76ZM84 34L102 76L141 87L172 57L172 29L129 12ZM34 75L12 118L28 152L71 152L100 125L87 93ZM-34 75L-87 93L-100 125L-71 152L-28 152L-12 118ZM-84 34L-129 12L-172 29L-172 57L-141 87L-102 76ZM-84 -34L-102 -76L-141 -87L-172 -57L-172 -29L-129 -12ZM-34 -75L-12 -118L-28 -152L-71 -152L-100 -125L-87 -93Z"
       />
     </svg>
   );
@@ -78,7 +67,7 @@ export function AppShell({
   children,
 }: AppShellProps): React.ReactElement {
   const [location] = useLocation();
-  const { user, needsReauth, syncSnapshot, syncNow, updateLocalPreferences } =
+  const { user, needsReauth, syncSnapshot, syncNow, updatePreferences } =
     useSession();
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
@@ -96,20 +85,23 @@ export function AppShell({
   ];
 
   const mobileNavLeft = [
-    { href: '/', label: t('nav.dashboard'), icon: LayoutGrid },
-    { href: '/feed', label: t('nav.feed'), icon: ArrowLeftRight },
+    { href: '/', label: t('nav.dashboardShort'), icon: LayoutGrid },
+    { href: '/feed', label: t('nav.feedShort'), icon: ArrowLeftRight },
   ];
 
   const mobileNavRight = [
     { href: '/planning', label: planningLabel.mobile, icon: CalendarClock },
-    { href: '/analytics', label: t('nav.analytics'), icon: BarChart3 },
+    { href: '/analytics', label: t('nav.analyticsShort'), icon: BarChart3 },
+    { href: '/family', label: t('nav.family'), icon: Users },
   ];
 
   const isRouteActive = (href: string) =>
     href === '/' ? location === '/' : location.startsWith(href);
 
   const toggleTheme = () => {
-    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
+    void updatePreferences({
+      theme: resolvedTheme === 'dark' ? 'light' : 'dark',
+    });
   };
 
   useEffect(() => {
@@ -142,27 +134,11 @@ export function AppShell({
   }, [onQuickAdd]);
 
   const handleLocaleChange = (nextLocale: Locale) => {
-    setLocale(nextLocale);
-    void updateLocalPreferences({ locale: nextLocale });
-    if (
-      user &&
-      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
-      syncSnapshot.status !== 'offline'
-    ) {
-      void familyApi.updatePreferences({ language: nextLocale }).catch(() => undefined);
-    }
+    void updatePreferences({ locale: nextLocale });
   };
 
   const handleThemeSelect = (nextTheme: ThemePreference) => {
-    setTheme(nextTheme);
-    void updateLocalPreferences({ theme: nextTheme });
-    if (
-      user &&
-      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
-      syncSnapshot.status !== 'offline'
-    ) {
-      void familyApi.updatePreferences({ theme: nextTheme }).catch(() => undefined);
-    }
+    void updatePreferences({ theme: nextTheme });
   };
 
   const renderSyncPill = (compactMobile = false) => {
@@ -236,7 +212,8 @@ export function AppShell({
           }}
         >
           <RefreshCw size={13} strokeWidth={1.75} aria-hidden="true" />
-          <span>{t('sync.pending', { count: syncSnapshot.pendingCount })}</span>
+          <span className={textCls}>{t('sync.pending', { count: syncSnapshot.pendingCount })}</span>
+          {compactMobile ? <span aria-hidden="true">{syncSnapshot.pendingCount}</span> : null}
         </button>
       );
     }
@@ -273,16 +250,7 @@ export function AppShell({
       <aside className="og-rail" aria-label={t('app.name')}>
         <Link href="/" className="og-rail__brand">
           <BrandMark />
-          <span
-            style={{
-              fontWeight: 600,
-              fontSize: '15px',
-              color: 'var(--text-heading)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
+          <span className="og-rail__brand-name">
             {t('app.name')}
           </span>
         </Link>
@@ -296,8 +264,8 @@ export function AppShell({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
               <span
                 style={{
-                  fontSize: '13px',
-                  fontWeight: 600,
+                  fontSize: 'var(--fs-small)',
+                  fontWeight: 500,
                   color: 'var(--text-heading)',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -308,7 +276,7 @@ export function AppShell({
               </span>
               <span
                 style={{
-                  fontSize: '12px',
+                  fontSize: 'var(--fs-small)',
                   color: 'var(--text-muted)',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -431,7 +399,8 @@ export function AppShell({
             <div className="og-header-controls">
               {(syncSnapshot.failedCount ?? 0) > 0 ||
               syncSnapshot.status === 'needs_reauth' ||
-              syncSnapshot.status === 'pending' ? (
+              syncSnapshot.status === 'pending' ||
+              syncSnapshot.status === 'offline' ? (
                 renderSyncPill(true)
               ) : null}
 
@@ -443,56 +412,10 @@ export function AppShell({
                 aria-haspopup="dialog"
                 style={{ color: 'var(--text-heading)' }}
               >
-                {syncSnapshot.status === 'syncing' ? (
-                  <RefreshCw size={12} strokeWidth={1.75} className="og-spin" aria-hidden="true" />
-                ) : syncSnapshot.status === 'offline' ? (
-                  <WifiOff size={12} strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <span
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '9999px',
-                      backgroundColor: 'var(--sem-positive)',
-                      flexShrink: 0,
-                    }}
-                    aria-hidden="true"
-                  />
-                )}
+                <Settings2 size={14} strokeWidth={1.75} aria-hidden="true" />
                 <span>{displayCurrency}</span>
                 <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
               </button>
-
-              <Link
-                href="/family"
-                aria-label={t('nav.family')}
-                className="og-pill-control og-mobile-profile-btn"
-                title={user?.displayName ?? t('nav.family')}
-                style={{
-                  color: isRouteActive('/family')
-                    ? 'var(--accent-editorial)'
-                    : 'var(--text-secondary)',
-                  borderColor: isRouteActive('/family')
-                    ? 'var(--pill-active-border)'
-                    : 'var(--border-hairline)',
-                  backgroundColor: isRouteActive('/family')
-                    ? 'var(--pill-active-bg)'
-                    : 'transparent',
-                }}
-              >
-                <User size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} aria-hidden="true" />
-                <span
-                  className="og-mobile-profile-name"
-                  style={{
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    maxWidth: '96px',
-                  }}
-                >
-                  {user?.displayName ?? t('nav.family')}
-                </span>
-              </Link>
             </div>
           </div>
         </header>
@@ -527,15 +450,6 @@ export function AppShell({
           );
         })}
 
-        <button
-          type="button"
-          className="og-bottom-nav__fab"
-          onClick={onQuickAdd}
-          aria-label={t('nav.quickAdd')}
-        >
-          <Plus size={22} strokeWidth={2} aria-hidden="true" />
-        </button>
-
         {mobileNavRight.map((item) => {
           const Icon = item.icon;
           const active = isRouteActive(item.href);
@@ -553,6 +467,15 @@ export function AppShell({
             </Link>
           );
         })}
+
+        <button
+          type="button"
+          className="og-mobile-fab"
+          onClick={onQuickAdd}
+          aria-label={t('nav.quickAdd')}
+        >
+          <Plus size={24} strokeWidth={1.75} aria-hidden="true" />
+        </button>
       </div>
 
       {/* Mobile Quick Controls Sheet (Currency + Language + Theme + Sync in 1 tap) */}

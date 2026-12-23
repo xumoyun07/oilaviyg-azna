@@ -8,15 +8,15 @@
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#2f5a52" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta
       name="description"
-      content="Oilaviy G'azna: oflayn rejimda ishlovchi ko'p valyutali oilaviy moliya va byudjet daftari."
+      content="Gʻazna: oilangizning puli bir joyda. Internetsiz ham ishlaydi, bepul."
     />
-    <title>Oilaviy G'azna</title>
+    <title>Gʻazna</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <script>
@@ -34,11 +34,11 @@
           document.documentElement.setAttribute('data-theme', theme);
           var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (metaTheme) {
-            metaTheme.setAttribute('content', theme === 'dark' ? '#08080a' : '#ffffff');
+            metaTheme.setAttribute('content', theme === 'dark' ? '#254841' : '#2f5a52');
           }
           var appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
           if (appleStatus) {
-            appleStatus.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
+            appleStatus.setAttribute('content', 'black-translucent');
           }
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'light');

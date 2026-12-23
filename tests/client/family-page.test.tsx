@@ -234,13 +234,16 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     expect(screen.getByLabelText('Valyuta')).toBeInTheDocument();
 
     // Theme & Display Currency work
-    fireEvent.change(screen.getByLabelText("Ko'rinish"), { target: { value: 'dark' } });
+    fireEvent.click(
+      within(screen.getByLabelText("Ko'rinish")).getByRole('button', { name: "Qorong'i" }),
+    );
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('dark');
     });
 
-    fireEvent.change(screen.getByLabelText('Valyuta'), { target: { value: 'USD' } });
-    expect(screen.getByLabelText('Valyuta')).toHaveValue('USD');
+    const usd = within(screen.getByLabelText('Valyuta')).getByRole('button', { name: 'USD' });
+    fireEvent.click(usd);
+    expect(usd).toHaveAttribute('aria-pressed', 'true');
 
     // Sync & Logout buttons visible
     const syncBtn = screen.getByRole('button', { name: 'Hozir sinxronlash' });
@@ -377,14 +380,18 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
     const madinaScopeSelect = within(madinaRow).getByLabelText("Ko'rish huquqi");
     fireEvent.change(madinaScopeSelect, { target: { value: 'own' } });
 
-    await waitFor(() => {
-      expect(familyFetcher).toHaveBeenCalledWith(
-        `/api/family/members/${MEMBER_USER.memberId}`,
-        expect.objectContaining({
-          method: 'PATCH',
-          body: JSON.stringify({ viewScope: 'own' }),
-        }),
-      );
+    await waitFor(async () => {
+      const updated = await db.members.get(MEMBER_USER.memberId);
+      expect(updated?.viewScope).toBe('own');
+      const ops = await db.syncOutbox.toArray();
+      expect(
+        ops.some(
+          (op) =>
+            op.entityType === 'member_role' &&
+            op.entityId === MEMBER_USER.memberId &&
+            (op.payload as { viewScope?: string }).viewScope === 'own',
+        ),
+      ).toBe(true);
     });
 
     // Admin generates PIN reset link for Madina (wait until patch finishes)
@@ -455,13 +462,16 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
       expect(storedUsd?.rateToUzs).toBe(13100);
       expect(storedUsd?.source).toBe('manual');
     });
-    expect(familyFetcher).toHaveBeenCalledWith(
-      '/api/family/rates/USD',
-      expect.objectContaining({
-        method: 'PUT',
-        body: JSON.stringify({ rateToUzs: 13100 }),
-      }),
-    );
+    const rateOps = await db.syncOutbox.toArray();
+    expect(
+      rateOps.some(
+        (op) =>
+          op.entityType === 'rate_override' &&
+          op.entityId === 'USD' &&
+          op.action === 'upsert' &&
+          (op.payload as { rateToUzs?: number }).rateToUzs === 13100,
+      ),
+    ).toBe(true);
 
     const resetBtn = await within(usdCard).findByRole('button', {
       name: 'MB kursiga qaytarish',
@@ -473,10 +483,7 @@ describe('FamilyPage (Oila & Sozlamalar)', () => {
       expect(storedUsd?.rateToUzs).toBe(12850);
       expect(storedUsd?.source).toBe('cbu');
     });
-    expect(familyFetcher).toHaveBeenCalledWith(
-      '/api/family/rates/USD',
-      expect.objectContaining({ method: 'DELETE' }),
-    );
+    expect(await db.syncOutbox.count()).toBe(0);
   });
 
   it('owner can create/archive custom categories offline via syncManager and regenerate 6 owner recovery codes', async () => {

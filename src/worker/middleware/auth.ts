@@ -95,7 +95,10 @@ export function serializeMember(
     role: row.role,
     viewScope: row.viewScope,
     locale: row.language,
+    theme: row.theme,
     hasPin: Boolean(row.pinHash),
+    hasLogin: Boolean(row.login),
+    hasPassword: Boolean(row.passwordHash),
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -114,6 +117,7 @@ export function toSessionUser(session: SessionContextData): SessionUser {
     viewScope: session.viewScope,
     displayName: session.displayName,
     locale: session.locale,
+    theme: session.theme,
   };
 }
 
@@ -149,6 +153,7 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     record.session.revokedAt !== null ||
     !Number.isFinite(expiresAtMs) ||
     expiresAtMs <= nowMs ||
+    record.family.deletedAt !== null ||
     record.member.deletedAt !== null ||
     !record.member.isActive ||
     record.member.familyId !== record.session.familyId
@@ -176,6 +181,7 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     viewScope: record.member.viewScope,
     displayName: record.member.displayName,
     locale: record.member.language,
+    theme: record.member.theme,
   });
 
   await next();

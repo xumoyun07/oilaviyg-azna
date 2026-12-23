@@ -100,7 +100,7 @@ describe('Hairline Audit #4 — HairlineLedgerTray & EmptyState', () => {
     expect(slot2.querySelectorAll('.og-hl-hi')).toHaveLength(0);
   });
 
-  it('renders HairlineLedgerTray by default in EmptyState and supports visual="icon" for restricted views', () => {
+  it('renders a compact left-aligned empty state and supports a neutral icon for restricted views', () => {
     const { rerender } = render(
       <EmptyState
         title="Hali yozuv yo'q"
@@ -108,7 +108,7 @@ describe('Hairline Audit #4 — HairlineLedgerTray & EmptyState', () => {
       />,
     );
 
-    expect(screen.getByTestId('hairline-ledger-tray')).toBeTruthy();
+    expect(screen.queryByTestId('hairline-ledger-tray')).toBeNull();
     expect(screen.getByText("Hali yozuv yo'q")).toBeTruthy();
 
     rerender(

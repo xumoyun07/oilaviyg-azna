@@ -93,6 +93,37 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+
+function installMobileMatchMedia(): () => void {
+  const original = window.matchMedia;
+  const mock = vi.fn((query: string) => ({
+    matches: query === '(max-width: 859px)',
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: mock,
+  });
+  return () => {
+    if (original) {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    } else {
+      delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+    }
+  };
+}
+
 describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
   const createdDbs: OilaviyLocalDb[] = [];
   const managers: SyncManager[] = [];
@@ -425,10 +456,10 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: "Ro'yxatdan o'tish" })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Daftarni oching' })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: "Ro'yxatdan o'tish" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yangi oila ochish' }));
 
     fireEvent.change(screen.getByLabelText(/Oila nomi/i), {
       target: { value: 'Karimovlar' },
@@ -481,6 +512,182 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
       memberId: OWNER_USER.memberId,
       familyCode: OWNER_USER.familyCode,
     });
+  });
+
+  it('mobile auth renders a compact ledger composition, reveals passwords, and surfaces offline state', async () => {
+    const restoreMatchMedia = installMobileMatchMedia();
+    try {
+      const db = createTestDb('mobile-signin');
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url === '/api/auth/me') {
+          return jsonResponse({ error: 'Unauthorized' }, 401);
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+      const manager = createManager(db, { fetcher, isOnline: () => true });
+
+      render(
+        <App
+          db={db}
+          syncManagerInstance={manager}
+          authApiInstance={createAuthApi(fetcher)}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Daftarni oching' })).toBeInTheDocument();
+      });
+
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      expect(screen.queryByText(/4 valyutali oilaviy/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Namuna: dekabr daftari/)).not.toBeInTheDocument();
+
+      const passwordInput = screen.getByLabelText(/^Parol$/i, { selector: 'input' });
+      expect(passwordInput).toHaveAttribute('type', 'password');
+      fireEvent.click(screen.getByRole('button', { name: "Parolni ko'rsatish" }));
+      expect(passwordInput).toHaveAttribute('type', 'text');
+      expect(screen.getByRole('button', { name: 'Parolni yashirish' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'PIN orqali kirish' }));
+      expect(screen.getByLabelText(/Oila kodi/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Parol orqali kirish' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Parol orqali kirish' }));
+      expect(screen.getByLabelText(/^Parol$/i, { selector: 'input' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Parolni unutdingizmi?' }));
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Parolni tiklash' })).toBeInTheDocument();
+      });
+      expect(screen.getByLabelText(/Tiklash kodi/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Yangi parol$/i, { selector: 'input' })).toBeInTheDocument();
+
+      act(() => {
+        window.dispatchEvent(new Event('offline'));
+      });
+      await waitFor(() => {
+        expect(screen.getByText(/Internet yo'q/)).toBeInTheDocument();
+      });
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+
+  it('shows a connection-specific error when the auth server is unreachable', async () => {
+    const db = createTestDb('auth-network-error');
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/me') {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      if (url === '/api/auth/login') {
+        throw new TypeError('Failed to fetch');
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const manager = createManager(db, { fetcher, isOnline: () => true });
+
+    render(
+      <App
+        db={db}
+        syncManagerInstance={manager}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Daftarni oching' })).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText(/^Login$/i), {
+      target: { value: 'anvar' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Parol$/i), {
+      target: { value: 'strong-pass-123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kirish' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Serverga ulanib bo'lmadi/),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('mobile registration uses the compact form and the mobile recovery-code ledger', async () => {
+    const restoreMatchMedia = installMobileMatchMedia();
+    try {
+      const db = createTestDb('mobile-register');
+      const recoveryCodes = [
+        'A1B2-C3D4-E5F6-G7H8',
+        'J2K3-L4M5-N6P7-Q8R9',
+        'S3T4-U5V6-W7X8-Y9Z2',
+        'B4C5-D6E7-F8G9-H2J3',
+        'K5L6-M7N8-P9Q2-R3S4',
+        'T6U7-V8W9-X2Y3-Z4A5',
+      ];
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url === '/api/auth/me') {
+          return jsonResponse({ error: 'Unauthorized' }, 401);
+        }
+        if (url === '/api/auth/register-owner') {
+          return jsonResponse({ user: OWNER_USER, recoveryCodes }, 201);
+        }
+        if (url.startsWith('/api/sync/pull')) {
+          return jsonResponse(makePullResponse());
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+      const manager = createManager(db, { fetcher, isOnline: () => true });
+
+      render(
+        <App
+          db={db}
+          syncManagerInstance={manager}
+          authApiInstance={createAuthApi(fetcher)}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Daftarni oching' })).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Yangi oila ochish' }));
+
+      expect(screen.getByRole('heading', { name: 'Yangi daftar' })).toBeInTheDocument();
+      expect(screen.getAllByLabelText('Til')).toHaveLength(1);
+
+      const loginInput = screen.getByLabelText(/^Login$/i);
+      const loginHint = screen.getByText(/Bo'sh joylarsiz/);
+      expect(loginInput).toHaveAttribute('aria-describedby', loginHint.id);
+
+      fireEvent.change(screen.getByLabelText(/Oila nomi/i), {
+        target: { value: 'Karimovlar' },
+      });
+      fireEvent.change(screen.getByLabelText(/Ismingiz/i), {
+        target: { value: 'Anvar' },
+      });
+      fireEvent.change(screen.getByLabelText(/^Login$/i), {
+        target: { value: 'anvar' },
+      });
+      fireEvent.change(screen.getByLabelText(/^Parol$/i, { selector: 'input' }), {
+        target: { value: 'strong-pass-123' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Yangi oila ochish' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Zaxira tiklash kodlari')).toBeInTheDocument();
+      });
+
+      for (const code of recoveryCodes) {
+        expect(screen.getByText(code)).toBeInTheDocument();
+      }
+      expect(screen.getByRole('button', { name: /Nusxalash/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /\.txt/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Kodlarni saqladim' })).toBeInTheDocument();
+      expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    } finally {
+      restoreMatchMedia();
+    }
   });
 
   it('join route loads invite preview and authenticates member with new PIN', async () => {
@@ -725,7 +932,7 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     });
   });
 
-  it('JoinPage hides password-only tab when invite hasLogin is false', async () => {
+  it('JoinPage offers password setup and a disclosed optional login when invite has no login', async () => {
     const db = createTestDb('join-pin-only');
     window.history.pushState({}, '', '/join/pin-only-token');
 
@@ -758,8 +965,16 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     await screen.findByText(/Karimovlar oilasiga taklifnoma/i);
     // Secret single-use invite token must be scrubbed from browser URL bar / history
     expect(window.location.pathname).toBe('/join');
-    expect(screen.queryByRole('tab', { name: 'Parolni belgilash' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Parol orqali qo'shilish" })).toBeInTheDocument();
     expect(screen.getByLabelText(/PIN-kod/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Login \(ixtiyoriy\)/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Login qo'shish" }));
+    expect(screen.getByLabelText(/Login \(ixtiyoriy\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Parol orqali qo'shilish" }));
+    expect(screen.getByLabelText(/^Login$/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Parolni belgilash' })).toBeInTheDocument();
   });
 
   it('AppShell header surfaces failedCount warning badge linking to /family instead of masking with Synced', async () => {

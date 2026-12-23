@@ -312,7 +312,7 @@ export function Modal({
                 {subtitle ? (
                   <p
                     id={subtitleId}
-                    style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '65ch' }}
+                    style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)', maxWidth: '65ch' }}
                   >
                     {subtitle}
                   </p>

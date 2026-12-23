@@ -8,3 +8,5 @@ export { ToastProvider, useToast, type ToastContextValue, type ToastOptions } fr
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { HairlineLedgerTray, type HairlineLedgerTrayProps } from './HairlineLedgerTray';
 export { CategoryIcon, type CategoryIconProps } from './CategoryIcon';
+export { Fact, PersonFact, PersonMark, type FactProps } from './Fact';
+export { ChoiceGroup, type ChoiceGroupProps } from './ChoiceGroup';

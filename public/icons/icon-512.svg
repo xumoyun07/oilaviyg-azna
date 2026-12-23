@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="116" fill="#08080a"/>
-  <rect x="20" y="20" width="472" height="472" rx="96" stroke="#1c1d22" stroke-width="10"/>
-  <path d="M336 180C313.6 156.8 283.2 144 248 144C181.6 144 128 194.4 128 256C128 317.6 181.6 368 248 368C312 368 360 324 360 264V248H248" stroke="#ffffff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="248" y="232" width="112" height="32" rx="16" fill="#594ff4"/>
-</svg>
+<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg" viewBox="-240 -240 480 480"><rect x="-240" y="-240" width="480" height="480" fill="#2f5a52"/><path fill="#c9a86a" d="M47 -0L56 -23L33 -30L24 -49L0 -41L-24 -49L-33 -30L-56 -23L-47 -0L-56 23L-33 30L-24 49L0 41L24 49L33 30L56 23Z"/><path fill="#f3eee3" d="M34 -75L87 -93L100 -125L71 -152L28 -152L12 -118ZM84 -34L129 -12L172 -29L172 -57L141 -87L102 -76ZM84 34L102 76L141 87L172 57L172 29L129 12ZM34 75L12 118L28 152L71 152L100 125L87 93ZM-34 75L-87 93L-100 125L-71 152L-28 152L-12 118ZM-84 34L-129 12L-172 29L-172 57L-141 87L-102 76ZM-84 -34L-102 -76L-141 -87L-172 -57L-172 -29L-129 -12ZM-34 -75L-12 -118L-28 -152L-71 -152L-100 -125L-87 -93Z"/></svg>

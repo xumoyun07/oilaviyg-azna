@@ -15,6 +15,7 @@ export interface TabsProps {
   fullWidth?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
+  className?: string;
 }
 
 export function Tabs({
@@ -25,12 +26,14 @@ export function Tabs({
   fullWidth = false,
   disabled = false,
   ariaLabel,
+  className = '',
 }: TabsProps): React.ReactElement {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const classes = [
     `og-tabs--${variant}`,
     fullWidth ? 'og-tabs--full' : '',
+    className,
   ]
     .filter(Boolean)
     .join(' ');
@@ -97,7 +100,7 @@ export function Tabs({
             ) : null}
             <span>{tab.label}</span>
             {tab.badge !== undefined ? (
-              <span className="tabular-nums" style={{ opacity: 0.78, fontSize: '12px' }}>
+              <span className="tabular-nums" style={{ opacity: 0.78, fontSize: 'var(--fs-small)' }}>
                 {tab.badge}
               </span>
             ) : null}

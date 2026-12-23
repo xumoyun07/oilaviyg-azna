@@ -4,10 +4,8 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
-  Pencil,
   PiggyBank,
   Plus,
-  Trash2,
 } from 'lucide-react';
 import {
   computeAppliedParentMinor,
@@ -45,9 +43,9 @@ import {
   useToast,
   type BadgeTone,
 } from '../ui';
+import { PlanCard, PlanHistoryRow } from './PlanCard';
 import {
   CurrencyPickerPills,
-  PlanningProgressBar,
   RestrictedPlanningEmptyState,
   buildRatesMap,
   canModifyChildRecord,
@@ -565,25 +563,19 @@ export function GoalsTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Header & Add CTA */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className="og-plan-top">
         <h2 className="og-subheading">{t('goals.title')}</h2>
         {canManage ? (
           <Button
+            aria-label={t('goals.addGoal')}
             variant="secondary"
             size="sm"
             disabled={!liveData}
             onClick={openCreateGoalModal}
             icon={<Plus size={16} strokeWidth={1.75} />}
           >
-            {t('goals.addGoal')}
+            <span className="og-plan-top__long">{t('goals.addGoal')}</span>
+            <span className="og-plan-top__short">{t('app.add')}</span>
           </Button>
         ) : null}
       </div>
@@ -642,253 +634,107 @@ export function GoalsTab({
             const recommendedMonthly = computeRecommendedMonthlyMinor(goal, todayIso);
             const goalContribs = contribsByGoal.get(goal.id) ?? [];
             const expanded = Boolean(expandedIds[goal.id]);
+            const money = (minor: number): string => formatMoney(minor, goal.currency, locale);
 
             return (
-              <Card
+              <PlanCard
                 key={goal.id}
-                variant="bordered"
-                padding="md"
-                data-testid={`goal-card-${goal.id}`}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '14px',
-                  opacity: goal.status === 'archived' ? 0.68 : 1,
+                testId={`goal-card-${goal.id}`}
+                tone="in"
+                faded={goal.status === 'archived'}
+                title={goal.title}
+                icon={<PiggyBank size={18} strokeWidth={1.75} aria-hidden="true" />}
+                amount={{
+                  label: t('goals.currentAmount'),
+                  value: money(goal.currentAmountMinor),
                 }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-heading)' }}>
-                      {goal.title}
-                    </span>
-                    <Badge tone="neutral" size="sm">
-                      {goal.currency}
-                    </Badge>
+                badges={
+                  goal.status !== 'active' ? (
                     <Badge tone={statusMeta.tone} size="sm" dot>
                       {t(statusMeta.labelKey)}
                     </Badge>
-                  </div>
-
-                  {canManage ? (
-                    <div className="og-action-pair">
-                      <button
-                        type="button"
-                        className="og-icon-btn"
-                        onClick={() => openEditGoalModal(goal)}
-                        aria-label={`${t('app.edit')}: ${goal.title}`}
-                        title={t('app.edit')}
+                  ) : null
+                }
+                progress={{ percent, color: 'var(--sem-positive)' }}
+                ends={[
+                  { label: t('goals.remainingAmount'), value: money(remainingMinor) },
+                  { label: t('goals.targetAmount'), value: money(goal.targetAmountMinor) },
+                ]}
+                lines={[
+                  goal.targetDate
+                    ? { label: t('goals.targetDate'), value: formatDate(goal.targetDate) }
+                    : null,
+                  recommendedMonthly !== null
+                    ? { label: t('goals.recommendedMonthly'), value: money(recommendedMonthly) }
+                    : null,
+                ]}
+                onEdit={canManage ? () => openEditGoalModal(goal) : undefined}
+                onDelete={canManage ? () => void handleDeleteGoal(goal) : undefined}
+                actions={
+                  <>
+                    {canContribute && goal.status !== 'archived' ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openContribModal(goal)}
+                        icon={<ArrowLeftRight size={14} strokeWidth={1.75} />}
                       >
-                        <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="og-icon-btn"
-                        onClick={() => void handleDeleteGoal(goal)}
-                        aria-label={`${t('app.delete')}: ${goal.title}`}
-                        title={t('app.delete')}
+                        {t('goals.depositWithdrawAction')}
+                      </Button>
+                    ) : null}
+                    {goalContribs.length > 0 ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setExpandedIds((prev) => ({ ...prev, [goal.id]: !prev[goal.id] }))
+                        }
+                        aria-expanded={expanded}
                       >
-                        <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                <PlanningProgressBar
-                  percent={percent}
-                  label={goal.title}
-                  color={
-                    goal.status === 'completed'
-                      ? 'var(--sem-positive)'
-                      : 'var(--accent-editorial)'
-                  }
-                />
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                    fontSize: '13px',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <span className="tabular-nums">
-                    {t('goals.currentAmount')}:{' '}
-                    <strong style={{ color: 'var(--text-heading)' }}>
-                      {formatMoney(goal.currentAmountMinor, goal.currency, locale)}
-                    </strong>{' '}
-                    / {formatMoney(goal.targetAmountMinor, goal.currency, locale)} ({percent}%)
-                  </span>
-                  <span className="tabular-nums">
-                    {t('goals.remainingAmount')}:{' '}
-                    <strong style={{ color: 'var(--text-heading)' }}>
-                      {formatMoney(remainingMinor, goal.currency, locale)}
-                    </strong>
-                  </span>
-                </div>
-
-                {goal.targetDate || recommendedMonthly !== null ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '12px',
-                      fontSize: '12px',
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    {goal.targetDate ? (
-                      <span className="tabular-nums">
-                        {t('goals.targetDate')}: {formatDate(goal.targetDate)}
-                      </span>
+                        {t('goals.contributionsHistory')} ({goalContribs.length})
+                        {expanded ? (
+                          <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
+                        ) : (
+                          <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                      </Button>
                     ) : null}
-                    {recommendedMonthly !== null ? (
-                      <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                        {t('goals.recommendedMonthly', {
-                          amount: formatMoney(recommendedMonthly, goal.currency, locale),
-                        })}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="og-pill-control"
-                    onClick={() =>
-                      setExpandedIds((prev) => ({ ...prev, [goal.id]: !prev[goal.id] }))
-                    }
-                    aria-expanded={expanded}
-                  >
-                    <span>{t('goals.contributionsHistory')}</span>
-                    <span className="tabular-nums">({goalContribs.length})</span>
-                    {expanded ? (
-                      <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
-                    )}
-                  </button>
-
-                  {canContribute && goal.status !== 'archived' ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => openContribModal(goal)}
-                      icon={<ArrowLeftRight size={14} strokeWidth={1.75} />}
-                    >
-                      {t('goals.depositWithdrawAction')}
-                    </Button>
-                  ) : null}
-                </div>
-
+                  </>
+                }
+              >
                 {expanded ? (
-                  <div
-                    style={{
-                      borderTop: '1px solid var(--border-hairline)',
-                      paddingTop: '12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                    }}
-                  >
-                    {goalContribs.length === 0 ? (
-                      <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                        {t('goals.noContributions')}
-                      </span>
-                    ) : (
-                      goalContribs.map((contrib) => {
-                        const member = memberMap.get(contrib.memberId);
-                        const isDeposit = contrib.direction === 'deposit';
-                        const crossCurrency = contrib.currency !== goal.currency;
-                        return (
-                          <div
-                            key={contrib.id}
-                            data-testid={`goal-contrib-${contrib.id}`}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: '12px',
-                              padding: '8px 10px',
-                              borderRadius: 'var(--radius-inner)',
-                              border: '1px solid var(--border-hairline)',
-                              backgroundColor: 'var(--bg-panel)',
-                            }}
-                          >
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  flexWrap: 'wrap',
-                                }}
-                              >
-                                <Badge tone={isDeposit ? 'positive' : 'warning'} size="sm">
-                                  {isDeposit ? t('goals.deposit') : t('goals.withdraw')}
-                                </Badge>
-                                <span
-                                  className="tabular-nums"
-                                  style={{
-                                    fontSize: '13px',
-                                    fontWeight: 600,
-                                    color: 'var(--text-heading)',
-                                  }}
-                                >
-                                  {isDeposit ? '+' : '-'}
-                                  {formatMoney(contrib.amountMinor, contrib.currency, locale)}
-                                  {crossCurrency ? (
-                                    <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>
-                                      {' '}
-                                      ({formatMoney(contrib.appliedParentAmountMinor, goal.currency, locale)})
-                                    </span>
-                                  ) : null}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                {formatDate(contrib.contributedOn)}
-                                {member ? ` · ${member.displayName}` : ''}
-                                {contrib.note ? ` · ${contrib.note}` : ''}
-                              </div>
-                            </div>
-
-                            {canModifyChildRecord(user, contrib.memberId) ? (
-                              <button
-                                type="button"
-                                className="og-icon-btn"
-                                onClick={() => void handleDeleteContribution(contrib)}
-                                aria-label={t('app.delete')}
-                                title={t('app.delete')}
-                              >
-                                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                              </button>
-                            ) : null}
-                          </div>
-                        );
-                      })
-                    )}
+                  <div className="og-plan__history">
+                    {goalContribs.length === 0 ? <span>{t('goals.noContributions')}</span> : null}
+                    {goalContribs.map((contrib) => {
+                      const isDeposit = contrib.direction === 'deposit';
+                      return (
+                        <PlanHistoryRow
+                          key={contrib.id}
+                          testId={`goal-contrib-${contrib.id}`}
+                          amount={`${isDeposit ? '+' : '-'}${formatMoney(contrib.amountMinor, contrib.currency, locale)}`}
+                          applied={
+                            contrib.currency !== goal.currency
+                              ? money(contrib.appliedParentAmountMinor)
+                              : null
+                          }
+                          badge={{
+                            tone: isDeposit ? 'positive' : 'warning',
+                            label: t(isDeposit ? 'goals.deposit' : 'goals.withdraw'),
+                          }}
+                          date={contrib.contributedOn}
+                          memberName={memberMap.get(contrib.memberId)?.displayName}
+                          note={contrib.note}
+                          onDelete={
+                            canModifyChildRecord(user, contrib.memberId)
+                              ? () => void handleDeleteContribution(contrib)
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
                   </div>
                 ) : null}
-              </Card>
+              </PlanCard>
             );
           })}
         </div>

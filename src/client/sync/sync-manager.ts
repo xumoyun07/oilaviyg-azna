@@ -2,9 +2,13 @@ import type { Table } from 'dexie';
 import type {
   Budget,
   Category,
+  CurrencyCode,
   Debt,
   DebtPayment,
   GoalContribution,
+  MemberPreferencesSync,
+  MemberRoleSync,
+  RateOverrideRow,
   RecurringInstance,
   RecurringPayment,
   SavingsGoal,
@@ -14,7 +18,12 @@ import type {
   SyncPushResponse,
   Transaction,
 } from '../../shared/types';
-import { localDb, type OilaviyLocalDb, type SyncOutboxItem } from '../db/local-db';
+import {
+  localDb,
+  recomputeEffectiveRates,
+  type OilaviyLocalDb,
+  type SyncOutboxItem,
+} from '../db/local-db';
 import { ApiError, syncPullApi, syncPushApi } from './api-client';
 
 export const MAX_SYNC_PUSH_CHUNK = 25;
@@ -46,6 +55,9 @@ export interface SyncEntityMap {
   recurring_instance: RecurringInstance;
   savings_goal: SavingsGoal;
   goal_contribution: GoalContribution;
+  member_preferences: MemberPreferencesSync;
+  member_role: MemberRoleSync;
+  rate_override: RateOverrideRow;
 }
 
 export type LocalUpsertMutation<K extends SyncEntityType = SyncEntityType> = {
@@ -101,6 +113,11 @@ function getEntityTable<K extends SyncEntityType>(
       return db.savingsGoals as unknown as Table<SyncEntityMap[K], string>;
     case 'goal_contribution':
       return db.goalContributions as unknown as Table<SyncEntityMap[K], string>;
+    case 'member_preferences':
+    case 'member_role':
+      return db.members as unknown as Table<SyncEntityMap[K], string>;
+    case 'rate_override':
+      return db.rateOverrides as unknown as Table<SyncEntityMap[K], string>;
   }
 }
 
@@ -116,6 +133,7 @@ function toSyncOperation(item: SyncOutboxItem): SyncOperation {
     action: item.action,
     payload: item.payload,
     clientUpdatedAt: item.clientUpdatedAt,
+    baseVersion: item.baseVersion ?? null,
   };
 }
 
@@ -213,6 +231,7 @@ export class SyncManager {
     ]);
     let touchesDebtPayment = false;
     let touchesGoalContrib = false;
+    let touchesRateOverride = false;
 
     for (const m of mutations) {
       affectedTables.add(
@@ -220,6 +239,7 @@ export class SyncManager {
       );
       if (m.entityType === 'debt_payment') touchesDebtPayment = true;
       if (m.entityType === 'goal_contribution') touchesGoalContrib = true;
+      if (m.entityType === 'rate_override') touchesRateOverride = true;
     }
 
     if (touchesDebtPayment) {
@@ -240,9 +260,11 @@ export class SyncManager {
         if (m.entityType === 'savings_goal') explicitGoalIds.add(m.entityId);
 
         const nowMs = Date.now();
+        const payloadRecord = m.payload as unknown as Record<string, unknown> | undefined;
+        const payloadUpdatedAt = payloadRecord?.updatedAt;
         const clientUpdatedAt =
           m.clientUpdatedAt ??
-          (m.action === 'upsert' ? m.payload.updatedAt : undefined) ??
+          (typeof payloadUpdatedAt === 'string' ? payloadUpdatedAt : undefined) ??
           new Date(nowMs).toISOString();
 
         const queueMs = Math.max(nowMs, this.lastQueuedAtMs + 1);
@@ -250,6 +272,26 @@ export class SyncManager {
         const createdAt = new Date(queueMs).toISOString();
 
         const table = getEntityTable(this.db, m.entityType);
+        const existingLocal = (await table.get(m.entityId)) as
+          | Record<string, unknown>
+          | undefined;
+
+        const previousPendingItems = (await this.db.syncOutbox
+          .where('[entityType+entityId]')
+          .equals([m.entityType, m.entityId])
+          .filter((item) => item.status === 'pending')
+          .toArray())
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        const previousPending = previousPendingItems[0];
+
+        const cancelsUnsyncedCreate =
+          m.action === 'delete' &&
+          previousPending?.action === 'upsert' &&
+          (previousPending.baseVersion ?? null) === null;
+        const baseVersion =
+          previousPending?.baseVersion !== undefined
+            ? previousPending.baseVersion
+            : (existingLocal?.serverUpdatedAt as string | undefined) ?? null;
 
         if (m.entityType === 'debt_payment') {
           const prev = await this.db.debtPayments.get(m.entityId);
@@ -307,40 +349,129 @@ export class SyncManager {
           }
         }
 
+        if (cancelsUnsyncedCreate) {
+          if (previousPendingItems.length > 0) {
+            await this.db.syncOutbox.bulkDelete(
+              previousPendingItems.map((item) => item.opId),
+            );
+          }
+          await table.delete(m.entityId);
+          continue;
+        }
+
         let outboxPayload: Record<string, unknown>;
         if (m.action === 'upsert') {
-          const record = {
-            ...m.payload,
-            id: m.entityId,
-            updatedAt: m.payload.updatedAt ?? clientUpdatedAt,
-          };
-          await table.put(record as SyncEntityMap[typeof m.entityType]);
-          outboxPayload = record as unknown as Record<string, unknown>;
+          if (m.entityType === 'member_preferences') {
+            const p = m.payload as MemberPreferencesSync;
+            const member = await this.db.members.get(m.entityId);
+            const updatedAt = p.updatedAt ?? clientUpdatedAt;
+            if (member) {
+              await this.db.members.put({
+                ...member,
+                locale: p.language,
+                theme: p.theme,
+                updatedAt,
+              });
+            }
+            outboxPayload = {
+              memberId: m.entityId,
+              language: p.language,
+              theme: p.theme,
+              updatedAt,
+            };
+          } else if (m.entityType === 'member_role') {
+            const p = m.payload as MemberRoleSync;
+            const member = await this.db.members.get(m.entityId);
+            const updatedAt = p.updatedAt ?? clientUpdatedAt;
+            if (member) {
+              await this.db.members.put({
+                ...member,
+                role: p.role,
+                viewScope: p.viewScope,
+                updatedAt,
+              });
+            }
+            outboxPayload = {
+              memberId: m.entityId,
+              role: p.role,
+              viewScope: p.viewScope,
+              updatedAt,
+            };
+          } else if (m.entityType === 'rate_override') {
+            const p = m.payload as RateOverrideRow;
+            const existingRow = await this.db.rateOverrides.get(m.entityId);
+            const record: RateOverrideRow = {
+              currency: p.currency,
+              rateToUzs: p.rateToUzs,
+              updatedAt: p.updatedAt ?? clientUpdatedAt,
+              serverUpdatedAt: existingRow?.serverUpdatedAt,
+              deletedAt: null,
+            };
+            await this.db.rateOverrides.put(record);
+            outboxPayload = {
+              currency: record.currency,
+              rateToUzs: record.rateToUzs,
+              updatedAt: record.updatedAt,
+              deletedAt: null,
+            };
+          } else {
+            const record = {
+              ...(m.payload as unknown as Record<string, unknown>),
+              id: m.entityId,
+              updatedAt: payloadUpdatedAt ?? clientUpdatedAt,
+            };
+            await table.put(record as unknown as SyncEntityMap[typeof m.entityType]);
+            outboxPayload = record;
+          }
         } else {
-          const existing = (await table.get(m.entityId)) as
-            | TimestampedEntity
-            | undefined;
           const deletedAt =
-            typeof m.payload?.deletedAt === 'string'
-              ? m.payload.deletedAt
+            typeof payloadRecord?.deletedAt === 'string'
+              ? payloadRecord.deletedAt
               : clientUpdatedAt;
-          if (existing) {
-            await table.put({
-              ...existing,
+          if (m.entityType === 'rate_override') {
+            const existingRow = await this.db.rateOverrides.get(m.entityId);
+            if (existingRow) {
+              await this.db.rateOverrides.put({
+                ...existingRow,
+                updatedAt: clientUpdatedAt,
+                deletedAt,
+              });
+            }
+            outboxPayload = {
+              currency: m.entityId,
+              updatedAt: clientUpdatedAt,
+              deletedAt,
+            };
+          } else if (
+            m.entityType === 'member_preferences' ||
+            m.entityType === 'member_role'
+          ) {
+            throw new Error('Unsupported delete for member sync entity');
+          } else {
+            const existing = existingLocal as TimestampedEntity | undefined;
+            if (existing) {
+              await table.put({
+                ...existing,
+                ...(m.payload ?? {}),
+                id: m.entityId,
+                updatedAt: clientUpdatedAt,
+                deletedAt,
+              } as unknown as SyncEntityMap[typeof m.entityType]);
+            }
+            outboxPayload = {
               ...(m.payload ?? {}),
               id: m.entityId,
               updatedAt: clientUpdatedAt,
               deletedAt,
-            } as unknown as SyncEntityMap[typeof m.entityType]);
+            };
           }
-          outboxPayload = {
-            ...(m.payload ?? {}),
-            id: m.entityId,
-            updatedAt: clientUpdatedAt,
-            deletedAt,
-          };
         }
 
+        if (previousPendingItems.length > 0) {
+          await this.db.syncOutbox.bulkDelete(
+            previousPendingItems.map((item) => item.opId),
+          );
+        }
         const outboxItem: SyncOutboxItem = {
           opId: crypto.randomUUID(),
           entityType: m.entityType,
@@ -348,6 +479,7 @@ export class SyncManager {
           action: m.action,
           payload: outboxPayload,
           clientUpdatedAt,
+          baseVersion,
           createdAt,
           status: 'pending',
           errorMessage: null,
@@ -386,6 +518,24 @@ export class SyncManager {
         });
       }
     });
+
+    if (touchesRateOverride) {
+      if ((await this.db.cbuRates.count()) === 0) {
+        const currentRates = await this.db.rates.toArray();
+        const seeded = currentRates
+          .filter((row) => row.currency !== 'UZS' && row.source === 'cbu')
+          .map((row) => ({
+            currency: row.currency as Exclude<CurrencyCode, 'UZS'>,
+            rateToUzs: row.rateToUzs,
+            effectiveDate: row.effectiveDate,
+            updatedAt: row.updatedAt,
+          }));
+        if (seeded.length > 0) {
+          await this.db.cbuRates.bulkPut(seeded);
+        }
+      }
+      await recomputeEffectiveRates(this.db);
+    }
 
     await this.refreshSnapshot();
 
@@ -757,66 +907,109 @@ export class SyncManager {
     pushRes: SyncPushResponse,
   ): Promise<boolean> {
     const resultsByOpId = new Map(pushRes.results.map((r) => [r.opId, r]));
-    let hasSkippedStale = false;
+    let shouldFullPull = false;
 
-    await this.db.transaction(
-      'rw',
-      [
-        this.db.syncOutbox,
-        this.db.debts,
-        this.db.debtPayments,
-        this.db.savingsGoals,
-        this.db.goalContributions,
-      ],
-      async () => {
-        const toDelete: string[] = [];
+    await this.db.transaction('rw', this.db.tables, async () => {
+      const toDelete: string[] = [];
+      const ackedItems: Array<{ item: SyncOutboxItem; result: SyncPushResponse['results'][number] }> = [];
 
-        for (const item of chunk) {
-          const result = resultsByOpId.get(item.opId);
-          if (!result) continue;
+      for (const item of chunk) {
+        const result = resultsByOpId.get(item.opId);
+        if (!result) continue;
 
-          if (result.status === 'skipped_stale') {
-            hasSkippedStale = true;
-            toDelete.push(item.opId);
-          } else if (
-            result.status === 'applied' ||
-            result.status === 'duplicate'
-          ) {
-            toDelete.push(item.opId);
-          } else if (result.status === 'rejected') {
+        if (result.status === 'skipped_stale' || result.status === 'conflict') {
+          shouldFullPull = true;
+          if (result.status === 'conflict') {
             await this.db.syncOutbox.put({
               ...item,
               status: 'failed',
-              errorMessage: result.reason ?? 'Rejected by server',
+              errorMessage: result.reason ?? 'Conflict',
+            });
+          } else {
+            toDelete.push(item.opId);
+          }
+        } else if (
+          result.status === 'applied' ||
+          result.status === 'duplicate'
+        ) {
+          toDelete.push(item.opId);
+          ackedItems.push({ item, result });
+        } else if (result.status === 'rejected') {
+          await this.db.syncOutbox.put({
+            ...item,
+            status: 'failed',
+            errorMessage: result.reason ?? 'Rejected by server',
+          });
+        }
+      }
+
+      if (toDelete.length > 0) {
+        await this.db.syncOutbox.bulkDelete(toDelete);
+      }
+
+      for (const { item, result } of ackedItems) {
+        const serverUpdatedAt = result.serverUpdatedAt ?? pushRes.serverCursor;
+        if (!serverUpdatedAt) continue;
+        await this.updateLocalServerVersion(item.entityType, item.entityId, serverUpdatedAt);
+        const newerPending = await this.db.syncOutbox
+          .where('[entityType+entityId]')
+          .equals([item.entityType, item.entityId])
+          .filter((pending) => pending.status === 'pending')
+          .toArray();
+        for (const pending of newerPending) {
+          if (pending.opId === item.opId) continue;
+          if (
+            pending.baseVersion === undefined ||
+            pending.baseVersion === null ||
+            pending.baseVersion === (item.baseVersion ?? null)
+          ) {
+            await this.db.syncOutbox.put({
+              ...pending,
+              baseVersion: serverUpdatedAt,
             });
           }
         }
+      }
 
-        if (toDelete.length > 0) {
-          await this.db.syncOutbox.bulkDelete(toDelete);
+      if (pushRes.recomputedParents) {
+        const protectedKeys = await this.collectProtectedEntityKeys();
+
+        const safeDebts = pushRes.recomputedParents.debts.filter(
+          (debt) => !protectedKeys.has(toOutboxKey('debt', debt.id)),
+        );
+        if (safeDebts.length > 0) {
+          await this.db.debts.bulkPut(safeDebts);
         }
 
-        if (pushRes.recomputedParents) {
-          const protectedKeys = await this.collectProtectedEntityKeys();
-
-          const safeDebts = pushRes.recomputedParents.debts.filter(
-            (debt) => !protectedKeys.has(toOutboxKey('debt', debt.id)),
-          );
-          if (safeDebts.length > 0) {
-            await this.db.debts.bulkPut(safeDebts);
-          }
-
-          const safeGoals = pushRes.recomputedParents.savingsGoals.filter(
-            (goal) => !protectedKeys.has(toOutboxKey('savings_goal', goal.id)),
-          );
-          if (safeGoals.length > 0) {
-            await this.db.savingsGoals.bulkPut(safeGoals);
-          }
+        const safeGoals = pushRes.recomputedParents.savingsGoals.filter(
+          (goal) => !protectedKeys.has(toOutboxKey('savings_goal', goal.id)),
+        );
+        if (safeGoals.length > 0) {
+          await this.db.savingsGoals.bulkPut(safeGoals);
         }
-      },
-    );
+      }
+    });
 
-    return hasSkippedStale;
+    return shouldFullPull;
+  }
+
+  private async updateLocalServerVersion(
+    entityType: SyncEntityType,
+    entityId: string,
+    serverUpdatedAt: string,
+  ): Promise<void> {
+    if (entityType === 'member_preferences' || entityType === 'member_role') {
+      const member = await this.db.members.get(entityId);
+      if (member) {
+        await this.db.members.put({ ...member, serverUpdatedAt });
+      }
+      return;
+    }
+    const table = getEntityTable(this.db, entityType);
+    const row = (await table.get(entityId)) as Record<string, unknown> | undefined;
+    if (row) {
+      await table.put({ ...row, serverUpdatedAt } as unknown as SyncEntityMap[typeof entityType]);
+    }
   }
 
   private async collectProtectedEntityKeys(): Promise<Set<string>> {
@@ -854,19 +1047,26 @@ export class SyncManager {
   }
 
   private async applyPullResponse(pullRes: SyncPullResponse): Promise<void> {
+    let needsRateRecompute = false;
     await this.db.transaction('rw', this.db.tables, async () => {
       const protectedKeys = await this.collectProtectedEntityKeys();
+      const isMemberProtected = (id: string) =>
+        protectedKeys.has(toOutboxKey('member_preferences', id)) ||
+        protectedKeys.has(toOutboxKey('member_role', id));
 
       if (pullRes.fullBootstrap) {
         const remoteMemberIds = new Set(pullRes.members.map((m) => m.id));
         const localMemberIds = await this.db.members.toCollection().primaryKeys();
-        const staleMemberIds = localMemberIds.filter((id) => !remoteMemberIds.has(id));
+        const staleMemberIds = localMemberIds.filter(
+          (id) => !remoteMemberIds.has(id) && !isMemberProtected(id),
+        );
         if (staleMemberIds.length > 0) {
           await this.db.members.bulkDelete(staleMemberIds);
         }
       }
-      if (pullRes.members.length > 0) {
-        await this.db.members.bulkPut(pullRes.members);
+      const safeMembers = pullRes.members.filter((member) => !isMemberProtected(member.id));
+      if (safeMembers.length > 0) {
+        await this.db.members.bulkPut(safeMembers);
       }
 
       const entitySets: Array<{
@@ -910,7 +1110,33 @@ export class SyncManager {
         }
       }
 
-      if (pullRes.fullBootstrap || pullRes.rates.length > 0) {
+      if (pullRes.cbuRates !== undefined) {
+        await this.db.cbuRates.clear();
+        if (pullRes.cbuRates.length > 0) {
+          await this.db.cbuRates.bulkPut(pullRes.cbuRates);
+        }
+        needsRateRecompute = true;
+      }
+      if (pullRes.rateOverrides !== undefined) {
+        const localProtected = (await this.db.rateOverrides.toArray()).filter((row) =>
+          protectedKeys.has(toOutboxKey('rate_override', row.currency)),
+        );
+        await this.db.rateOverrides.clear();
+        const safeRemote = pullRes.rateOverrides.filter(
+          (row) => !protectedKeys.has(toOutboxKey('rate_override', row.currency)),
+        );
+        if (safeRemote.length > 0) {
+          await this.db.rateOverrides.bulkPut(safeRemote);
+        }
+        if (localProtected.length > 0) {
+          await this.db.rateOverrides.bulkPut(localProtected);
+        }
+        needsRateRecompute = true;
+      }
+
+      if (needsRateRecompute) {
+        // Effective rates are recomputed immediately after this transaction.
+      } else if (pullRes.fullBootstrap || pullRes.rates.length > 0) {
         await this.db.rates.clear();
         if (pullRes.rates.length > 0) {
           await this.db.rates.bulkPut(pullRes.rates);
@@ -922,6 +1148,10 @@ export class SyncManager {
         value: pullRes.serverCursor,
       });
     });
+
+    if (needsRateRecompute) {
+      await recomputeEffectiveRates(this.db);
+    }
   }
 }
 

@@ -35,6 +35,7 @@ function makeTestEnv(
       fetch: async () => new Response('Not found', { status: 404 }),
     } as unknown as Fetcher,
     TURNSTILE_SECRET_KEY: 'test-bypass',
+    TURNSTILE_BYPASS_IN_TEST: 'true',
     ...overrides,
   };
 }
@@ -270,12 +271,12 @@ describe('crypto, Turnstile, auth, recovery, rate-limiting & family RBAC', () =>
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
 
-    // Missing TURNSTILE_SECRET_KEY WITH TURNSTILE_BYPASS_IN_TEST='true' honors 'bypass-ok'
+    // Missing TURNSTILE_SECRET_KEY WITH TURNSTILE_BYPASS_IN_TEST='true' must still fail closed
     const explicitBypassEnv = makeTestEnv(d1, {
       TURNSTILE_SECRET_KEY: undefined,
       TURNSTILE_BYPASS_IN_TEST: 'true',
     });
-    expect(await verifyTurnstile('bypass-ok', explicitBypassEnv)).toBe(true);
+    expect(await verifyTurnstile('bypass-ok', explicitBypassEnv)).toBe(false);
     expect(await verifyTurnstile('wrong', explicitBypassEnv)).toBe(false);
 
     const rejectedRes = await jsonPost(

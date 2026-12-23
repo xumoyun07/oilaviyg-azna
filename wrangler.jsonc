@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "oilaviy-gazna-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "7dd9375f-929e-4a98-b1fd-f492ef0e02fe",
       "migrations_dir": "drizzle"
     }
   ],

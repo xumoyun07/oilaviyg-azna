@@ -32,7 +32,8 @@ export const families = sqliteTable('families', {
   familyCode: text('family_code').notNull().unique(),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
-});
+  deletedAt: text('deleted_at'),
+}, (t) => [index('idx_families_deleted').on(t.deletedAt)]);
 
 export const members = sqliteTable(
   'members',
@@ -298,6 +299,9 @@ export const recurringPayments = sqliteTable(
     currency: text('currency').$type<CurrencyCode>().notNull(),
     frequency: text('frequency').$type<RecurringFrequency>().notNull(),
     dayOfMonth: integer('day_of_month').notNull(),
+    startDate: text('start_date').notNull().default('1970-01-01'),
+    dayOfWeek: integer('day_of_week'),
+    monthOfYear: integer('month_of_year'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -396,5 +400,8 @@ export const syncProcessedOps = sqliteTable(
       .references(() => families.id, { onDelete: 'cascade' }),
     processedAt: text('processed_at').notNull(),
   },
-  (t) => [index('idx_sync_processed_ops_family_processed').on(t.familyId, t.processedAt)],
+  (t) => [
+    index('idx_sync_processed_ops_family_processed').on(t.familyId, t.processedAt),
+    index('idx_sync_processed_ops_processed').on(t.processedAt),
+  ],
 );

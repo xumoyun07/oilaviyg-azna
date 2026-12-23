@@ -29,7 +29,7 @@ Based on our competitive analysis of global leaders (Monarch Money, YNAB, Copilo
 - **Family-friendly access & roles:** Head of family (`owner`), promotable `admin`s with equal management rights, and `member`s who join via a simple invite link + 4–6 digit PIN (no email verification friction). Default shared family visibility with a per-member toggle to restrict visibility to own entries.
 - **4-currency linkage:** Native support for **UZS, USD, RUB, EUR** with automated daily official CBU (`cbu.uz`) rates, manual override capability, and per-transaction historical rate snapshots.
 - **Localized UX:** Primary language **Uzbek (Latin)**, secondary **Russian** and **English**, selectable individually per family member.
-- **Authentic dual-character design:** Faithful implementation of both user-provided design references — **Shares (Light)** and **Slash (Dark)**.
+- **Web-balash design system:** one typeface (Manrope) with two weights, one accent per screen, 60-30-10 surfaces, neutral selected states, and accessible flat layouts as specified in section 8.
 - **Zero-cost forever hosting (Multi-Family Safe):** Runs entirely inside Cloudflare's Free Tier with zero external BaaS dependencies that auto-pause, supports open registration for multiple independent families with strict tenant isolation (zero cross-family visibility), and protects signup endpoints against spam/bot abuse.
 
 ### Non-Goals (Out of Scope for v1)
@@ -178,8 +178,8 @@ Based on our competitive analysis of global leaders (Monarch Money, YNAB, Copilo
 ### 6.8 Detailed Monthly Analytics & Export (PDF / Excel)
 - **Analytics Screen (Month Drill-Down):**
   - Month navigator (`< Dekabr 2026 >`) + Display Currency switcher (`UZS | USD | RUB | EUR`) + Member filter pill (`Hammasi` or specific family member, when `view_scope = 'family'`).
-  - **KPI Strip:** Total Income, Total Expense (with a quiet sub-caption showing how much of it went into Savings Goals), Net Remaining Balance, Daily Average Spend, and Month-over-Month delta (`%`).
-  - **Daily Spending Trend & Pacing Chart:** Cumulative spend vs ideal linear budget pace across days 1..31 (rendered with **Gilded Gradient** stroke in Slash Dark and **Signal Violet** stroke in Shares Light).
+  - **KPI Band:** Dashboard uses a single surface with a hero figure (net balance, or safe-daily limit with budget progress) plus three supporting stats. Analytics uses a hero monthly-expense figure with MoM delta, savings caption, mini sparkline, and three supporting stats. Equal KPI-card walls are intentionally not used.
+  - **Daily Spending Trend & Pacing Chart:** Cumulative spend vs ideal linear budget pace across days 1..31. The stroke uses the single chart token (violet in light, copper in dark); months with no expenses show an empty state instead of a synthetic axis.
   - **Category Breakdown:** Sorted horizontal bars showing exact spend, `%` share, Plan vs Fact status, and MoM change. Clicking any category drills down into its filtered transactions.
   - **Day-by-Day Calendar View:** Monthly grid displaying daily spend totals; tapping any day shows the exact list of purchases made that day.
   - **Member Contribution & Spend Breakdown:** Side-by-side summary per family member (for `family` scope).
@@ -190,14 +190,14 @@ Based on our competitive analysis of global leaders (Monarch Money, YNAB, Copilo
     2. `Operatsiyalar / Операции` — Full ledger (Date, Type, Category, Member, Original Amount, Currency, Rate, UZS Equivalent, Payment Tag, Note).
     3. `Qarzlar / Долги` — Active debts & installments snapshot.
     4. `Maqsadlar / Цели` — Savings goals snapshot.
-  - **PDF Report:** Clean, executive monochrome ledger layout matching the app's editorial precision, **with embedded UTF-8 Unicode font (Inter)** so Uzbek Latin (`o'`, `g'`) and Russian Cyrillic render with 100% fidelity (never corrupted Latin-1 glyphs).
+  - **PDF Report:** Clean, executive monochrome ledger layout matching the app's editorial precision, **with an embedded UTF-8 Unicode font (Fira Sans subset)** so Uzbek Latin (`o'`, `g'`) and Russian Cyrillic render with 100% fidelity (never corrupted Latin-1 glyphs).
 
 ---
 
 ## 7. Offline-First & Synchronization Architecture
 
 ### 7.1 Local Storage & App Shell
-- **Service Worker (`vite-plugin-pwa` / Workbox):** Precaches HTML shell, JS/CSS bundles, self-hosted fonts (Manrope, Inter, Playfair Display), and PWA manifest/icons. Domain data is read exclusively from IndexedDB and synchronized via explicit `/api/sync/*` calls (never cached by Service Worker HTTP rules), eliminating stale-cache conflicts completely.
+- **Service Worker (`vite-plugin-pwa` / Workbox):** Precaches HTML shell, JS/CSS bundles, the self-hosted Manrope font, and PWA manifest/icons. Domain data is read exclusively from IndexedDB and synchronized via explicit `/api/sync/*` calls (never cached by Service Worker HTTP rules), eliminating stale-cache conflicts completely.
 - **IndexedDB (`Dexie.js`):** Mirrors all family tables locally plus:
   - `sync_outbox`: `{ op_id (UUIDv4), entity_type, entity_id, action ('upsert' | 'delete'), payload, client_updated_at, created_at, status ('pending' | 'failed'), error_message }`.
   - `meta`: `{ key, value }` storing `last_synced_at`, `session_cache`, `ui_theme`, `display_currency`.
@@ -219,40 +219,43 @@ Based on our competitive analysis of global leaders (Monarch Money, YNAB, Copilo
 
 ---
 
-## 8. Dual-Character UI/UX Design System
+## 8. Web-Balash UI/UX Design System
 
-Both themes obey strict **98% monochrome discipline**, **zero drop shadows on cards/buttons**, **monoline 1.5–2px icons (`lucide-react`)**, **zero emojis**, and `font-variant-numeric: tabular-nums` for all financial figures. Theme preference (`light` / `dark` / `system`) switches a root `data-theme` attribute, swapping **colors, typography roles, border radii, and chart accents** together:
+The interface follows Egor Balashov's web-balash system and the five reference files supplied with the redesign audit. The full evidence trail is in docs/audits/2026-12-21-web-balash-audit.md.
 
-### 8.1 Light Theme — *Shares* (`[data-theme="light"]`)
-- **Identity:** Clinical porcelain fintech workspace where one vivid violet marks deliberate actions.
-- **Surfaces:** Page `#ffffff` (Porcelain), Cards/Panels `#f6f6f6` (Cloud — elevation through tint, no borders or shadows), Hairlines `#e7e7e7` / `#b0b0b0`, Inverted dark footer/drawer `#1f1f1f`.
-- **Text:** Primary `#1f1f1f` (Inkstone), Secondary `#5d5d5d` (Slate), Muted `#888888` (Smoke).
-- **Accent:** Signal Violet `#594ff4` — reserved exclusively for primary pill CTAs, active nav states, active filter pills, and chart stroke.
-- **Typography:** Geometric sans (**Manrope** / **Inter** as web-safe Cyrillic+Uzbek substitute for Aeonik) at weights `500` (body/UI) and `700` (headings/KPI figures); uppercase section eyebrows at `13–14px` with `0.075em` letter-spacing.
-- **Geometry:** Generously soft cards (`36px` radius desktop / `24px` mobile), `16px` inputs/accordions, `99px` full-pill buttons & tags.
+### 8.1 Core rules
+- **One typeface, two weights:** Manrope Variable is the only UI typeface; weights are 500 and 700. There is no italic UI text and no separate monospace family.
+- **One accent:** a screen may show at most three accent elements. Selected tabs, filters, days, category rows, progress bars, form controls, and role badges are neutral ink or surface colours. Semantic colours are reserved for real status and errors.
+- **60-30-10:** most of the screen is the neutral canvas; a small number of surfaces carry grouped content; the accent marks the one primary action and the brand.
+- **Cards:** flat cards have no drop shadows; floating layers may use a soft shadow. Nested grey boxes and internal grid lines are removed from Family and Planning lists. Card content is left-aligned.
+- **Empty states:** the repeated ledger illustration is gone; empty states are compact, left-aligned, and only appear with a truthful message and an appropriate action.
+- **KPI encoding:** equal-card walls are replaced by a single band with one hero figure and supporting stats. Dashboard shows net balance or safe daily limit with budget progress; Analytics shows monthly expense with MoM delta, savings caption, and a mini sparkline.
+- **Charts:** the trend line uses the single chart token, not a hard-coded gradient. Months with no expenses show an empty state rather than a synthetic axis; axis ticks use clean quarter steps.
 
-### 8.2 Dark Theme — *Slash* (`[data-theme="dark"]`)
-- **Identity:** Midnight vault with gilded ledger lines — editorial serif gravitas paired with crisp dark tables.
-- **Surfaces:** Page `#08080a` (Obsidian/Void), Cards `#040406` (Onyx), Elevated panels/inputs `#121317` (Carbon), Hairline `1px` structural borders `#1c1d22` (Graphite) & `#2e3038` (Slate).
-- **Text:** Headings/Primary emphasis `#ffffff` (Paper White), Body `#e2e3e9` (Bone — prevents eye strain), Secondary `#9194a1` (Fog), Muted `#5e616e` (Ash).
-- **Accents:**
-  - Scarce primary CTA: Paper White `#ffffff` pill fill with `#000000` text (at most one per viewport).
-  - Editorial punctuation: Copper `#cc9166` exclusively for category eyebrows, active tags, and editorial links.
-  - Financial charts: **Gilded Gradient** (`linear-gradient(103deg, #ae9357, #fff0cc 40%, #ae9357 70%)`) exclusively for trend line strokes.
-- **Typography (Serif/Sans Collision):** **Playfair Display** (Cyrillic+Uzbek substitute for Ivy Presto) strictly for headings and hero financial KPI numbers `≥28px` (`400`/`500`, `0.01em` tracking); **Inter** for all UI text, tables, inputs, and buttons (`12–20px`).
-- **Geometry:** Crisp `10px` card radius, `9999px` full-pill buttons/inputs/tags, `2px` nav underline, compact table rows separated by `1px` `#1c1d22` dividers.
+### 8.2 Themes and surfaces
+- Theme preference (light, dark, system) is stored per member and switches a root data-theme attribute.
+- Light: page #ffffff, cards/panels #f6f6f6, hairlines #e7e7e7 / #b0b0b0, primary accent #594ff4.
+- Dark: page #08080a, card #111217, panel #17181e, elevated #1c1d24. Elevation is expressed by lighter surfaces, not white cards on dark.
+- Both themes share the same radii, spacing, Manrope type scale, and component states.
 
-### 8.3 Semantic Finance Tokens (Restrained Across Both Themes)
-- **Income / Positive delta:** Muted sage green (`#1a8a6e` light / `#6db89a` dark border & text).
-- **Pacing warning:** Muted amber (`#b45309` light) / Copper (`#cc9166` dark).
-- **Overspend / Deficit:** Restrained crimson (`#c23b3b` light / `#d97777` dark) — used only for small status badges and negative delta text, never full card fills.
+### 8.3 Forms, validation, and states
+- Labels stay visible above fields; touch targets should be at least 44px.
+- Auth screens validate on blur, show field-level errors, and keep a live 8-character password rule. Form-level messages are reserved for server, Turnstile, and network failures.
+- Inputs reserve error space and connect error/hint text with aria-describedby. Password fields have reveal controls.
+- The auth and invite screens keep Turnstile, offline notice, pending-deletion restore, recovery-code confirmation, and network errors.
+- Planning forms still use submit-time validation in places; the audit report lists this as a residual item for the next UX pass.
 
-### 8.4 Navigation & Responsive Shell
-- **Desktop (`≥1024px`):** Clean sticky top bar (`max-width: 1216px` centered content) with Brand mark, 5 primary destinations (**Asosiy**, **Lenta**, **Rejalashtirish**, **Tahlil**, **Oila**), sync status pill, currency pill, theme toggle, language switcher, and primary `+ Qo'shish` pill button.
-- **Mobile (`<1024px`):** Compact header (month/sync/theme) + bottom navigation bar with 4 tabs (**Asosiy**, **Lenta**, **Reja**, **Tahlil**) and a prominent center `+` pill action button; **Oila & Sozlamalar** accessible from the top-right profile avatar.
-- **Rejalashtirish (Planning) Hub:** Clean segmented tabs inside one focused destination for **Byudjetlar**, **Doimiy to'lovlar**, **Qarz va nasiya**, and **Maqsadlar** — keeping top-level navigation calm and uncluttered.
+### 8.4 Navigation and responsive shell
+- Desktop (1024px and up): compact sticky header with the brand, five primary destinations (Asosiy, Amallar, Rejalashtirish, Tahlil, Oila), sync status, display currency, theme, language, and the primary add action.
+- Mobile (below 1024px): compact header plus a five-destination bottom bar. The add action is a detached floating button above the bar, not a centre FAB inside it. Settings are reachable from the settings pill in the header.
+- Planning tabs stack into a 2x2 grid on mobile; no hidden horizontal overflow.
+- The Family page uses the page canvas itself for sections; only the privacy-sensitive family-code card keeps an elevated surface.
 
----
+### 8.5 Auth and invite
+- One auth view at a time: sign-in, registration, recovery, PIN sign-in, and the recovery-code gate are separate views with back navigation; there are no login/register/method tabs.
+- Sign-in and JoinPage use one flat full-bleed canvas on the active theme with a large heading, no sample-balance cover, no boxed form, and the form anchored in the bottom thumb zone on phones.
+- Password remains the default for owners/admins; household PIN access is a quiet secondary link. JoinPage defaults to PIN and discloses the optional login only when needed.
+- The desktop layout is an asymmetric two-column editorial split; the mobile layout leaves the upper canvas open and anchors the form to the bottom.
 
 ## 9. Internationalization (`UZ` / `RU` / `EN`)
 
@@ -281,7 +284,24 @@ Both themes obey strict **98% monochrome discipline**, **zero drop shadows on ca
 The builder has full freedom to choose:
 - Concrete directory layout (e.g., `src/client/`, `src/server/`, `src/shared/`).
 - Client-side router (`react-router` client mode, `wouter`, or `@tanstack/react-router`).
-- Chart implementation (thin custom SVG charts are encouraged for exact Gilded Gradient rendering and minimal offline bundle size, or `recharts`).
-- Specific browser-side Excel (`xlsx` / `write-excel-file` / `exceljs`) and PDF (`jsPDF` + `jspdf-autotable` with bundled Inter TTF subset) packages.
+- Chart implementation (thin custom SVG charts driven by theme tokens for a minimal offline bundle, or `recharts`).
+- Specific browser-side Excel (xlsx / write-excel-file / exceljs) and PDF (jsPDF + jspdf-autotable, with a bundled Fira Sans subset for Cyrillic) packages.
 - Unit & integration test structure (Vitest + Cloudflare Workers Vitest pool / Miniflare + Dexie fake-indexeddb for offline sync tests).
-- Self-hosted font bundling strategy (`@fontsource-variable/inter`, `@fontsource-variable/manrope`, `@fontsource/playfair-display` so fonts work 100% offline in the PWA!).
+- Self-hosted font bundling strategy: Manrope only for the UI so it works offline; PDF export ships its own embedded Fira Sans subset.
+---
+
+## 12. Implementation Status (2026-12-21)
+
+The implemented application differs from the original design in the following deliberate ways:
+
+- **Family lifecycle:** owner family deletion is a 30-day soft delete with a restore endpoint (`/api/auth/restore-family`) and daily cron purge; ownership can be transferred to any active member with login and password, and the previous owner becomes an admin.
+- **Member credentials:** members support optional login + password in addition to PIN. Owner/admin can set a member login at invite or in the member card; the member can adjust it on the invite page and set a password.
+- **Recurring payments:** monthly, weekly (ISO weeks), and yearly schedules are real. `recurring_payments` stores `start_date`, `day_of_week`, and `month_of_year`; occurrences are generated for the selected month and keyed by period (`YYYY-MM`, `YYYY-Www`, `YYYY`).
+- **Sync conflicts:** new clients send `baseVersion`; a mismatch returns `conflict` and the client performs a full pull. Legacy operations without `baseVersion` retain the original last-write-wins path for backward compatibility.
+- **Server invariants:** debt overpayments, reducing a debt total below paid amounts, and goal withdrawals exceeding the goal balance are rejected by the sync engine. Client-side checks remain as UX hints.
+- **Offline administration:** language/theme preferences (`member_preferences`), manual exchange rates (`rate_override`), and roles/viewScope (`member_role`) use the outbox. Invites, member creation/removal, reset PIN, family deletion, and ownership transfer are online-only.
+- **Idempotency retention:** `sync_processed_ops` is pruned after 30 days by the daily cron.
+- **Reports:** PDF uses an embedded Fira Sans Regular/Bold subset for Uzbek Latin and Cyrillic coverage. Excel uses SheetJS 0.20.3 pinned from cdn.sheetjs.com.
+- **Deployment:** Node engine range is `^22.19.0 || ^24.0.0 || >=26.0.0`; `wrangler.jsonc` is configured with the production D1 database `oilaviy-gazna-db` and the deployment is available at https://oilaviy-gazna.oilaviy-gazna.workers.dev.
+- **Security:** Turnstile bypass requires both the test secret and the local bypass flag; a missing secret always fails closed.
+- **Auth and invite:** AuthPage and JoinPage use one flat canvas, no mode tabs, no sample-balance cover, no boxed form, field-level validation with a live password rule, a bottom-anchored mobile form, and shared recovery-code/pending-deletion states. The join page discloses its optional login only when needed.

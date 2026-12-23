@@ -1,4 +1,4 @@
-import type { Locale, Role, ViewScope } from '../shared/types';
+import type { Locale, Role, ThemePreference, ViewScope } from '../shared/types';
 import type { DrizzleD1 } from './db/client';
 
 export interface WorkerEnv
@@ -17,6 +17,7 @@ export interface SessionContextData {
   viewScope: ViewScope;
   displayName: string;
   locale: Locale;
+  theme?: ThemePreference;
 }
 
 export interface AppVariables {

@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Locale, Role, ThemePreference, ViewScope } from '../../shared/types';
 import {
+  families,
   familyExchangeRateOverrides,
   inviteTokens,
   members,
@@ -13,12 +14,14 @@ import {
   generateRecoveryCodes,
   hashRecoveryCode,
   sha256Hex,
+  verifySecret,
 } from '../lib/crypto';
 import { logInfo } from '../lib/logger';
 import {
   isValidLocale,
   isValidTheme,
   isValidViewScope,
+  normalizeLogin,
   normalizeNonEmptyName,
   parseForeignCurrency,
   parseJsonObject,
@@ -26,6 +29,7 @@ import {
 import {
   type AppEnv,
   authMiddleware,
+  clearSessionCookie,
   getRequestNow,
   requireAdminOrOwner,
   requireOwner,
@@ -33,6 +37,7 @@ import {
   toSessionUser,
 } from '../middleware/auth';
 import { getEffectiveFamilyRates } from '../services/rates';
+import { getFamilyRecoverableUntil } from '../lib/family-deletion';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -106,6 +111,18 @@ export function createFamilyRoutes() {
       language = rawLocale;
     }
 
+    let loginValue: string | null = null;
+    if (body.login !== undefined && body.login !== null && body.login !== '') {
+      const normalized = normalizeLogin(body.login);
+      if (!normalized) {
+        return c.json(
+          { error: 'Login must be 2-120 characters without spaces' },
+          400,
+        );
+      }
+      loginValue = normalized;
+    }
+
     const session = c.get('session');
     const db = c.get('db');
 
@@ -127,6 +144,15 @@ export function createFamilyRoutes() {
         409,
       );
     }
+    if (loginValue !== null) {
+      const loginCollision = await db
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.login, loginValue));
+      if (loginCollision.length > 0) {
+        return c.json({ error: 'Login is already taken' }, 409);
+      }
+    }
 
     const now = getRequestNow(c);
     const nowIso = now.toISOString();
@@ -139,7 +165,7 @@ export function createFamilyRoutes() {
       id: memberId,
       familyId: session.familyId,
       displayName,
-      login: null,
+      login: loginValue,
       passwordHash: null,
       pinHash: null,
       role,
@@ -176,7 +202,7 @@ export function createFamilyRoutes() {
 
     return c.json(
       {
-        member: serializeMember(newMemberRow as typeof members.$inferSelect),
+        member: serializeMember(newMemberRow as typeof members.$inferSelect, session.memberId),
         inviteToken: rawInviteToken,
         invitePath: `/join/${rawInviteToken}`,
       },
@@ -279,6 +305,24 @@ export function createFamilyRoutes() {
         return c.json({ error: 'Invalid theme' }, 400);
       }
       updates.theme = body.theme;
+    }
+
+    if (body.login !== undefined) {
+      const loginValue = normalizeLogin(body.login);
+      if (!loginValue) {
+        return c.json(
+          { error: 'Login must be 2-120 characters without spaces' },
+          400,
+        );
+      }
+      const collision = await db
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.login, loginValue));
+      if (collision.some((row) => row.id !== target.id)) {
+        return c.json({ error: 'Login is already taken' }, 409);
+      }
+      updates.login = loginValue;
     }
 
     const nowIso = getRequestNow(c).toISOString();
@@ -444,6 +488,188 @@ export function createFamilyRoutes() {
     );
   });
 
+  router.post('/delete', requireOwner, async (c) => {
+    const body = await parseJsonObject(c);
+    if (!body) {
+      return c.json({ error: 'Invalid JSON request body' }, 400);
+    }
+    const password = body.password;
+    const confirmFamilyName =
+      typeof body.confirmFamilyName === 'string' ? body.confirmFamilyName.trim() : '';
+    if (typeof password !== 'string' || password.length === 0 || password.length > 256) {
+      return c.json({ error: 'Password is required' }, 400);
+    }
+
+    const session = c.get('session');
+    const db = c.get('db');
+    const ownerRows = await db
+      .select()
+      .from(members)
+      .where(and(eq(members.id, session.memberId), eq(members.familyId, session.familyId)));
+    const owner = ownerRows[0];
+    const passwordOk =
+      Boolean(owner?.passwordHash) &&
+      (await verifySecret(password, owner!.passwordHash!));
+    if (!owner || !passwordOk) {
+      return c.json({ error: 'Invalid password' }, 403);
+    }
+    const familyRows = await db
+      .select()
+      .from(families)
+      .where(eq(families.id, session.familyId));
+    const family = familyRows[0];
+    if (!family || family.deletedAt !== null) {
+      return c.json({ error: 'Family not found' }, 404);
+    }
+    if (confirmFamilyName.length === 0 || confirmFamilyName !== family.name.trim()) {
+      return c.json({ error: 'Family name confirmation does not match' }, 400);
+    }
+
+    const nowIso = getRequestNow(c).toISOString();
+    await db.batch([
+      db
+        .update(families)
+        .set({ deletedAt: nowIso, updatedAt: nowIso })
+        .where(and(eq(families.id, session.familyId), isNull(families.deletedAt))),
+      db
+        .update(sessions)
+        .set({ revokedAt: nowIso })
+        .where(and(eq(sessions.familyId, session.familyId), isNull(sessions.revokedAt))),
+      db
+        .update(inviteTokens)
+        .set({ usedAt: nowIso })
+        .where(and(eq(inviteTokens.familyId, session.familyId), isNull(inviteTokens.usedAt))),
+    ]);
+    clearSessionCookie(c);
+    logInfo('family_soft_deleted', {
+      familyId: session.familyId,
+      actorId: session.memberId,
+    });
+    return c.json(
+      { ok: true, purgeAfter: getFamilyRecoverableUntil(nowIso) },
+      200,
+    );
+  });
+
+  router.post('/transfer-ownership', requireOwner, async (c) => {
+    const body = await parseJsonObject(c);
+    if (!body) {
+      return c.json({ error: 'Invalid JSON request body' }, 400);
+    }
+    const targetMemberId =
+      typeof body.targetMemberId === 'string' ? body.targetMemberId.trim() : '';
+    const password = body.password;
+    if (
+      !targetMemberId ||
+      typeof password !== 'string' ||
+      password.length === 0 ||
+      password.length > 256
+    ) {
+      return c.json({ error: 'targetMemberId and password are required' }, 400);
+    }
+
+    const session = c.get('session');
+    const db = c.get('db');
+    if (targetMemberId === session.memberId) {
+      return c.json({ error: 'Cannot transfer ownership to yourself' }, 400);
+    }
+
+    const ownerRows = await db
+      .select()
+      .from(members)
+      .where(and(eq(members.id, session.memberId), eq(members.familyId, session.familyId)));
+    const owner = ownerRows[0];
+    const passwordOk =
+      Boolean(owner?.passwordHash) &&
+      (await verifySecret(password, owner!.passwordHash!));
+    if (!owner || !passwordOk) {
+      return c.json({ error: 'Invalid password' }, 403);
+    }
+
+    const targetRows = await db
+      .select()
+      .from(members)
+      .where(
+        and(
+          eq(members.id, targetMemberId),
+          eq(members.familyId, session.familyId),
+          isNull(members.deletedAt),
+          eq(members.isActive, true),
+        ),
+      );
+    const target = targetRows[0];
+    if (!target) {
+      return c.json({ error: 'Member not found' }, 404);
+    }
+    if (target.role === 'owner') {
+      return c.json({ error: 'Target is already the family owner' }, 409);
+    }
+    if (!target.login || !target.passwordHash) {
+      return c.json(
+        {
+          error: 'Target member must have a login and password before transfer',
+          code: 'target_missing_credentials',
+        },
+        409,
+      );
+    }
+
+    const nowIso = getRequestNow(c).toISOString();
+    const plainCodes = generateRecoveryCodes(6);
+    const codeHashes = await Promise.all(
+      plainCodes.map((code) => hashRecoveryCode(code)),
+    );
+    const recoveryRows = codeHashes.map((codeHash) => ({
+      id: crypto.randomUUID(),
+      familyId: session.familyId,
+      memberId: target.id,
+      codeHash,
+      usedAt: null,
+      createdAt: nowIso,
+    }));
+
+    await db.batch([
+      db
+        .update(recoveryCodes)
+        .set({ usedAt: nowIso })
+        .where(
+          and(
+            eq(recoveryCodes.familyId, session.familyId),
+            inArray(recoveryCodes.memberId, [session.memberId, target.id]),
+            isNull(recoveryCodes.usedAt),
+          ),
+        ),
+      db
+        .update(members)
+        .set({ role: 'admin', updatedAt: nowIso, serverUpdatedAt: nowIso })
+        .where(and(eq(members.id, session.memberId), eq(members.familyId, session.familyId))),
+      db
+        .update(members)
+        .set({ role: 'owner', updatedAt: nowIso, serverUpdatedAt: nowIso })
+        .where(and(eq(members.id, target.id), eq(members.familyId, session.familyId))),
+      db.insert(recoveryCodes).values(recoveryRows),
+    ]);
+
+    const updatedTarget = {
+      ...target,
+      role: 'owner' as const,
+      updatedAt: nowIso,
+      serverUpdatedAt: nowIso,
+    };
+    logInfo('family_ownership_transferred', {
+      familyId: session.familyId,
+      fromMemberId: session.memberId,
+      toMemberId: target.id,
+    });
+    return c.json(
+      {
+        user: { ...toSessionUser(session), role: 'admin', theme: owner.theme },
+        newOwner: serializeMember(updatedTarget, session.memberId),
+        recoveryCodes: plainCodes,
+      },
+      200,
+    );
+  });
   router.patch('/me/preferences', async (c) => {
     const body = await parseJsonObject(c);
     if (!body) {
@@ -501,6 +727,7 @@ export function createFamilyRoutes() {
     const user = {
       ...toSessionUser(session),
       locale: updated.language,
+      theme: updated.theme,
     };
 
     return c.json(

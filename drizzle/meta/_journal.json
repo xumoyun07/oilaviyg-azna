@@ -8,6 +8,20 @@
       "when": 1797217059043,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797831167601,
+      "tag": "0001_curly_thunderbolts",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797831167602,
+      "tag": "0002_sync_invariants",
+      "breakpoints": true
     }
   ]
 }

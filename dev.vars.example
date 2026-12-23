@@ -1,0 +1,3 @@
+# Local development only. Never deploy this file or enable bypass in production.
+TURNSTILE_SECRET_KEY=test-bypass
+TURNSTILE_BYPASS_IN_TEST=true

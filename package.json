@@ -3,12 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^22.19.0 || ^24.0.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "dev:worker": "wrangler dev --config wrangler.dev.jsonc --ip 127.0.0.1 --port 8787",
     "db:migrate:local": "wrangler d1 migrations apply oilaviy-gazna-db --local --config wrangler.dev.jsonc",
-    "build": "vite build",
-    "deploy": "vite build && wrangler deploy",
+    "build": "vite build && node scripts/check-bundle-budgets.mjs",
+    "build:pdf-font": "node scripts/build-pdf-font.mjs",
+    "check:bundle": "node scripts/check-bundle-budgets.mjs",
+    "check:deploy": "node scripts/check-deploy-config.mjs",
+    "deploy": "npm run check:deploy && npm run build && wrangler deploy",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -16,9 +22,8 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.2.6",
-    "@fontsource-variable/manrope": "^5.2.6",
-    "@fontsource/playfair-display": "^5.2.6",
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource-variable/piazzolla": "^5.3.1",
     "dexie": "^4.0.11",
     "dexie-react-hooks": "^4.2.0",
     "drizzle-orm": "^0.45.1",
@@ -29,7 +34,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "wouter": "^3.7.1",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -42,6 +47,7 @@
     "drizzle-kit": "^0.31.4",
     "fake-indexeddb": "^6.0.0",
     "jsdom": "^26.1.0",
+    "subset-font": "^2.10.0",
     "tailwindcss": "^4.1.11",
     "typescript": "^5.8.3",
     "vite": "^8.4.2",

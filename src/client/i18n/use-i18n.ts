@@ -28,6 +28,7 @@ export interface I18nContextValue {
   setLocale: (locale: Locale) => void;
   t: (key: TranslationKey | (string & {}), params?: TranslationParams) => string;
   formatDate: (iso: string) => string;
+  formatDateRange: (startIso: string, endIso: string) => string;
   formatMonth: (monthKey: string) => string;
   getCategoryLabel: (cat: CategoryLabelInput) => string;
 }
@@ -111,6 +112,26 @@ export function formatLocalizedDate(iso: string, locale: Locale = 'uz'): string 
   return `${day} ${shortMonth} ${year}`;
 }
 
+/** Two dates in one line, without saying the same month and year twice. */
+export function formatLocalizedDateRange(
+  startIso: string,
+  endIso: string,
+  locale: Locale = 'uz',
+): string {
+  const start = formatLocalizedDate(startIso, locale);
+  const end = formatLocalizedDate(endIso, locale);
+  if (startIso.slice(0, 4) !== endIso.slice(0, 4)) return `${start} – ${end}`;
+
+  const year = startIso.slice(0, 4);
+  if (startIso.slice(0, 7) === endIso.slice(0, 7)) {
+    const endDay = Number(endIso.slice(8, 10));
+    return locale === 'en'
+      ? `${start.replace(`, ${year}`, '')}–${endDay}, ${year}`
+      : `${Number(startIso.slice(8, 10))}–${end}`;
+  }
+  return `${start.replace(locale === 'en' ? `, ${year}` : ` ${year}`, '')} – ${end}`;
+}
+
 export function formatLocalizedMonth(
   monthKey: string,
   locale: Locale = 'uz',
@@ -151,6 +172,8 @@ export function createI18nHelpers(
     setLocale,
     t: (key, params) => translate(locale, key, params),
     formatDate: (iso) => formatLocalizedDate(iso, locale),
+    formatDateRange: (startIso, endIso) =>
+      formatLocalizedDateRange(startIso, endIso, locale),
     formatMonth: (monthKey) => formatLocalizedMonth(monthKey, locale),
     getCategoryLabel: (cat) => getLocalizedCategoryLabel(cat, locale),
   };
@@ -191,6 +214,8 @@ export function I18nProvider({
       setLocale,
       t: (key, params) => translate(locale, key, params),
       formatDate: (iso) => formatLocalizedDate(iso, locale),
+      formatDateRange: (startIso, endIso) =>
+        formatLocalizedDateRange(startIso, endIso, locale),
       formatMonth: (monthKey) => formatLocalizedMonth(monthKey, locale),
       getCategoryLabel: (cat) => getLocalizedCategoryLabel(cat, locale),
     }),

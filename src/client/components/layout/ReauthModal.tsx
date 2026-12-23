@@ -209,7 +209,7 @@ export function ReauthModal(): React.ReactElement | null {
           <TurnstileWidget onToken={setTurnstileToken} resetKey={resetTick} />
 
           {error ? (
-            <p role="alert" style={{ fontSize: '13px', color: 'var(--sem-danger)' }}>
+            <p role="alert" style={{ fontSize: 'var(--fs-small)', color: 'var(--sem-danger)' }}>
               {error}
             </p>
           ) : null}
@@ -236,7 +236,7 @@ export function ReauthModal(): React.ReactElement | null {
         >
           {confirmLogout ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <p style={{ fontSize: '12px', color: 'var(--sem-danger)' }}>
+              <p style={{ fontSize: 'var(--fs-small)', color: 'var(--sem-danger)' }}>
                 {syncSnapshot.pendingCount > 0
                   ? `${t('sync.pendingCount', { count: syncSnapshot.pendingCount })}. ${t('auth.logoutWarning')}`
                   : t('auth.logoutWarning')}

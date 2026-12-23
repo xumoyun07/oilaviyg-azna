@@ -1,7 +1,3 @@
-import '@fontsource-variable/inter';
-import '@fontsource-variable/manrope';
-import '@fontsource/playfair-display/400.css';
-import '@fontsource/playfair-display/500.css';
 import './styles/global.css';
 
 import React from 'react';

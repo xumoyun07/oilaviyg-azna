@@ -63,6 +63,11 @@ function writeStoredTheme(mode: ThemeMode): void {
   }
 }
 
+/** True when the user explicitly picked a theme on this device. */
+export function hasExplicitThemePreference(): boolean {
+  return readStoredTheme() !== null;
+}
+
 function applyThemeToDom(resolved: ResolvedTheme): void {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = resolved;
@@ -70,17 +75,14 @@ function applyThemeToDom(resolved: ResolvedTheme): void {
   if (metaThemeColor) {
     metaThemeColor.setAttribute(
       'content',
-      resolved === 'dark' ? '#08080a' : '#ffffff',
+      resolved === 'dark' ? '#254841' : '#2f5a52',
     );
   }
   const appleStatusBar = document.querySelector(
     'meta[name="apple-mobile-web-app-status-bar-style"]',
   );
   if (appleStatusBar) {
-    appleStatusBar.setAttribute(
-      'content',
-      resolved === 'dark' ? 'black-translucent' : 'default',
-    );
+    appleStatusBar.setAttribute('content', 'black-translucent');
   }
 }
 

@@ -260,16 +260,11 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
 
     await waitFor(async () => {
       const txAfterUndo = await db.transactions.get(createdTx.id);
-      expect(txAfterUndo?.deletedAt).not.toBeNull();
+      expect(txAfterUndo).toBeUndefined();
     });
 
     const outboxAfterUndo = await db.syncOutbox.orderBy('createdAt').toArray();
-    expect(outboxAfterUndo).toHaveLength(2);
-    expect(outboxAfterUndo[1]).toMatchObject({
-      entityType: 'transaction',
-      entityId: createdTx.id,
-      action: 'delete',
-    });
+    expect(outboxAfterUndo).toHaveLength(0);
 
     // Feed no longer displays the soft-deleted transaction
     await waitFor(() => {
@@ -482,6 +477,9 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
     expect(screen.queryByText('Chorsu bozor mevalar')).not.toBeInTheDocument();
 
     fireEvent.click(within(typeGroup).getByRole('button', { name: 'Barchasi' }));
+
+    // Secondary filters live in the filter sheet, matching the mobile pattern.
+    fireEvent.click(screen.getByRole('button', { name: 'Filtr' }));
 
     // 3. Filter by category -> Groceries
     fireEvent.change(screen.getByLabelText('Kategoriya'), {
@@ -848,8 +846,6 @@ describe('QuickEntryModal & FeedPage (Lenta)', () => {
 
     const outbox = await db.syncOutbox.orderBy('createdAt').toArray();
     expect(outbox.map((o) => `${o.action}:${o.entityType}:${o.entityId}`)).toEqual([
-      'delete:transaction:tx-goal-1',
-      'delete:goal_contribution:contrib-goal-1',
       'upsert:transaction:tx-goal-1',
       'upsert:goal_contribution:contrib-goal-1',
     ]);

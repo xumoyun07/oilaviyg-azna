@@ -107,3 +107,9 @@ export function formatExpenseMomDelta(deltaPct: number | null): {
     tone: 'neutral',
   };
 }
+
+/** Step of the clay, 1 to 4. The root keeps small days apart when one day of the month is huge. */
+export function getSpendLevel(expense: number, max: number): number {
+  if (expense <= 0 || max <= 0) return 0;
+  return Math.min(4, Math.max(1, Math.ceil(Math.sqrt(expense / max) * 4)));
+}

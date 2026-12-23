@@ -62,7 +62,7 @@ export async function verifyTurnstile(
     }
   }
 
-  if (secret === TEST_BYPASS_SECRET || env.TURNSTILE_BYPASS_IN_TEST === 'true') {
+  if (secret === TEST_BYPASS_SECRET && env.TURNSTILE_BYPASS_IN_TEST === 'true') {
     return trimmedToken === TEST_BYPASS_TOKEN;
   }
 

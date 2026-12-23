@@ -5,11 +5,19 @@ import {
   Check,
   Pencil,
   Plus,
+  Repeat,
   RotateCcw,
   SkipForward,
   Trash2,
 } from 'lucide-react';
 import { getDaysInMonth } from '../../../shared/analytics';
+import {
+  getOccurrencePendingStatus,
+  getOccurrencesForMonth,
+  getRecurringDayOfWeek,
+  getRecurringMonthOfYear,
+  type RecurringOccurrence,
+} from '../../../shared/recurrence';
 import { convertMinorToUzs, formatMoney, fromMinor } from '../../../shared/money';
 import type {
   Category,
@@ -22,6 +30,7 @@ import type {
 } from '../../../shared/types';
 import { useSession } from '../../context/SessionContext';
 import { localDb, type OilaviyLocalDb } from '../../db/local-db';
+import { MONTH_NAMES_FULL } from '../../i18n/translations';
 import { useI18n } from '../../i18n/use-i18n';
 import {
   syncManager,
@@ -33,13 +42,16 @@ import {
   Button,
   Card,
   CategoryIcon,
+  ChoiceGroup,
   EmptyState,
+  Fact,
   Input,
   Modal,
   Select,
   useToast,
   type BadgeTone,
 } from '../ui';
+import { PlanCard } from './PlanCard';
 import {
   CurrencyPickerPills,
   RestrictedPlanningEmptyState,
@@ -134,13 +146,17 @@ export function RecurringTab({
   const [expectedAmountInput, setExpectedAmountInput] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('UZS');
   const [frequency, setFrequency] = useState<RecurringFrequency>('monthly');
+  const [startDateInput, setStartDateInput] = useState(getTodayLocalIso);
   const [dayOfMonthInput, setDayOfMonthInput] = useState('1');
+  const [dayOfWeekInput, setDayOfWeekInput] = useState('1');
+  const [monthOfYearInput, setMonthOfYearInput] = useState('1');
   const [isActive, setIsActive] = useState(true);
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
   // Confirm Paid Modal state
   const [confirmTemplateId, setConfirmTemplateId] = useState<string | null>(null);
+  const [confirmPeriodKey, setConfirmPeriodKey] = useState<string | null>(null);
   const [actualAmountInput, setActualAmountInput] = useState('');
   const [confirmRateInput, setConfirmRateInput] = useState('');
   const [paidOn, setPaidOn] = useState(getTodayLocalIso);
@@ -200,17 +216,17 @@ export function RecurringTab({
     [categories],
   );
 
-  const instanceByRecurringId = useMemo(() => {
+  const instanceByKey = useMemo(() => {
     const map = new Map<string, RecurringInstance>();
     for (const inst of instances) {
-      if (inst.periodKey !== monthKey) continue;
-      const prev = map.get(inst.recurringId);
+      const key = `${inst.recurringId}|${inst.periodKey}`;
+      const prev = map.get(key);
       if (!prev || inst.updatedAt > prev.updatedAt) {
-        map.set(inst.recurringId, inst);
+        map.set(key, inst);
       }
     }
     return map;
-  }, [instances, monthKey]);
+  }, [instances]);
 
   const checklistItems = useMemo(() => {
     const statusOrder: Record<ComputedRecurringStatus, number> = {
@@ -220,21 +236,60 @@ export function RecurringTab({
       paid: 3,
       skipped: 4,
     };
+    const items: Array<{
+      key: string;
+      template: RecurringPayment;
+      occurrence: RecurringOccurrence | null;
+      instance: RecurringInstance | undefined;
+      status: ComputedRecurringStatus;
+    }> = [];
+    for (const template of templates.filter((tpl) => tpl.isActive)) {
+      const occurrences = getOccurrencesForMonth(template, monthKey);
+      if (occurrences.length === 0) {
+        items.push({
+          key: `${template.id}:none`,
+          template,
+          occurrence: null,
+          instance: undefined,
+          status: 'upcoming',
+        });
+        continue;
+      }
+      for (const occurrence of occurrences) {
+        const instance = instanceByKey.get(`${template.id}|${occurrence.periodKey}`);
+        const status: ComputedRecurringStatus =
+          instance?.status === 'paid'
+            ? 'paid'
+            : instance?.status === 'skipped'
+              ? 'skipped'
+              : getOccurrencePendingStatus(occurrence.dueDate, todayIso);
+        items.push({
+          key: `${template.id}|${occurrence.periodKey}`,
+          template,
+          occurrence,
+          instance,
+          status,
+        });
+      }
+    }
+    return items.sort((a, b) => {
+      if (statusOrder[a.status] !== statusOrder[b.status]) {
+        return statusOrder[a.status] - statusOrder[b.status];
+      }
+      const aDue = a.occurrence?.dueDate ?? '9999-12-31';
+      const bDue = b.occurrence?.dueDate ?? '9999-12-31';
+      return aDue.localeCompare(bDue);
+    });
+  }, [instanceByKey, monthKey, templates, todayIso]);
 
-    return templates
-      .filter((tpl) => tpl.isActive)
-      .map((tpl) => {
-        const instance = instanceByRecurringId.get(tpl.id);
-        const status = computeMonthlyStatus(tpl, instance, monthKey, todayIso);
-        return { template: tpl, instance, status };
-      })
-      .sort((a, b) => {
-        if (statusOrder[a.status] !== statusOrder[b.status]) {
-          return statusOrder[a.status] - statusOrder[b.status];
-        }
-        return a.template.dayOfMonth - b.template.dayOfMonth;
-      });
-  }, [instanceByRecurringId, monthKey, templates, todayIso]);
+  const confirmOccurrence = useMemo(() => {
+    if (!confirmTemplate || !confirmPeriodKey) return null;
+    return (
+      getOccurrencesForMonth(confirmTemplate, monthKey).find(
+        (occurrence) => occurrence.periodKey === confirmPeriodKey,
+      ) ?? null
+    );
+  }, [confirmPeriodKey, confirmTemplate, monthKey]);
 
   const inactiveTemplates = useMemo(
     () => (canManage ? templates.filter((t) => !t.isActive) : []),
@@ -252,7 +307,14 @@ export function RecurringTab({
     setExpectedAmountInput('');
     setCurrency('UZS');
     setFrequency('monthly');
+    setStartDateInput(todayIso);
     setDayOfMonthInput(String(Number(todayIso.slice(8, 10)) || 1));
+    setDayOfWeekInput(
+      String(getRecurringDayOfWeek({ startDate: todayIso, dayOfWeek: null })),
+    );
+    setMonthOfYearInput(
+      String(getRecurringMonthOfYear({ startDate: todayIso, monthOfYear: null })),
+    );
     setIsActive(true);
     setTemplateError(null);
     setTemplateModalOpen(true);
@@ -265,20 +327,26 @@ export function RecurringTab({
     setExpectedAmountInput(String(fromMinor(tpl.expectedAmountMinor)));
     setCurrency(tpl.currency);
     setFrequency(tpl.frequency);
+    setStartDateInput(tpl.startDate ?? '1970-01-01');
     setDayOfMonthInput(String(tpl.dayOfMonth));
+    setDayOfWeekInput(String(getRecurringDayOfWeek(tpl)));
+    setMonthOfYearInput(String(getRecurringMonthOfYear(tpl)));
     setIsActive(tpl.isActive);
     setTemplateError(null);
     setTemplateModalOpen(true);
   };
 
-  const openConfirmModal = (tpl: RecurringPayment) => {
+  const openConfirmModal = (
+    tpl: RecurringPayment,
+    occurrence: RecurringOccurrence,
+  ) => {
     setConfirmTemplateId(tpl.id);
+    setConfirmPeriodKey(occurrence.periodKey);
     setActualAmountInput(String(fromMinor(tpl.expectedAmountMinor)));
     setConfirmRateInput('');
     const currentMonthKey = todayIso.slice(0, 7);
     if (monthKey !== currentMonthKey) {
-      const clampedDay = Math.min(tpl.dayOfMonth, getDaysInMonth(monthKey));
-      setPaidOn(`${monthKey}-${String(clampedDay).padStart(2, '0')}`);
+      setPaidOn(occurrence.dueDate);
     } else {
       setPaidOn(getTodayLocalIso());
     }
@@ -291,7 +359,11 @@ export function RecurringTab({
 
     const trimmedTitle = title.trim();
     const expectedMinor = parsePositiveMinorFromExpr(expectedAmountInput);
-    const parsedDay = Number(dayOfMonthInput.trim());
+    const startDateValue = startDateInput.trim();
+    const parsedDay =
+      frequency === 'weekly'
+        ? Number(startDateValue.slice(8, 10))
+        : Number(dayOfMonthInput.trim());
 
     if (!trimmedTitle || !categoryId) {
       setTemplateError(t('errors.requiredField'));
@@ -301,9 +373,37 @@ export function RecurringTab({
       setTemplateError(t('errors.invalidAmount'));
       return;
     }
+    if (!isValidIsoDate(startDateValue)) {
+      setTemplateError(t('errors.validation'));
+      return;
+    }
     if (!Number.isSafeInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
       setTemplateError(t('errors.validation'));
       return;
+    }
+    let parsedDayOfWeek: number | null = null;
+    if (frequency === 'weekly') {
+      parsedDayOfWeek = Number(dayOfWeekInput.trim());
+      if (
+        !Number.isSafeInteger(parsedDayOfWeek) ||
+        parsedDayOfWeek < 1 ||
+        parsedDayOfWeek > 7
+      ) {
+        setTemplateError(t('errors.validation'));
+        return;
+      }
+    }
+    let parsedMonthOfYear: number | null = null;
+    if (frequency === 'yearly') {
+      parsedMonthOfYear = Number(monthOfYearInput.trim());
+      if (
+        !Number.isSafeInteger(parsedMonthOfYear) ||
+        parsedMonthOfYear < 1 ||
+        parsedMonthOfYear > 12
+      ) {
+        setTemplateError(t('errors.validation'));
+        return;
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -316,6 +416,9 @@ export function RecurringTab({
       currency,
       frequency,
       dayOfMonth: parsedDay,
+      startDate: startDateValue,
+      dayOfWeek: parsedDayOfWeek,
+      monthOfYear: parsedMonthOfYear,
       isActive,
       createdAt: editingTemplate?.createdAt ?? nowIso,
       updatedAt: nowIso,
@@ -371,7 +474,15 @@ export function RecurringTab({
 
   const handleConfirmPaid = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!user || !confirmTemplate || !canRecordInstance || isConfirming) return;
+    if (
+      !user ||
+      !confirmTemplate ||
+      !confirmOccurrence ||
+      !canRecordInstance ||
+      isConfirming
+    ) {
+      return;
+    }
 
     const actualMinor = parsePositiveMinorFromExpr(actualAmountInput);
     if (actualMinor === null) {
@@ -402,19 +513,25 @@ export function RecurringTab({
     }
 
     const nowIso = new Date().toISOString();
-    const existingInstance = instanceByRecurringId.get(confirmTemplate.id);
+    const existingInstance = instanceByKey.get(
+      `${confirmTemplate.id}|${confirmOccurrence.periodKey}`,
+    );
     const instanceId =
       existingInstance?.id ??
-      deriveDeterministicUuid(`ri:${user.familyId}:${confirmTemplate.id}:${monthKey}`);
+      deriveDeterministicUuid(
+        `ri:${user.familyId}:${confirmTemplate.id}:${confirmOccurrence.periodKey}`,
+      );
     const txId =
       existingInstance?.linkedTransactionId ??
-      deriveDeterministicUuid(`ritx:${user.familyId}:${confirmTemplate.id}:${monthKey}`);
+      deriveDeterministicUuid(
+        `ritx:${user.familyId}:${confirmTemplate.id}:${confirmOccurrence.periodKey}`,
+      );
 
     const instanceRecord: RecurringInstance = {
       id: instanceId,
       familyId: user.familyId,
       recurringId: confirmTemplate.id,
-      periodKey: monthKey,
+      periodKey: confirmOccurrence.periodKey,
       status: 'paid',
       actualAmountMinor: actualMinor,
       paidOn,
@@ -478,17 +595,22 @@ export function RecurringTab({
     }
   };
 
-  const handleSkipMonth = async (tpl: RecurringPayment) => {
+  const handleSkipMonth = async (
+    tpl: RecurringPayment,
+    occurrence: RecurringOccurrence,
+  ) => {
     if (!user || !canRecordInstance) return;
     const nowIso = new Date().toISOString();
-    const existingInstance = instanceByRecurringId.get(tpl.id);
+    const existingInstance = instanceByKey.get(
+      `${tpl.id}|${occurrence.periodKey}`,
+    );
     const record: RecurringInstance = {
       id:
         existingInstance?.id ??
-        deriveDeterministicUuid(`ri:${user.familyId}:${tpl.id}:${monthKey}`),
+        deriveDeterministicUuid(`ri:${user.familyId}:${tpl.id}:${occurrence.periodKey}`),
       familyId: user.familyId,
       recurringId: tpl.id,
-      periodKey: monthKey,
+      periodKey: occurrence.periodKey,
       status: 'skipped',
       actualAmountMinor: null,
       paidOn: null,
@@ -572,31 +694,20 @@ export function RecurringTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Header & Add CTA */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <h2 className="og-subheading">{t('recurring.title')}</h2>
-          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-            {formatMonth(monthKey)}
-          </span>
-        </div>
+      <div className="og-plan-top">
+        <h2 className="og-subheading">{t('recurring.title')}</h2>
 
         {canManage ? (
           <Button
+            aria-label={t('recurring.addRecurring')}
             variant="secondary"
             size="sm"
             disabled={!liveData}
             onClick={openCreateModal}
             icon={<Plus size={16} strokeWidth={1.75} />}
           >
-            {t('recurring.addRecurring')}
+            <span className="og-plan-top__long">{t('recurring.addRecurring')}</span>
+            <span className="og-plan-top__short">{t('app.add')}</span>
           </Button>
         ) : null}
       </div>
@@ -642,7 +753,7 @@ export function RecurringTab({
         </Card>
       ) : (
         <div className="og-two-col-grid">
-          {checklistItems.map(({ template, instance, status }) => {
+          {checklistItems.map(({ key, template, occurrence, instance, status }) => {
             const cat = categoryMap.get(template.categoryId);
             const badgeMeta = getStatusBadgeMeta(status);
             const isResolved = status === 'paid' || status === 'skipped';
@@ -652,142 +763,73 @@ export function RecurringTab({
                 : template.expectedAmountMinor;
 
             return (
-              <Card
-                key={template.id}
-                variant="bordered"
-                padding="md"
-                data-testid={`recurring-card-${template.id}`}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                  opacity: status === 'skipped' ? 0.68 : 1,
+              <PlanCard
+                key={key}
+                testId={`recurring-card-${template.id}`}
+                faded={status === 'skipped'}
+                title={template.title}
+                icon={<CategoryIcon name={cat?.icon} size={18} />}
+                facts={
+                  <>
+                    {cat ? <span>{getCategoryLabel(cat)}</span> : null}
+                    <Fact icon={Repeat}>{t(getFrequencyLabelKey(template.frequency))}</Fact>
+                  </>
+                }
+                amount={{
+                  label: occurrence
+                    ? formatDate(
+                        status === 'paid' && instance?.paidOn
+                          ? instance.paidOn
+                          : occurrence.dueDate,
+                      )
+                    : t('recurring.noOccurrenceThisMonth'),
+                  value: formatMoney(displayAmount, template.currency, locale),
                 }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: 'var(--radius-inner)',
-                        border: '1px solid var(--border-hairline)',
-                        backgroundColor: 'var(--bg-page)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'var(--text-heading)',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <CategoryIcon name={cat?.icon} size={18} />
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-heading)' }}>
-                          {template.title}
-                        </span>
-                        <Badge tone={badgeMeta.tone} size="sm" dot>
-                          {t(badgeMeta.labelKey)}
-                        </Badge>
-                        <Badge tone="neutral" size="sm">
-                          {template.currency}
-                        </Badge>
-                      </div>
-
-                      <div style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                        {cat ? <span>{getCategoryLabel(cat)}</span> : null}
-                        <span>{t(getFrequencyLabelKey(template.frequency))}</span>
-                        <span className="tabular-nums">
-                          {t('recurring.dayBadge', { day: template.dayOfMonth })}
-                        </span>
-                        {status === 'paid' && instance?.paidOn ? (
-                          <span className="tabular-nums">{formatDate(instance.paidOn)}</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span
-                      className="tabular-nums"
-                      style={{
-                        fontSize: '16px',
-                        fontWeight: 700,
-                        color: 'var(--text-heading)',
-                      }}
-                    >
-                      {formatMoney(displayAmount, template.currency, locale)}
-                    </span>
-
-                    {canManage ? (
-                      <div className="og-action-pair">
-                        <button
-                          type="button"
-                          className="og-icon-btn"
-                          onClick={() => openEditModal(template)}
-                          aria-label={`${t('app.edit')}: ${template.title}`}
-                          title={t('app.edit')}
-                        >
-                          <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="og-icon-btn"
-                          onClick={() => void handleDeleteTemplate(template)}
-                          aria-label={`${t('app.delete')}: ${template.title}`}
-                          title={t('app.delete')}
-                        >
-                          <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                {canRecordInstance ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {!isResolved ? (
-                      <>
+                badges={
+                  occurrence ? (
+                    <Badge tone={badgeMeta.tone} size="sm" dot>
+                      {t(badgeMeta.labelKey)}
+                    </Badge>
+                  ) : null
+                }
+                onEdit={canManage ? () => openEditModal(template) : undefined}
+                onDelete={canManage ? () => void handleDeleteTemplate(template) : undefined}
+                actions={
+                  canRecordInstance && occurrence ? (
+                    <>
+                      {!isResolved ? (
+                        <>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openConfirmModal(template, occurrence)}
+                            icon={<Check size={14} strokeWidth={1.75} />}
+                          >
+                            {t('recurring.markPaid')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void handleSkipMonth(template, occurrence)}
+                            icon={<SkipForward size={14} strokeWidth={1.75} />}
+                          >
+                            {t('recurring.skip')}
+                          </Button>
+                        </>
+                      ) : instance && canModifyChildRecord(user, instance.paidByMemberId) ? (
                         <Button
-                          variant="secondary"
+                          variant="ghost"
                           size="sm"
-                          onClick={() => openConfirmModal(template)}
-                          icon={<Check size={14} strokeWidth={1.75} />}
+                          onClick={() => void handleUndoInstance(instance)}
+                          icon={<RotateCcw size={14} strokeWidth={1.75} />}
                         >
-                          {t('recurring.markPaid')}
+                          {t('recurring.undoInstance')}
                         </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void handleSkipMonth(template)}
-                          icon={<SkipForward size={14} strokeWidth={1.75} />}
-                        >
-                          {t('recurring.skip')}
-                        </Button>
-                      </>
-                    ) : instance && canModifyChildRecord(user, instance.paidByMemberId) ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleUndoInstance(instance)}
-                        icon={<RotateCcw size={14} strokeWidth={1.75} />}
-                      >
-                        {t('recurring.undoInstance')}
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </Card>
+                      ) : null}
+                    </>
+                  ) : null
+                }
+              />
             );
           })}
         </div>
@@ -800,7 +842,7 @@ export function RecurringTab({
             {inactiveTemplates.map((tpl) => (
               <Card key={tpl.id} variant="bordered" padding="sm">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                  <span style={{ fontSize: '14px', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tpl.title}</span>
+                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tpl.title}</span>
                   <div className="og-action-pair">
                     <button
                       type="button"
@@ -901,6 +943,17 @@ export function RecurringTab({
             boxRadius
           />
 
+          <ChoiceGroup<RecurringFrequency>
+            label={t('recurring.frequency')}
+            value={frequency}
+            options={[
+              { value: 'monthly', label: t('recurring.monthly') },
+              { value: 'weekly', label: t('recurring.weekly') },
+              { value: 'yearly', label: t('recurring.yearly') },
+            ]}
+            onChange={setFrequency}
+          />
+
           <div
             style={{
               display: 'grid',
@@ -908,28 +961,59 @@ export function RecurringTab({
               gap: '12px',
             }}
           >
-            <Select
-              label={t('recurring.frequency')}
-              value={frequency}
-              onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
-            >
-              <option value="monthly">{t('recurring.monthly')}</option>
-              <option value="weekly">{t('recurring.weekly')}</option>
-              <option value="yearly">{t('recurring.yearly')}</option>
-            </Select>
-
             <Input
-              type="number"
-              min={1}
-              max={31}
-              inputMode="numeric"
-              label={t('recurring.dayOfMonth')}
-              hint={t('errors.dayOfMonthInvalid')}
-              value={dayOfMonthInput}
-              onChange={(e) => setDayOfMonthInput(e.target.value)}
+              type="date"
+              label={t('recurring.startDate')}
+              value={startDateInput}
+              onChange={(e) => setStartDateInput(e.target.value)}
               tabular
               boxRadius
+              required
             />
+
+            {frequency === 'weekly' ? (
+              <Select
+                label={t('recurring.dayOfWeek')}
+                value={dayOfWeekInput}
+                onChange={(e) => setDayOfWeekInput(e.target.value)}
+              >
+                {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                  <option key={day} value={String(day)}>
+                    {new Intl.DateTimeFormat(
+                      locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ',
+                      { weekday: 'long', timeZone: 'UTC' },
+                    ).format(new Date(Date.UTC(2026, 0, 4 + day)))}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input
+                type="number"
+                min={1}
+                max={31}
+                inputMode="numeric"
+                label={t('recurring.dayOfMonth')}
+                hint={t('errors.dayOfMonthInvalid')}
+                value={dayOfMonthInput}
+                onChange={(e) => setDayOfMonthInput(e.target.value)}
+                tabular
+                boxRadius
+              />
+            )}
+
+            {frequency === 'yearly' ? (
+              <Select
+                label={t('recurring.monthOfYear')}
+                value={monthOfYearInput}
+                onChange={(e) => setMonthOfYearInput(e.target.value)}
+              >
+                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((month) => (
+                  <option key={month} value={String(month)}>
+                    {MONTH_NAMES_FULL[locale][month - 1]}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
           </div>
 
           {editingTemplate ? (
@@ -958,7 +1042,11 @@ export function RecurringTab({
         title={t('recurring.confirmPaymentTitle')}
         subtitle={
           confirmTemplate
-            ? `${confirmTemplate.title} · ${formatMonth(monthKey)}`
+            ? `${confirmTemplate.title} · ${
+                confirmOccurrence
+                  ? formatDate(confirmOccurrence.dueDate)
+                  : formatMonth(monthKey)
+              }`
             : undefined
         }
         size="sm"

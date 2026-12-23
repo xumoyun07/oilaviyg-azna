@@ -721,7 +721,7 @@ describe('PlanningPage (Debts, Recurring Payments & Savings Goals)', () => {
     expect((await db.debts.get('debt-owed-1'))?.paidAmountMinor).toBe(20000000);
 
     // Expand payment history and delete own payment -> atomically rolls back paidAmountMinor
-    fireEvent.click(within(card).getByRole('button', { name: /To'lovlar tarixi/i }));
+    fireEvent.click(await within(card).findByRole('button', { name: /To'lovlar tarixi/i }));
     const payRow = await within(card).findByTestId(`debt-payment-${payments[0]!.id}`);
     fireEvent.click(within(payRow).getByRole('button', { name: /O'chirish/i }));
 
@@ -807,7 +807,7 @@ describe('PlanningPage (Debts, Recurring Payments & Savings Goals)', () => {
     expect(screen.queryByRole('button', { name: /Maqsad qo'shish/i })).not.toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Tahrirlash/i })).not.toBeInTheDocument();
     // Shows recommended monthly contribution ($1200 / 4 = $300/mo)
-    expect(within(card).getByText(/Oylik tavsiya: \$300\.00\/oy/i)).toBeInTheDocument();
+    expect(within(card).getByText('Oylik tavsiya').nextSibling).toHaveTextContent('$300.00');
 
     fireEvent.click(within(card).getByRole('button', { name: /Qo'shish \/ Yechish/i }));
     const dialog = await screen.findByRole('dialog');

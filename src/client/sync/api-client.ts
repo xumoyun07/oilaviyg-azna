@@ -16,13 +16,27 @@ import type {
 export class ApiError extends Error {
   status: number;
   retryAfter?: number;
+  code?: string;
+  details?: Record<string, unknown>;
 
-  constructor(status: number, message: string, retryAfter?: number) {
+  constructor(
+    status: number,
+    message: string,
+    retryAfter?: number,
+    code?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     if (retryAfter !== undefined) {
       this.retryAfter = retryAfter;
+    }
+    if (code !== undefined) {
+      this.code = code;
+    }
+    if (details !== undefined) {
+      this.details = details;
     }
   }
 }
@@ -104,7 +118,14 @@ export async function apiFetch<T>(
       typeof obj?.retryAfter === 'number'
         ? obj.retryAfter
         : parseRetryAfterHeader(res.headers.get('Retry-After'));
-    throw new ApiError(res.status, message, retryAfter);
+    const code = typeof obj?.code === 'string' ? obj.code : undefined;
+    throw new ApiError(
+      res.status,
+      message,
+      retryAfter,
+      code,
+      obj ?? undefined,
+    );
   }
 
   return parsed as T;
@@ -162,6 +183,7 @@ export interface JoinInviteInput {
   token: string;
   pin?: string;
   password?: string;
+  login?: string;
 }
 
 export interface RecoverOwnerInput {
@@ -177,6 +199,13 @@ export interface InviteInfoResponse {
   displayName: string;
   purpose: 'invite' | 'reset_pin';
   hasLogin?: boolean;
+  login?: string | null;
+}
+
+export interface RestoreFamilyInput {
+  login: string;
+  password: string;
+  turnstileToken?: string;
 }
 
 export function createAuthApi(fetcher?: typeof fetch) {
@@ -221,6 +250,13 @@ export function createAuthApi(fetcher?: typeof fetch) {
         fetcher,
       });
     },
+    restoreFamily(input: RestoreFamilyInput) {
+      return apiFetch<{ user: SessionUser }>('/api/auth/restore-family', {
+        method: 'POST',
+        body: input,
+        fetcher,
+      });
+    },
     me() {
       return apiFetch<{ user: SessionUser }>('/api/auth/me', {
         method: 'GET',
@@ -243,6 +279,7 @@ export interface CreateMemberInput {
   role?: 'member' | 'admin';
   viewScope?: ViewScope;
   language?: Locale;
+  login?: string;
 }
 
 export interface UpdateMemberInput {
@@ -251,6 +288,7 @@ export interface UpdateMemberInput {
   viewScope?: ViewScope;
   language?: Locale;
   theme?: ThemePreference;
+  login?: string;
 }
 
 export interface UpdatePreferencesInput {
@@ -301,6 +339,19 @@ export function createFamilyApi(fetcher?: typeof fetch) {
         body: input,
         fetcher,
       });
+    },
+    deleteFamily(input: { password: string; confirmFamilyName: string }) {
+      return apiFetch<{ ok: boolean; purgeAfter: string | null }>('/api/family/delete', {
+        method: 'POST',
+        body: input,
+        fetcher,
+      });
+    },
+    transferOwnership(input: { targetMemberId: string; password: string }) {
+      return apiFetch<{ user: SessionUser; newOwner: Member; recoveryCodes: string[] }>(
+        '/api/family/transfer-ownership',
+        { method: 'POST', body: input, fetcher },
+      );
     },
     regenerateRecoveryCodes() {
       return apiFetch<{ recoveryCodes: string[] }>(

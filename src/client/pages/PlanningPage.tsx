@@ -97,17 +97,12 @@ export function PlanningPage({
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div
+      className="og-planning-page"
+      style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+    >
       {/* Header + Shared Month Selector */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '16px',
-        }}
-      >
+      <div className="og-lid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <h1 className="og-page-title">{t('planning.title')}</h1>
           <p className="og-page-meta og-hide-mobile" style={{ maxWidth: '65ch' }}>
@@ -150,6 +145,8 @@ export function PlanningPage({
               activeTab={activeTab}
               onChange={(next) => setActiveTab(next as PlanningTabId)}
               variant="pill"
+              fullWidth
+              className="og-planning-tabs"
               ariaLabel={t('planning.title')}
             />
           </div>

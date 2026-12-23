@@ -43,7 +43,10 @@ export interface Member {
   role: Role;
   viewScope: ViewScope;
   locale: Locale;
+  theme?: ThemePreference;
   hasPin: boolean;
+  hasLogin?: boolean;
+  hasPassword?: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -60,6 +63,21 @@ export interface SessionUser {
   viewScope: ViewScope;
   displayName: string;
   locale: Locale;
+  theme?: ThemePreference;
+}
+
+export interface MemberPreferencesSync {
+  memberId: string;
+  language: Locale;
+  theme: ThemePreference;
+  updatedAt: string;
+}
+
+export interface MemberRoleSync {
+  memberId: string;
+  role: Role;
+  viewScope: ViewScope;
+  updatedAt: string;
 }
 
 export interface Category {
@@ -160,6 +178,9 @@ export interface RecurringPayment {
   currency: CurrencyCode;
   frequency: RecurringFrequency;
   dayOfMonth: number;
+  startDate?: string;
+  dayOfWeek?: number | null;
+  monthOfYear?: number | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -225,6 +246,21 @@ export interface EffectiveRateRow {
   updatedAt?: string;
 }
 
+export interface GlobalRateRow {
+  currency: Exclude<CurrencyCode, 'UZS'>;
+  rateToUzs: number;
+  effectiveDate: string;
+  updatedAt?: string;
+}
+
+export interface RateOverrideRow {
+  currency: Exclude<CurrencyCode, 'UZS'>;
+  rateToUzs: number;
+  updatedAt: string;
+  serverUpdatedAt?: string;
+  deletedAt: string | null;
+}
+
 export type ExchangeRateMap = Record<CurrencyCode, number>;
 
 export type SyncEntityType =
@@ -236,7 +272,10 @@ export type SyncEntityType =
   | 'recurring_payment'
   | 'recurring_instance'
   | 'savings_goal'
-  | 'goal_contribution';
+  | 'goal_contribution'
+  | 'member_preferences'
+  | 'member_role'
+  | 'rate_override';
 
 export type SyncAction = 'upsert' | 'delete';
 
@@ -247,12 +286,14 @@ export interface SyncOperation {
   action: SyncAction;
   payload: Record<string, unknown>;
   clientUpdatedAt: string;
+  baseVersion?: string | null;
 }
 
 export interface SyncOpResult {
   opId: string;
-  status: 'applied' | 'duplicate' | 'skipped_stale' | 'rejected';
+  status: 'applied' | 'duplicate' | 'skipped_stale' | 'conflict' | 'rejected';
   reason?: string;
+  serverUpdatedAt?: string;
 }
 
 export interface SyncPushRequest {
@@ -282,4 +323,6 @@ export interface SyncPullResponse {
   savingsGoals: SavingsGoal[];
   goalContributions: GoalContribution[];
   rates: EffectiveRateRow[];
+  cbuRates?: GlobalRateRow[];
+  rateOverrides?: RateOverrideRow[];
 }

@@ -4,9 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Handshake,
-  Pencil,
   Plus,
-  Trash2,
 } from 'lucide-react';
 import {
   computeAppliedParentMinor,
@@ -38,16 +36,18 @@ import {
   Badge,
   Button,
   Card,
+  ChoiceGroup,
   EmptyState,
   Input,
   Modal,
+  PersonFact,
   Select,
   Tabs,
   useToast,
 } from '../ui';
+import { PlanCard, PlanHistoryRow } from './PlanCard';
 import {
   CurrencyPickerPills,
-  PlanningProgressBar,
   RestrictedPlanningEmptyState,
   buildRatesMap,
   canModifyChildRecord,
@@ -113,249 +113,106 @@ function DebtCard({
       ? Math.min(100, Math.round((debt.paidAmountMinor * 100) / debt.totalAmountMinor))
       : 0;
 
+  const title = debt.title || debt.counterpartyName;
+  const money = (minor: number): string => formatMoney(minor, debt.currency, locale);
+
   return (
-    <Card
-      variant="bordered"
-      padding="md"
-      data-testid={`debt-card-${debt.id}`}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '16px',
-        opacity: isSettled ? 0.72 : 1,
+    <PlanCard
+      testId={`debt-card-${debt.id}`}
+      tone={debt.kind === 'i_owe' ? 'out' : 'in'}
+      faded={isSettled}
+      title={title}
+      icon={<Handshake size={18} strokeWidth={1.75} aria-hidden="true" />}
+      facts={
+        <>
+          <PersonFact name={debt.counterpartyName} />
+          <span>{t(getDebtTypeLabelKey(debt.debtType))}</span>
+        </>
+      }
+      amount={{
+        label: t('debts.remainingAmount'),
+        value: money(remainingMinor),
+        tone: debt.kind === 'owed_to_me' ? 'positive' : undefined,
       }}
+      badges={
+        <>
+          <Badge tone={debt.kind === 'i_owe' ? 'warning' : 'positive'} size="sm">
+            {debt.kind === 'i_owe' ? t('debts.iOwe') : t('debts.owedToMe')}
+          </Badge>
+          {isSettled ? (
+            <Badge tone="positive" size="sm" dot>
+              {t('debts.statusSettled')}
+            </Badge>
+          ) : null}
+        </>
+      }
+      progress={{ percent, color: 'var(--sem-positive)' }}
+      ends={[
+        { label: t('debts.paidAmount'), value: money(debt.paidAmountMinor) },
+        { label: t('debts.totalAmount'), value: money(debt.totalAmountMinor) },
+      ]}
+      lines={[
+        debt.nextPaymentDate
+          ? { label: t('debts.nextPaymentDate'), value: formatDate(debt.nextPaymentDate) }
+          : null,
+        debt.monthlyPaymentMinor !== null
+          ? { label: t('debts.monthlyPayment'), value: money(debt.monthlyPaymentMinor) }
+          : null,
+        debt.installmentMonths
+          ? { label: t('debts.installmentMonths'), value: String(debt.installmentMonths) }
+          : null,
+        debt.dueDate ? { label: t('debts.dueDate'), value: formatDate(debt.dueDate) } : null,
+      ]}
+      note={debt.note}
+      onEdit={canManage ? () => onEdit(debt) : undefined}
+      onDelete={canManage ? () => onDelete(debt) : undefined}
+      actions={
+        <>
+          {canAddPayment && !isSettled ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onOpenPayment(debt)}
+              icon={<Plus size={16} strokeWidth={1.75} />}
+            >
+              {t('debts.addPaymentAction')}
+            </Button>
+          ) : null}
+          {payments.length > 0 ? (
+            <Button variant="ghost" size="sm" onClick={onToggleHistory} aria-expanded={expanded}>
+              {t('debts.paymentHistory')} ({payments.length})
+              {expanded ? (
+                <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </Button>
+          ) : null}
+        </>
+      }
     >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'nowrap',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-heading)' }}>
-              {debt.title}
-            </span>
-            <Badge tone="neutral" size="sm">
-              {t(getDebtTypeLabelKey(debt.debtType))}
-            </Badge>
-            <Badge tone={debt.kind === 'i_owe' ? 'warning' : 'positive'} size="sm">
-              {debt.kind === 'i_owe' ? t('debts.iOwe') : t('debts.owedToMe')}
-            </Badge>
-            <Badge tone="neutral" size="sm">
-              {debt.currency}
-            </Badge>
-            {isSettled ? (
-              <Badge tone="positive" size="sm" dot>
-                {t('debts.statusSettled')}
-              </Badge>
-            ) : null}
-          </div>
-
-          <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-            {t('debts.counterparty')}:{' '}
-            <strong style={{ color: 'var(--text-heading)' }}>{debt.counterpartyName}</strong>
-          </div>
-        </div>
-
-        {canManage ? (
-          <div className="og-action-pair">
-            <button
-              type="button"
-              className="og-icon-btn"
-              onClick={() => onEdit(debt)}
-              aria-label={`${t('app.edit')}: ${debt.title}`}
-              title={t('app.edit')}
-            >
-              <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="og-icon-btn"
-              onClick={() => onDelete(debt)}
-              aria-label={`${t('app.delete')}: ${debt.title}`}
-              title={t('app.delete')}
-            >
-              <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
-      </div>
-
-      <PlanningProgressBar
-        percent={percent}
-        label={debt.title}
-        color={isSettled ? 'var(--sem-positive)' : 'var(--accent-editorial)'}
-      />
-
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-          fontSize: '13px',
-          color: 'var(--text-secondary)',
-        }}
-      >
-        <span className="tabular-nums">
-          {t('debts.paidAmount')}:{' '}
-          <strong style={{ color: 'var(--text-heading)' }}>
-            {formatMoney(debt.paidAmountMinor, debt.currency, locale)}
-          </strong>{' '}
-          / {formatMoney(debt.totalAmountMinor, debt.currency, locale)} ({percent}%)
-        </span>
-        <span className="tabular-nums">
-          {t('debts.remainingAmount')}:{' '}
-          <strong style={{ color: 'var(--text-heading)' }}>
-            {formatMoney(remainingMinor, debt.currency, locale)}
-          </strong>
-        </span>
-      </div>
-
-      {debt.nextPaymentDate || debt.dueDate || debt.monthlyPaymentMinor || debt.note ? (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '12px',
-            fontSize: '12px',
-            color: 'var(--text-muted)',
-          }}
-        >
-          {debt.monthlyPaymentMinor !== null ? (
-            <span className="tabular-nums">
-              {t('debts.monthlyPayment')}:{' '}
-              {formatMoney(debt.monthlyPaymentMinor, debt.currency, locale)}
-              {debt.installmentMonths ? ` (${debt.installmentMonths})` : ''}
-            </span>
-          ) : null}
-          {debt.nextPaymentDate ? (
-            <span className="tabular-nums">
-              {t('debts.nextPaymentDate')}: {formatDate(debt.nextPaymentDate)}
-            </span>
-          ) : null}
-          {debt.dueDate ? (
-            <span className="tabular-nums">
-              {t('debts.dueDate')}: {formatDate(debt.dueDate)}
-            </span>
-          ) : null}
-          {debt.note ? <span>{debt.note}</span> : null}
-        </div>
-      ) : null}
-
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
-          flexWrap: 'wrap',
-          paddingTop: '4px',
-        }}
-      >
-        <button
-          type="button"
-          className="og-pill-control"
-          onClick={onToggleHistory}
-          aria-expanded={expanded}
-        >
-          <span>{t('debts.paymentHistory')}</span>
-          <span className="tabular-nums">({payments.length})</span>
-          {expanded ? (
-            <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
-          )}
-        </button>
-
-        {canAddPayment && !isSettled ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onOpenPayment(debt)}
-            icon={<Plus size={16} strokeWidth={1.75} />}
-          >
-            {t('debts.addPaymentAction')}
-          </Button>
-        ) : null}
-      </div>
-
       {expanded ? (
-        <div
-          style={{
-            borderTop: '1px solid var(--border-hairline)',
-            paddingTop: '12px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-          }}
-        >
-          {payments.length === 0 ? (
-            <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-              {t('debts.noPayments')}
-            </span>
-          ) : (
-            payments.map((payment) => {
-              const member = memberMap.get(payment.memberId);
-              const crossCurrency = payment.currency !== debt.currency;
-              return (
-                <div
-                  key={payment.id}
-                  data-testid={`debt-payment-${payment.id}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '8px 12px',
-                    borderRadius: 'var(--radius-inner)',
-                    border: '1px solid var(--border-hairline)',
-                    backgroundColor: 'var(--bg-panel)',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                    <div
-                      className="tabular-nums"
-                      style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-heading)' }}
-                    >
-                      {formatMoney(payment.amountMinor, payment.currency, locale)}
-                      {crossCurrency ? (
-                        <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>
-                          {' '}
-                          ({formatMoney(payment.appliedParentAmountMinor, debt.currency, locale)})
-                        </span>
-                      ) : null}
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {formatDate(payment.paidOn)}
-                      {member ? ` · ${member.displayName}` : ''}
-                      {payment.note ? ` · ${payment.note}` : ''}
-                    </div>
-                  </div>
-
-                  {canModifyPayment(payment) ? (
-                    <button
-                      type="button"
-                      className="og-icon-btn"
-                      onClick={() => onDeletePayment(payment)}
-                      aria-label={t('app.delete')}
-                      title={t('app.delete')}
-                    >
-                      <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-              );
-            })
-          )}
+        <div className="og-plan__history">
+          {payments.length === 0 ? <span>{t('debts.noPayments')}</span> : null}
+          {payments.map((payment) => (
+            <PlanHistoryRow
+              key={payment.id}
+              testId={`debt-payment-${payment.id}`}
+              amount={formatMoney(payment.amountMinor, payment.currency, locale)}
+              applied={
+                payment.currency !== debt.currency
+                  ? money(payment.appliedParentAmountMinor)
+                  : null
+              }
+              date={payment.paidOn}
+              memberName={memberMap.get(payment.memberId)?.displayName}
+              note={payment.note}
+              onDelete={canModifyPayment(payment) ? () => onDeletePayment(payment) : undefined}
+            />
+          ))}
         </div>
       ) : null}
-    </Card>
+    </PlanCard>
   );
 }
 
@@ -942,25 +799,19 @@ export function DebtsTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Header & Add Debt CTA */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className="og-plan-top">
         <h2 className="og-subheading">{t('debts.title')}</h2>
         {canManage ? (
           <Button
+            aria-label={t('debts.addDebt')}
             variant="secondary"
             size="sm"
             disabled={!liveData}
             onClick={openCreateDebtModal}
             icon={<Plus size={15} strokeWidth={1.75} />}
           >
-            {t('debts.addDebt')}
+            <span className="og-plan-top__long">{t('debts.addDebt')}</span>
+            <span className="og-plan-top__short">{t('app.add')}</span>
           </Button>
         ) : null}
       </div>
@@ -969,7 +820,7 @@ export function DebtsTab({
       <div className="og-debts-summary-grid">
         <Card variant="elevated" padding="sm" className="og-kpi-card">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
               {t('debts.iOwe')}
             </span>
             <span
@@ -984,7 +835,7 @@ export function DebtsTab({
 
         <Card variant="elevated" padding="sm" className="og-kpi-card">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
               {t('debts.owedToMe')}
             </span>
             <span
@@ -1002,7 +853,7 @@ export function DebtsTab({
       <div
         role="group"
         aria-label={t('app.filter')}
-        style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap' }}
+        className="og-plan-filter"
       >
         {(
           [
@@ -1166,15 +1017,16 @@ export function DebtsTab({
             ariaLabel={t('debts.kind')}
           />
 
-          <Select
+          <ChoiceGroup<DebtType>
             label={t('debts.type')}
             value={debtType}
-            onChange={(e) => setDebtType(e.target.value as DebtType)}
-          >
-            <option value="personal">{t('debts.personal')}</option>
-            <option value="installment">{t('debts.installment')}</option>
-            <option value="loan">{t('debts.loan')}</option>
-          </Select>
+            options={[
+              { value: 'personal', label: t('debts.personal') },
+              { value: 'installment', label: t('debts.installment') },
+              { value: 'loan', label: t('debts.loan') },
+            ]}
+            onChange={setDebtType}
+          />
 
           <Input
             label={t('debts.counterparty')}

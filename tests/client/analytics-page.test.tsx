@@ -17,6 +17,7 @@ import { createAuthApi } from '../../src/client/sync/api-client';
 import { SyncManager } from '../../src/client/sync/sync-manager';
 import { getPreviousMonthKey } from '../../src/shared/analytics';
 import { buildSeedCategories } from '../../src/shared/default-categories';
+import { addDaysIso, getWeekStart } from '../../src/shared/week';
 import type {
   Budget,
   Category,
@@ -418,11 +419,11 @@ describe('DashboardPage (Asosiy), AnalyticsPage (Tahlil) & Theme-Aware SVG Chart
 
     const day5Btn = await screen.findByTestId(`calendar-day-${monthKey}-05`);
     await waitFor(() => {
-      expect(within(day5Btn).getByText("80 000 so'm")).toBeInTheDocument();
+      expect(day5Btn).toHaveAccessibleName(expect.stringContaining("80 000 so'm"));
     });
 
     const day12Btn = screen.getByTestId(`calendar-day-${monthKey}-12`);
-    expect(within(day12Btn).getByText("120 000 so'm")).toBeInTheDocument();
+    expect(day12Btn).toHaveAccessibleName(expect.stringContaining("120 000 so'm"));
 
     fireEvent.click(day5Btn);
 
@@ -436,6 +437,75 @@ describe('DashboardPage (Asosiy), AnalyticsPage (Tahlil) & Theme-Aware SVG Chart
       expect(within(dayPanel).getByText('Uy interneti')).toBeInTheDocument();
     });
     expect(within(dayPanel).queryByText('Nonushta')).not.toBeInTheDocument();
+  });
+
+  it('switches the calendar to a week, crosses the edge of a month and remembers the choice', async () => {
+    window.localStorage.removeItem('oilaviy_gazna_calendar_view');
+    const db = createTestDb('calendar-week');
+    const { categories, monthKey } = await seedBaseFamilyData(db, OWNER_USER);
+    const groceriesCat = categories.find((c) => c.i18nKey === 'cat_groceries')!;
+    const weekStart = getWeekStart(`${monthKey}-01`);
+    const dayBefore = addDaysIso(weekStart, -1);
+    await db.transactions.bulkPut([
+      makeTx({
+        id: 'tx-week-monday',
+        categoryId: groceriesCat.id,
+        amountMinor: 123456700,
+        uzsEquivalentMinor: 123456700,
+        occurredOn: weekStart,
+        note: 'Dushanba bozori',
+      }),
+      makeTx({
+        id: 'tx-week-before',
+        categoryId: groceriesCat.id,
+        amountMinor: 7700000,
+        uzsEquivalentMinor: 7700000,
+        occurredOn: dayBefore,
+        note: 'Yakshanba bozori',
+      }),
+    ]);
+
+    window.history.pushState({}, '', '/analytics');
+    const fetcher = vi.fn<typeof fetch>();
+    const { unmount } = render(
+      <App
+        db={db}
+        syncManagerInstance={createManager(db, fetcher)}
+        authApiInstance={createAuthApi(fetcher)}
+      />,
+    );
+
+    // The week that opens is the one of the chosen day
+    fireEvent.click(await screen.findByTestId(`calendar-day-${monthKey}-01`));
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta' }));
+    expect(screen.getByRole('button', { name: 'Hafta' })).toHaveAttribute('aria-pressed', 'true');
+
+    const card = screen.getByTestId('analytics-calendar-card');
+    expect(within(card).getAllByTestId(/^calendar-day-/)).toHaveLength(7);
+    const monday = await screen.findByTestId(`calendar-day-${weekStart}`);
+    await waitFor(() => {
+      expect(monday).toHaveAccessibleName(expect.stringContaining("1 234 567 so'm"));
+    });
+
+    // The first day of the week can lie in the month before, its entries open all the same
+    fireEvent.click(monday);
+    expect(
+      await within(await screen.findByTestId('calendar-day-transactions')).findByText('Dushanba bozori'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Oldingi hafta' }));
+    await waitFor(() => {
+      expect(screen.getByTestId(`calendar-day-${dayBefore}`)).toHaveAccessibleName(
+        expect.stringContaining("77 000 so'm"),
+      );
+    });
+    expect(screen.queryByTestId('calendar-day-transactions')).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Keyingi hafta' }));
+    expect(await screen.findByTestId(`calendar-day-${weekStart}`)).toBeInTheDocument();
+
+    unmount();
+    expect(window.localStorage.getItem('oilaviy_gazna_calendar_view')).toBe('week');
+    window.localStorage.removeItem('oilaviy_gazna_calendar_view');
   });
 
   it('own-scoped non-admin member sees only own totals and has no member filter or member breakdown table', async () => {
@@ -554,7 +624,7 @@ describe('DashboardPage (Asosiy), AnalyticsPage (Tahlil) & Theme-Aware SVG Chart
     expect(screen.queryByTestId('dashboard-highlights-row')).not.toBeInTheDocument();
   });
 
-  it('DashboardPage renders Hero KPIs (including savings sub-caption), SVG SpendingTrendChart with Gilded Gradient in dark mode, and recent 5 transactions offline', async () => {
+  it('DashboardPage renders the KPI band, a token-driven SVG trend chart, and recent 5 transactions offline', async () => {
     const db = createTestDb('dashboard-dark-offline');
     const { categories, monthKey, nowIso } = await seedBaseFamilyData(db, OWNER_USER);
     const salaryCat = categories.find((c) => c.i18nKey === 'cat_salary')!;
@@ -704,24 +774,16 @@ describe('DashboardPage (Asosiy), AnalyticsPage (Tahlil) & Theme-Aware SVG Chart
     // Safe Daily Allowance label from overall budget
     expect(within(kpiStrip).getByText('Kunlik xavfsiz limit')).toBeInTheDocument();
 
-    // SVG SpendingTrendChart uses Gilded Gradient (#ae9357 -> #fff0cc -> #ae9357) in Slash Dark
+    // The chart stroke is driven by the theme token instead of a hard-coded gradient.
     const chartSvg = await screen.findByTestId('spending-trend-svg');
-    const gradient = chartSvg.querySelector('linearGradient');
-    expect(gradient).not.toBeNull();
-    const stops = Array.from(gradient!.querySelectorAll('stop'));
-    expect(stops.map((s) => s.getAttribute('stop-color'))).toEqual([
-      '#ae9357',
-      '#fff0cc',
-      '#ae9357',
-    ]);
+    expect(chartSvg.querySelector('linearGradient')).toBeNull();
     const actualPath = chartSvg.querySelector('[data-testid="spending-trend-actual-line"]');
     expect(actualPath).not.toBeNull();
-    expect(actualPath?.getAttribute('stroke')).toBe(`url(#${gradient!.id})`);
+    expect(actualPath?.getAttribute('stroke')).toBe('var(--chart-stroke)');
 
-    // Toggle to Shares Light -> stroke becomes Signal Violet #594ff4
     fireEvent.click(screen.getByTestId('theme-toggle'));
     await waitFor(() => {
-      expect(actualPath?.getAttribute('stroke')).toBe('#594ff4');
+      expect(actualPath?.getAttribute('stroke')).toBe('var(--chart-stroke)');
     });
 
     // Recent 5 transactions only (excludes 6th oldest & soft-deleted)
@@ -923,7 +985,7 @@ describe('DashboardPage (Asosiy), AnalyticsPage (Tahlil) & Theme-Aware SVG Chart
     });
 
     // Navigate to previous month -> shows 90 000 so'm for Madina
-    fireEvent.click(screen.getByRole('button', { name: 'Oldingi oy' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Oldingi oy' })[0]!);
     await waitFor(() => {
       expect(within(kpiStrip).getByText("90 000 so'm")).toBeInTheDocument();
     });

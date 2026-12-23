@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  House,
   KeyRound,
   LogOut,
   Pencil,
@@ -36,6 +37,10 @@ import {
   Button,
   Card,
   CategoryIcon,
+  ChoiceGroup,
+  Fact,
+  PersonFact,
+  PersonMark,
   Input,
   Modal,
   Select,
@@ -136,6 +141,14 @@ function getErrorMessage(
   return fallback;
 }
 
+/** A moment as a person says it: 24 Dek 2026, 03:00. */
+function formatLocalMoment(iso: string, formatDate: (iso: string) => string): string {
+  const at = new Date(iso);
+  const two = (value: number): string => String(value).padStart(2, '0');
+  const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `${formatDate(date)}, ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 export function FamilyPage({
   db = localDb,
   sync = syncManager,
@@ -145,17 +158,20 @@ export function FamilyPage({
     user,
     syncSnapshot,
     syncNow,
+    refreshMe,
     logout,
     updateLocalPreferences,
+    updatePreferences,
   } = useSession();
   const { theme, setTheme } = useTheme();
   const { displayCurrency, setDisplayCurrency } = useDisplayCurrency();
-  const { locale, setLocale, t, getCategoryLabel } = useI18n();
+  const { locale, setLocale, t, getCategoryLabel, formatDate } = useI18n();
   const { showToast } = useToast();
 
   const isOwner = user?.role === 'owner';
   const isAdminOrOwner = user?.role === 'owner' || user?.role === 'admin';
   const familyId = user?.familyId ?? '';
+  const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
   // Live local Dexie data
   const localMembers = useLiveQuery(
@@ -189,6 +205,11 @@ export function FamilyPage({
     [db],
     [] as EffectiveRateRow[],
   );
+  const failedOutbox = useLiveQuery(
+    () => db.syncOutbox.where('status').equals('failed').sortBy('createdAt'),
+    [db],
+    [],
+  );
 
   // Server-refreshed state (falls back seamlessly to Dexie when offline)
   const [serverMembers, setServerMembers] = useState<Member[] | null>(null);
@@ -200,6 +221,7 @@ export function FamilyPage({
   // Invite & Reset PIN modal/link state
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
+  const [inviteLogin, setInviteLogin] = useState('');
   const [inviteRole, setInviteRole] = useState<'member' | 'admin'>('member');
   const [inviteScope, setInviteScope] = useState<ViewScope>('family');
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
@@ -211,6 +233,18 @@ export function FamilyPage({
   const [confirmRemoveMember, setConfirmRemoveMember] = useState<Member | null>(
     null,
   );
+  const [deleteFamilyOpen, setDeleteFamilyOpen] = useState(false);
+  const [deleteFamilyName, setDeleteFamilyName] = useState('');
+  const [deleteFamilyPassword, setDeleteFamilyPassword] = useState('');
+  const [deleteFamilyBusy, setDeleteFamilyBusy] = useState(false);
+  const [deleteFamilyError, setDeleteFamilyError] = useState<string | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferTargetId, setTransferTargetId] = useState('');
+  const [transferPassword, setTransferPassword] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const [transferCodes, setTransferCodes] = useState<string[] | null>(null);
+  const [transferNewOwnerName, setTransferNewOwnerName] = useState('');
 
   // Category modal state
   const [catFilter, setCatFilter] = useState<'all' | TransactionType>('all');
@@ -286,38 +320,16 @@ export function FamilyPage({
   const refreshFamilyFromServer = useCallback(
     async (isActive: () => boolean = () => true) => {
       if (!isAdminOrOwner || !familyId) return;
-
       let hadError = false;
-      await Promise.all([
-        familyApiInstance
-          .getMembers()
-          .then(async (res) => {
-            if (!isActive()) return;
-            setServerMembers(res.members);
-            await db.members.bulkPut(res.members).catch(() => undefined);
-          })
-          .catch(() => {
-            hadError = true;
-          }),
-        familyApiInstance
-          .getRates()
-          .then(async (res) => {
-            if (!isActive()) return;
-            await db.rates.bulkPut(res.rates).catch(() => undefined);
-            setRateDrafts((prev) => {
-              const next = { ...prev };
-              for (const row of res.rates) {
-                if (row.currency !== 'UZS') {
-                  next[row.currency] = String(row.rateToUzs);
-                }
-              }
-              return next;
-            });
-          })
-          .catch(() => {
-            hadError = true;
-          }),
-      ]);
+      try {
+        const res = await familyApiInstance.getMembers();
+        if (isActive()) {
+          setServerMembers(res.members);
+          await db.members.bulkPut(res.members).catch(() => undefined);
+        }
+      } catch {
+        hadError = true;
+      }
       if (isActive()) {
         setServerSyncError(hadError);
       }
@@ -371,23 +383,19 @@ export function FamilyPage({
   );
 
   const handleLanguageChange = (nextLocale: Locale) => {
-    setLocale(nextLocale);
-    void updateLocalPreferences({ locale: nextLocale });
-    void familyApiInstance
-      .updatePreferences({ language: nextLocale })
-      .catch(() => undefined);
+    void updatePreferences({ locale: nextLocale });
   };
 
   const handleThemeChange = (nextTheme: ThemePreference) => {
-    setTheme(nextTheme);
-    void updateLocalPreferences({ theme: nextTheme });
-    void familyApiInstance
-      .updatePreferences({ theme: nextTheme })
-      .catch(() => undefined);
+    void updatePreferences({ theme: nextTheme });
   };
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast({ message: t('family.onlineOnlyAction') });
+      return;
+    }
     const trimmed = inviteName.trim();
     if (!trimmed) {
       showToast({ message: t('errors.requiredField') });
@@ -400,6 +408,7 @@ export function FamilyPage({
         role: inviteRole,
         viewScope: inviteScope,
         language: locale,
+        ...(inviteLogin.trim() ? { login: inviteLogin.trim() } : {}),
       });
       await db.members.put(res.member).catch(() => undefined);
       setServerMembers((prev) => [...(prev ?? localMembers), res.member]);
@@ -409,6 +418,7 @@ export function FamilyPage({
       });
       setShowGeneratedLink(false);
       setInviteName('');
+      setInviteLogin('');
       setInviteRole('member');
       setInviteScope('family');
       setInviteOpen(false);
@@ -424,15 +434,38 @@ export function FamilyPage({
     patch: { role?: Role; viewScope?: ViewScope },
   ) => {
     if (member.role === 'owner' && !isOwner) return;
+    if (patch.role === 'owner') return;
     setMemberBusyId(member.id);
     try {
-      const res = await familyApiInstance.updateMember(member.id, patch);
-      await db.members.put(res.member).catch(() => undefined);
+      const nowIso = new Date().toISOString();
+      const nextRole = patch.role ?? member.role;
+      const nextScope = patch.viewScope ?? member.viewScope;
+      await sync.writeLocalAndQueue({
+        entityType: 'member_role',
+        entityId: member.id,
+        action: 'upsert',
+        payload: {
+          memberId: member.id,
+          role: nextRole,
+          viewScope: nextScope,
+          updatedAt: nowIso,
+        },
+        clientUpdatedAt: nowIso,
+      });
+      const updatedMember: Member = {
+        ...member,
+        role: nextRole,
+        viewScope: nextScope,
+        updatedAt: nowIso,
+      };
       setServerMembers((prev) =>
         (prev ?? localMembers).map((m) =>
-          m.id === member.id ? res.member : m,
+          m.id === member.id ? updatedMember : m,
         ),
       );
+      if (member.id === user?.memberId && patch.viewScope) {
+        await updateLocalPreferences({ viewScope: patch.viewScope });
+      }
       showToast({ message: t('family.memberUpdated') });
     } catch (err) {
       showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
@@ -443,6 +476,10 @@ export function FamilyPage({
 
   const handleResetPin = async (member: Member) => {
     if (member.role === 'owner' && !isOwner) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast({ message: t('family.onlineOnlyAction') });
+      return;
+    }
     setMemberBusyId(member.id);
     try {
       const res = await familyApiInstance.resetMemberPin(member.id);
@@ -460,6 +497,10 @@ export function FamilyPage({
 
   const handleConfirmDeleteMember = async () => {
     if (!confirmRemoveMember) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast({ message: t('family.onlineOnlyAction') });
+      return;
+    }
     const target = confirmRemoveMember;
     setMemberBusyId(target.id);
     try {
@@ -601,13 +642,24 @@ export function FamilyPage({
     }
     setRateBusyCurrency(currency);
     try {
-      const res = await familyApiInstance.setRateOverride(currency, parsed);
-      await db.rates.bulkPut(res.rates);
-      const updated = res.rates.find((r) => r.currency === currency);
-      if (updated) {
+      const nowIso = new Date().toISOString();
+      await sync.writeLocalAndQueue({
+        entityType: 'rate_override',
+        entityId: currency,
+        action: 'upsert',
+        payload: {
+          currency,
+          rateToUzs: parsed,
+          updatedAt: nowIso,
+          deletedAt: null,
+        },
+        clientUpdatedAt: nowIso,
+      });
+      const effective = await db.rates.get(currency);
+      if (effective) {
         setRateDrafts((prev) => ({
           ...prev,
-          [currency]: String(updated.rateToUzs),
+          [currency]: String(effective.rateToUzs),
         }));
       }
       showToast({ message: t('family.rateSaved') });
@@ -623,9 +675,15 @@ export function FamilyPage({
   ) => {
     setRateBusyCurrency(currency);
     try {
-      const res = await familyApiInstance.deleteRateOverride(currency);
-      await db.rates.bulkPut(res.rates);
-      const reverted = res.rates.find((r) => r.currency === currency);
+      const nowIso = new Date().toISOString();
+      await sync.writeLocalAndQueue({
+        entityType: 'rate_override',
+        entityId: currency,
+        action: 'delete',
+        payload: { currency, deletedAt: nowIso },
+        clientUpdatedAt: nowIso,
+      });
+      const reverted = await db.rates.get(currency);
       if (reverted) {
         setRateDrafts((prev) => ({
           ...prev,
@@ -637,6 +695,61 @@ export function FamilyPage({
       showToast({ message: getErrorMessage(err, t('errors.generic'), t) });
     } finally {
       setRateBusyCurrency(null);
+    }
+  };
+
+  const handleDeleteFamilySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner || deleteFamilyBusy) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setDeleteFamilyError(t('family.onlineOnlyAction'));
+      return;
+    }
+    setDeleteFamilyBusy(true);
+    setDeleteFamilyError(null);
+    try {
+      await familyApiInstance.deleteFamily({
+        password: deleteFamilyPassword,
+        confirmFamilyName: deleteFamilyName.trim(),
+      });
+      setDeleteFamilyOpen(false);
+      await logout();
+    } catch (err) {
+      setDeleteFamilyError(getErrorMessage(err, t('errors.generic'), t));
+    } finally {
+      setDeleteFamilyBusy(false);
+    }
+  };
+
+  const handleTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner || transferBusy) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setTransferError(t('family.onlineOnlyAction'));
+      return;
+    }
+    if (!transferTargetId) {
+      setTransferError(t('errors.requiredField'));
+      return;
+    }
+    setTransferBusy(true);
+    setTransferError(null);
+    try {
+      const res = await familyApiInstance.transferOwnership({
+        targetMemberId: transferTargetId,
+        password: transferPassword,
+      });
+      setTransferNewOwnerName(res.newOwner.displayName);
+      setTransferCodes(res.recoveryCodes);
+      setTransferOpen(false);
+      setTransferPassword('');
+      setTransferTargetId('');
+      await refreshMe();
+      await refreshFamilyFromServer();
+    } catch (err) {
+      setTransferError(getErrorMessage(err, t('errors.generic'), t));
+    } finally {
+      setTransferBusy(false);
     }
   };
 
@@ -707,39 +820,19 @@ export function FamilyPage({
     : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div
+      className="og-family-page"
+      style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}
+    >
       {/* Header + Family Info Badges */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '16px',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div className="og-lid">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0, maxWidth: '100%' }}>
           <h1 className="og-page-title">{t('family.title')}</h1>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <Badge tone="neutral" size="md">
-              {user.familyName}
-            </Badge>
-            <Badge tone="neutral" size="md">
-              {user.displayName}
-            </Badge>
-            <Badge tone="accent" size="md">
-              {roleLabel}
-            </Badge>
-            <Badge tone="neutral" size="md">
-              {scopeLabel}
-            </Badge>
+          <div className="og-facts og-facts--lid">
+            <Fact icon={House}>{user.familyName}</Fact>
+            <PersonFact name={user.displayName} />
+            <Fact icon={ShieldCheck}>{roleLabel}</Fact>
+            <Fact icon={Eye}>{scopeLabel}</Fact>
           </div>
         </div>
 
@@ -758,7 +851,7 @@ export function FamilyPage({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <span
                   style={{
-                    fontSize: '12px',
+                    fontSize: 'var(--fs-small)',
                     fontWeight: 500,
                     color: 'var(--text-secondary)',
                   }}
@@ -854,41 +947,32 @@ export function FamilyPage({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <h2 className="og-subheading">{t('family.preferences')}</h2>
 
-            <Select
+            <ChoiceGroup<Locale>
               label={t('family.language')}
               value={locale}
-              onChange={(e) => handleLanguageChange(e.target.value as Locale)}
-            >
-              <option value="uz">O&apos;zbekcha (UZ)</option>
-              <option value="ru">Русский (RU)</option>
-              <option value="en">English (EN)</option>
-            </Select>
-
-            <Select
+              options={[
+                { value: 'uz', label: "O'zbekcha" },
+                { value: 'ru', label: 'Русский' },
+                { value: 'en', label: 'English' },
+              ]}
+              onChange={handleLanguageChange}
+            />
+            <ChoiceGroup<ThemePreference>
               label={t('family.theme')}
               value={theme}
-              onChange={(e) =>
-                handleThemeChange(e.target.value as ThemePreference)
-              }
-            >
-              <option value="light">{t('family.themeLight')}</option>
-              <option value="dark">{t('family.themeDark')}</option>
-              <option value="system">{t('family.themeSystem')}</option>
-            </Select>
-
-            <Select
+              options={[
+                { value: 'light', label: t('family.themeLight') },
+                { value: 'dark', label: t('family.themeDark') },
+                { value: 'system', label: t('family.themeSystem') },
+              ]}
+              onChange={handleThemeChange}
+            />
+            <ChoiceGroup<CurrencyCode>
               label={t('tx.currency')}
               value={displayCurrency}
-              onChange={(e) =>
-                setDisplayCurrency(e.target.value as CurrencyCode)
-              }
-            >
-              {SUPPORTED_CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </Select>
+              options={SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: code }))}
+              onChange={setDisplayCurrency}
+            />
           </div>
         </Card>
 
@@ -941,19 +1025,19 @@ export function FamilyPage({
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '4px',
-                  fontSize: '13px',
+                  fontSize: 'var(--fs-small)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                <span className="tabular-nums">
-                  {t('sync.pendingCount', { count: syncSnapshot.pendingCount })}
-                </span>
+                {syncSnapshot.pendingCount > 0 ? (
+                  <span className="tabular-nums">
+                    {t('sync.pendingCount', { count: syncSnapshot.pendingCount })}
+                  </span>
+                ) : null}
                 <span className="tabular-nums">
                   {syncSnapshot.lastSyncedAt
                     ? t('sync.lastSynced', {
-                        time: new Date(syncSnapshot.lastSyncedAt).toLocaleString(
-                          locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ',
-                        ),
+                        time: formatLocalMoment(syncSnapshot.lastSyncedAt, formatDate),
                       })
                     : t('sync.neverSynced')}
                 </span>
@@ -961,6 +1045,23 @@ export function FamilyPage({
                   <span style={{ color: 'var(--sem-danger)' }}>
                     {syncSnapshot.lastError}
                   </span>
+                ) : null}
+                {failedOutbox.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                      fontSize: 'var(--fs-small)',
+                      color: 'var(--sem-danger)',
+                    }}
+                  >
+                    {failedOutbox.slice(0, 5).map((op) => (
+                      <span key={op.opId}>
+                        {op.entityType}: {op.errorMessage ?? t('sync.failed', { count: 1 })}
+                      </span>
+                    ))}
+                  </div>
                 ) : null}
               </div>
 
@@ -1001,7 +1102,7 @@ export function FamilyPage({
                 gap: '10px',
               }}
             >
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+              <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-secondary)' }}>
                 {syncSnapshot.pendingCount > 0
                   ? `${t('sync.pendingCount', { count: syncSnapshot.pendingCount })}. ${t('auth.logoutWarning')}`
                   : t('auth.logoutWarning')}
@@ -1068,26 +1169,18 @@ export function FamilyPage({
 
               <Card padding="md">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Users size={18} strokeWidth={1.75} aria-hidden="true" />
-                  <h2 className="og-subheading">{t('family.members')}</h2>
-                </div>
+              <div className="og-plan-top">
+                <h2 className="og-subheading">{t('family.members')}</h2>
                 <Button
+                  aria-label={t('family.inviteMember')}
                   variant="secondary"
                   size="sm"
+                  disabled={isBrowserOffline}
                   onClick={() => setInviteOpen(true)}
                   icon={<UserPlus size={14} strokeWidth={1.75} />}
                 >
-                  {t('family.inviteMember')}
+                  <span className="og-plan-top__long">{t('family.inviteMember')}</span>
+                  <span className="og-plan-top__short">{t('app.add')}</span>
                 </Button>
               </div>
 
@@ -1117,8 +1210,8 @@ export function FamilyPage({
                   >
                     <span
                       style={{
-                        fontSize: '12px',
-                        fontWeight: 600,
+                        fontSize: 'var(--fs-small)',
+                        fontWeight: 500,
                         color: 'var(--text-heading)',
                       }}
                     >
@@ -1127,7 +1220,7 @@ export function FamilyPage({
                     <code
                       data-testid="generated-link-value"
                       style={{
-                        fontSize: '12px',
+                        fontSize: 'var(--fs-small)',
                         fontFamily: 'var(--font-mono)',
                         color: 'var(--text-secondary)',
                         wordBreak: 'break-all',
@@ -1187,7 +1280,7 @@ export function FamilyPage({
                 </div>
               ) : null}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="og-member-list">
                 {membersList.map((member) => {
                   const isRowOwner = member.role === 'owner';
                   const isSelf = member.id === user.memberId;
@@ -1198,76 +1291,42 @@ export function FamilyPage({
                     <div
                       key={member.id}
                       data-testid={`member-row-${member.id}`}
-                      style={{
-                        padding: '14px 16px',
-                        borderRadius: 'var(--radius-input-box)',
-                        border: '1px solid var(--border-hairline)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '14px',
-                        flexWrap: 'wrap',
-                      }}
+                      className="og-member-row"
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '4px',
-                          minWidth: '160px',
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: '15px',
-                              fontWeight: 600,
-                              color: 'var(--text-heading)',
-                            }}
-                          >
-                            {member.displayName}
-                          </span>
-                          {isSelf ? (
-                            <Badge tone="neutral" size="sm">
-                              {t('family.youBadge')}
-                            </Badge>
-                          ) : null}
-                          <Badge
-                            tone={isRowOwner ? 'accent' : 'neutral'}
-                            size="sm"
-                          >
-                            {member.role === 'owner'
-                              ? t('family.owner')
-                              : member.role === 'admin'
-                                ? t('family.admin')
-                                : t('family.member')}
-                          </Badge>
+                      <div className="og-mini og-member-row__who">
+                        <PersonMark name={member.displayName} large />
+                        <div className="og-mini__main">
+                          <div className="og-member-row__name">
+                            <span className="og-entry__name">{member.displayName}</span>
+                            {isSelf ? (
+                              <Badge tone="positive" size="sm">
+                                {t('family.youBadge')}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <div className="og-facts">
+                            <Fact icon={ShieldCheck}>
+                              {member.role === 'owner'
+                                ? t('family.owner')
+                                : member.role === 'admin'
+                                  ? t('family.admin')
+                                  : t('family.member')}
+                            </Fact>
+                            <Fact icon={KeyRound}>
+                              {member.hasPin
+                                ? t('family.pinActive')
+                                : isRowOwner
+                                  ? t('auth.loginWithPassword')
+                                  : t('family.pinPending')}
+                            </Fact>
+                          </div>
                         </div>
-                        <span
-                          style={{
-                            fontSize: '12px',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          {member.hasPin
-                            ? t('family.pinActive')
-                            : isRowOwner
-                              ? t('auth.loginWithPassword')
-                              : t('family.pinPending')}
-                        </span>
                       </div>
 
                       <div className="og-member-controls-grid">
                         <div style={{ minWidth: '120px' }}>
                           <Select
-                            aria-label={t('family.memberRole')}
+                            label={t('family.memberRole')}
                             className="og-input--sm"
                             value={member.role}
                             disabled={isRowOwner || rowProtected || rowBusy}
@@ -1287,7 +1346,7 @@ export function FamilyPage({
 
                         <div style={{ minWidth: '148px' }}>
                           <Select
-                            aria-label={t('family.viewScope')}
+                            label={t('family.viewScope')}
                             className="og-input--sm"
                             value={member.role === 'member' ? member.viewScope : 'family'}
                             disabled={rowProtected || rowBusy || member.role !== 'member'}
@@ -1359,9 +1418,7 @@ export function FamilyPage({
                       key={currency}
                       data-testid={`rate-row-${currency}`}
                       style={{
-                        padding: '16px',
-                        borderRadius: 'var(--radius-input-box)',
-                        border: '1px solid var(--border-hairline)',
+                        padding: '12px 0',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '12px',
@@ -1384,7 +1441,7 @@ export function FamilyPage({
                         >
                           1 {currency}
                         </span>
-                        <Badge tone={isManual ? 'accent' : 'neutral'} size="sm">
+                        <Badge tone="neutral" size="sm">
                           {isManual
                             ? t('family.manualOverride')
                             : t('family.cbuRate')}
@@ -1455,23 +1512,17 @@ export function FamilyPage({
           {showCategoriesSection ? (
           <Card padding="md">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="og-plan-top">
                 <h2 className="og-subheading">{t('family.categories')}</h2>
                 <Button
+                  aria-label={t('family.addCategory')}
                   variant="secondary"
                   size="sm"
                   onClick={openNewCategoryModal}
                   icon={<Plus size={14} strokeWidth={1.75} />}
                 >
-                  {t('family.addCategory')}
+                  <span className="og-plan-top__long">{t('family.addCategory')}</span>
+                  <span className="og-plan-top__short">{t('app.add')}</span>
                 </Button>
               </div>
 
@@ -1509,12 +1560,10 @@ export function FamilyPage({
                     justifyContent: 'space-between',
                     gap: '12px',
                     flexWrap: 'wrap',
-                    padding: '16px',
-                    borderRadius: 'var(--radius-inner)',
-                    border: '1px solid var(--border-hairline)',
+                    padding: '12px 0',
                   }}
                 >
-                  <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)' }}>
                     {t('family.noCategoriesInFilter')}
                   </span>
                   {catFilter !== 'all' ? (
@@ -1524,82 +1573,24 @@ export function FamilyPage({
                   ) : null}
                 </div>
               ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns:
-                    'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
-                  gap: '10px',
-                }}
-              >
+              <div className="og-cat-list">
                 {localCategories
                   .filter((cat) => catFilter === 'all' || cat.type === catFilter)
                   .map((cat) => (
                   <div
                     key={cat.id}
                     data-testid={`category-row-${cat.id}`}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 'var(--radius-input-box)',
-                      border: '1px solid var(--border-hairline)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      opacity: cat.isArchived ? 0.58 : 1,
-                    }}
+                    className="og-cat-row"
+                    data-faded={cat.isArchived ? 'true' : undefined}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        minWidth: 0,
-                        flex: 1,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '32px',
-                          height: '32px',
-                          borderRadius: '9999px',
-                          border: '1px solid var(--border-hairline)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
-                      >
+                    <div className="og-mini">
+                      <span className={`og-token og-token--sm ${cat.type === 'income' ? 'og-token--in' : 'og-token--out'}`}>
                         <CategoryIcon name={cat.icon} size={15} />
                       </span>
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '4px',
-                          minWidth: 0,
-                          flex: 1,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: 500,
-                            color: 'var(--text-heading)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {getCategoryLabel(cat)}
-                        </span>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                          <Badge tone="neutral" size="sm">
-                            {cat.type === 'expense'
-                              ? t('tx.expense')
-                              : t('tx.income')}
-                          </Badge>
+                      <div className="og-mini__main">
+                        <span className="og-entry__name">{getCategoryLabel(cat)}</span>
+                        <div className="og-facts">
+                          <span>{cat.type === 'expense' ? t('tx.expense') : t('tx.income')}</span>
                           {cat.isArchived ? (
                             <Badge tone="warning" size="sm">
                               {t('family.archivedBadge')}
@@ -1609,7 +1600,7 @@ export function FamilyPage({
                       </div>
                     </div>
 
-                    <div className="og-action-pair">
+                    <div className="og-plan__tools">
                       <button
                         type="button"
                         className="og-icon-btn"
@@ -1677,7 +1668,7 @@ export function FamilyPage({
                   <ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" />
                   <h2 className="og-subheading">{t('auth.recoveryCodesTitle')}</h2>
                 </div>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-secondary)' }}>
                   {t('family.recoveryCodesWarning')}
                 </p>
               </div>
@@ -1704,13 +1695,9 @@ export function FamilyPage({
                       key={`${idx}-${code}`}
                       className="tabular-nums"
                       style={{
-                        padding: '12px',
-                        borderRadius: 'var(--radius-input-box)',
-                        border: '1px solid var(--border-hairline)',
-                        backgroundColor: 'var(--bg-panel)',
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '13px',
-                        fontWeight: 600,
+                        padding: '8px 4px',
+                        fontSize: 'var(--fs-small)',
+                        fontWeight: 500,
                         textAlign: 'center',
                         color: 'var(--text-heading)',
                         letterSpacing: '0.04em',
@@ -1783,6 +1770,209 @@ export function FamilyPage({
         </Card>
       ) : null}
 
+      {isOwner && showProfileSection ? (
+        <Card padding="md">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" />
+              <h2 className="og-subheading">{t('family.dangerZone')}</h2>
+            </div>
+            <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              {t('family.dangerZoneHint')}
+            </p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isBrowserOffline}
+                onClick={() => {
+                  setTransferError(null);
+                  setTransferPassword('');
+                  setTransferTargetId('');
+                  setTransferOpen(true);
+                }}
+                icon={<ShieldCheck size={14} strokeWidth={1.75} />}
+              >
+                {t('family.transferOwnership')}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={isBrowserOffline}
+                onClick={() => {
+                  setDeleteFamilyError(null);
+                  setDeleteFamilyName('');
+                  setDeleteFamilyPassword('');
+                  setDeleteFamilyOpen(true);
+                }}
+                icon={<Trash2 size={14} strokeWidth={1.75} />}
+              >
+                {t('family.deleteFamily')}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
+      <Modal
+        open={deleteFamilyOpen}
+        onClose={() => setDeleteFamilyOpen(false)}
+        title={t('family.deleteFamily')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteFamilyOpen(false)}>
+              {t('app.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="og-delete-family-form"
+              variant="danger"
+              loading={deleteFamilyBusy}
+            >
+              {t('family.deleteFamily')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="og-delete-family-form"
+          onSubmit={(e) => void handleDeleteFamilySubmit(e)}
+          style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        >
+          <p style={{ fontSize: 'var(--fs-small)', color: 'var(--sem-danger)', lineHeight: 1.5 }}>
+            {t('family.deleteFamilyWarning')}
+          </p>
+          <Input
+            id="delete-family-name"
+            label={t('family.typeFamilyName')}
+            value={deleteFamilyName}
+            onChange={(e) => setDeleteFamilyName(e.target.value)}
+            autoComplete="off"
+            required
+          />
+          <Input
+            id="delete-family-password"
+            label={t('auth.password')}
+            type="password"
+            value={deleteFamilyPassword}
+            onChange={(e) => setDeleteFamilyPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+          {deleteFamilyError ? (
+            <p role="alert" style={{ fontSize: 'var(--fs-small)', color: 'var(--sem-danger)' }}>
+              {deleteFamilyError}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
+
+      <Modal
+        open={transferOpen}
+        onClose={() => setTransferOpen(false)}
+        title={t('family.transferOwnership')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setTransferOpen(false)}>
+              {t('app.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="og-transfer-ownership-form"
+              variant="primary"
+              loading={transferBusy}
+            >
+              {t('app.confirm')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="og-transfer-ownership-form"
+          onSubmit={(e) => void handleTransferSubmit(e)}
+          style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        >
+          <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            {t('family.transferOwnershipHint')}
+          </p>
+          <Select
+            id="transfer-target"
+            label={t('family.transferTarget')}
+            value={transferTargetId}
+            onChange={(e) => setTransferTargetId(e.target.value)}
+            required
+          >
+            <option value="">—</option>
+            {membersList
+              .filter((m) => m.role !== 'owner' && m.id !== user.memberId)
+              .map((m) => {
+                const ready = Boolean(m.hasLogin && m.hasPassword);
+                return (
+                  <option key={m.id} value={m.id} disabled={!ready}>
+                    {m.displayName}
+                    {ready ? '' : ' — ' + t('family.transferNeedsCredentials')}
+                  </option>
+                );
+              })}
+          </Select>
+          <Input
+            id="transfer-password"
+            label={t('auth.password')}
+            type="password"
+            value={transferPassword}
+            onChange={(e) => setTransferPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+          {transferError ? (
+            <p role="alert" style={{ fontSize: 'var(--fs-small)', color: 'var(--sem-danger)' }}>
+              {transferError}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
+
+      <Modal
+        open={transferCodes !== null}
+        onClose={() => setTransferCodes(null)}
+        title={t('family.transferComplete')}
+        size="sm"
+        footer={
+          <Button variant="primary" onClick={() => setTransferCodes(null)}>
+            {t('app.close')}
+          </Button>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <p style={{ fontSize: 'var(--fs-small)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            {t('family.transferCodesFor', { name: transferNewOwnerName })}
+          </p>
+          <div className="og-recovery-grid">
+            {(transferCodes ?? []).map((code, idx) => (
+              <div
+                key={`${idx}-${code}`}
+                className="tabular-nums"
+                style={{
+                  padding: '8px 4px',
+                  fontSize: 'var(--fs-small)',
+                  fontWeight: 500,
+                  textAlign: 'center',
+                  color: 'var(--text-heading)',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                {code}
+              </div>
+            ))}
+          </div>
+          <p style={{ fontSize: 'var(--fs-small)', color: 'var(--sem-danger)', lineHeight: 1.5 }}>
+            {t('family.transferCodesWarning')}
+          </p>
+        </div>
+      </Modal>
+
       {/* Invite Member Modal */}
       <Modal
         open={inviteOpen}
@@ -1822,6 +2012,15 @@ export function FamilyPage({
             enterKeyHint="done"
             required
           />
+          <Input
+            id="invite-login"
+            label={t('family.loginOptional')}
+            value={inviteLogin}
+            onChange={(e) => setInviteLogin(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            hint={t('family.loginOptionalHint')}
+          />
           <Select
             id="invite-role"
             label={t('family.memberRole')}
@@ -1851,7 +2050,7 @@ export function FamilyPage({
         onClose={() => setConfirmRemoveMember(null)}
         title={
           confirmRemoveMember
-            ? `${confirmRemoveMember.displayName} — ${t('family.removeMember')}`
+            ? t('family.removeMemberTitle', { name: confirmRemoveMember.displayName })
             : t('family.removeMember')
         }
         size="sm"
@@ -1876,7 +2075,7 @@ export function FamilyPage({
           </>
         }
       >
-        <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           {confirmRemoveMember
             ? t('family.removeMemberConfirm', { name: confirmRemoveMember.displayName })
             : ''}
@@ -1917,15 +2116,15 @@ export function FamilyPage({
           onSubmit={(e) => void handleCategorySubmit(e)}
           style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
         >
-          <Select
-            id="cat-type"
+          <ChoiceGroup<TransactionType>
             label={t('feed.filterByType')}
             value={catType}
-            onChange={(e) => setCatType(e.target.value as TransactionType)}
-          >
-            <option value="expense">{t('tx.expense')}</option>
-            <option value="income">{t('tx.income')}</option>
-          </Select>
+            options={[
+              { value: 'expense', label: t('tx.expense') },
+              { value: 'income', label: t('tx.income') },
+            ]}
+            onChange={setCatType}
+          />
 
           <Input
             id="cat-name"

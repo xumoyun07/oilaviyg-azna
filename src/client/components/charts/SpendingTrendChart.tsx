@@ -1,8 +1,7 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { DailySeriesPoint } from '../../../shared/analytics';
 import { formatMoney } from '../../../shared/money';
 import type { CurrencyCode } from '../../../shared/types';
-import { useTheme } from '../../context/ThemeContext';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useI18n } from '../../i18n/use-i18n';
 import { getTodayLocalIso } from '../planning/planning-helpers';
@@ -17,6 +16,15 @@ export interface SpendingTrendChartProps {
   rateToUzs: number;
   todayIso?: string;
   onSelectDay?: (point: DailySeriesPoint) => void;
+}
+
+function niceCeil(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const exponent = Math.floor(Math.log10(value));
+  const fraction = value / 10 ** exponent;
+  const niceFraction =
+    fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  return niceFraction * 10 ** exponent;
 }
 
 const SVG_W = 640;
@@ -35,11 +43,8 @@ export function SpendingTrendChart({
   todayIso,
   onSelectDay,
 }: SpendingTrendChartProps): React.ReactElement {
-  const { resolvedTheme } = useTheme();
   const { locale, t, formatDate } = useI18n();
   const isNarrowMobile = useMediaQuery('(max-width: 639px)');
-  const rawId = useId();
-  const gradientId = `og-gilded-gradient-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
@@ -51,9 +56,8 @@ export function SpendingTrendChart({
   const padBottom = PAD_BOTTOM;
   const plotW = svgW - padLeft - padRight;
   const plotH = svgH - padTop - padBottom;
-  const axisFontSize = isNarrowMobile ? 11.5 : 11;
+  const axisFontSize = isNarrowMobile ? 12.5 : 12;
 
-  const isDark = resolvedTheme === 'dark';
   const safeCurrency: CurrencyCode =
     displayCurrency !== 'UZS' && (!Number.isFinite(rateToUzs) || rateToUzs <= 0)
       ? 'UZS'
@@ -65,6 +69,13 @@ export function SpendingTrendChart({
   const chartModel = useMemo(() => {
     const n = dailySeries.length;
     if (n === 0) {
+      return null;
+    }
+    if (
+      !dailySeries.some(
+        (point) => point.expenseUzsMinor > 0 || point.cumulativeExpenseUzsMinor > 0,
+      )
+    ) {
       return null;
     }
 
@@ -120,8 +131,9 @@ export function SpendingTrendChart({
       0,
       ...points.map((p) => Math.max(p.actualMinor, p.paceMinor)),
     );
-    const defaultEmptyScale = safeCurrency === 'UZS' ? 10_000_000 : 10_000;
-    const maxVal = rawMax > 0 ? Math.ceil(rawMax * 1.08) : defaultEmptyScale;
+    const step = niceCeil((rawMax * 1.02) / 4);
+    const tickCount = Math.max(1, Math.ceil((rawMax * 1.02) / step));
+    const maxVal = step * tickCount;
 
     const getX = (idx: number) =>
       n > 1 ? padLeft + (idx / (n - 1)) * plotW : padLeft + plotW / 2;
@@ -146,8 +158,8 @@ export function SpendingTrendChart({
           .join(' ')
       : null;
 
-    const yTicks = [0, 1 / 3, 2 / 3, 1].map((fraction) => {
-      const valueMinor = Math.round(maxVal * fraction);
+    const yTicks = Array.from({ length: tickCount + 1 }, (_, i) => {
+      const valueMinor = Math.round(step * i);
       return {
         valueMinor,
         y: getY(valueMinor),
@@ -198,7 +210,7 @@ export function SpendingTrendChart({
         style={{
           padding: '24px 0',
           textAlign: 'center',
-          fontSize: '13px',
+          fontSize: 'var(--fs-small)',
           color: 'var(--text-muted)',
         }}
       >
@@ -210,7 +222,7 @@ export function SpendingTrendChart({
   const gridStroke = 'var(--chart-grid)';
   const axisColor = 'var(--chart-axis)';
   const paceStroke = 'var(--chart-pace)';
-  const actualStroke = isDark ? `url(#${gradientId})` : '#594ff4';
+  const actualStroke = 'var(--chart-stroke)';
   const dotFill = 'var(--chart-dot-fill)';
   const dotBorder = 'var(--chart-dot-stroke)';
 
@@ -245,19 +257,24 @@ export function SpendingTrendChart({
             alignItems: 'baseline',
             gap: '10px',
             flexWrap: 'wrap',
-            fontSize: '13px',
+            fontSize: 'var(--fs-small)',
             color: 'var(--text-secondary)',
           }}
         >
-          <span style={{ fontWeight: 600, color: 'var(--text-heading)' }}>
+          <span style={{ fontWeight: 500, color: 'var(--text-heading)' }}>
             {formatDate(activePoint.raw.date)}
+          </span>
+          <span style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
+            {t('analytics.chartTotal')}
           </span>
           <span>
             {formatMoney(activePoint.actualMinor, safeCurrency, locale)}
           </span>
           {activePoint.dayExpenseMinor > 0 ? (
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              (+{formatMoney(activePoint.dayExpenseMinor, safeCurrency, locale)})
+            <span style={{ fontSize: 'var(--fs-small)', color: 'var(--text-muted)' }}>
+              {t('analytics.chartDay')}: (+{
+                formatMoney(activePoint.dayExpenseMinor, safeCurrency, locale)
+              })
             </span>
           ) : null}
         </div>
@@ -267,7 +284,7 @@ export function SpendingTrendChart({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '16px',
-            fontSize: '12px',
+            fontSize: 'var(--fs-small)',
             color: 'var(--text-secondary)',
           }}
         >
@@ -336,20 +353,6 @@ export function SpendingTrendChart({
             setHoveredIdx(idx);
           }}
         >
-          <defs>
-            <linearGradient
-              id={gradientId}
-              x1="0%"
-              y1="0%"
-              x2="100%"
-              y2="23%"
-            >
-              <stop offset="0%" stopColor="#ae9357" />
-              <stop offset="40%" stopColor="#fff0cc" />
-              <stop offset="70%" stopColor="#ae9357" />
-            </linearGradient>
-          </defs>
-
           {/* Horizontal Hairline Gridlines & Y-axis Ticks */}
           {chartModel.yTicks.map((tick, i) => (
             <g key={`y-${i}`}>
@@ -367,7 +370,7 @@ export function SpendingTrendChart({
                 textAnchor="end"
                 fontSize={axisFontSize}
                 fill={axisColor}
-                style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono)' }}
+                style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-sans)' }}
               >
                 {tick.label}
               </text>
@@ -385,7 +388,7 @@ export function SpendingTrendChart({
                 textAnchor="middle"
                 fontSize={axisFontSize}
                 fill={axisColor}
-                style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-mono)' }}
+                style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-sans)' }}
               >
                 {point.raw.day}
               </text>
