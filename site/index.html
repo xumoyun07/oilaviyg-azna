@@ -1,12 +1,10 @@
 <!doctype html>
-<html lang="uz">
+<html lang="{{tag}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Gʻazna: oilangizning puli bir joyda</title>
-    <meta name="description" content="Oilangizning puli bir joyda. Kirim va chiqimni hamma yozadi, hisob bitta. Bepul." />
+    <!--head-->
     <meta name="theme-color" content="#e1dbcf" />
-    <link rel="canonical" href="https://oilaviy-gazna.oilaviy-gazna.workers.dev/" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <script>
       // The moving page needs WebGL. Everybody else, and people who asked their system for less motion, get six pictures.
@@ -20,46 +18,53 @@
     <link rel="stylesheet" href="/src/site.css" />
   </head>
   <body>
-    <main id="story">
+    <!--top-->
+    <main>
+    <div id="story">
       <div class="stage">
         <div class="plaster" aria-hidden="true"></div>
         <div class="seen" aria-hidden="true"></div>
         <canvas id="scene" aria-hidden="true"></canvas>
         <section class="s1">
-          <h1>Gʻazna</h1>
+          <h1>{{title1}}</h1>
           <picture class="poster">
             <source media="(max-width: 767.98px)" srcset="/stills/m1.webp" />
             <img src="/stills/1.webp" alt="" />
           </picture>
           <div class="lead">
-            <p>Oilangizning puli bir joyda.</p>
-            <a class="plate" href="/kirish">Ilovani ochish</a>
+            <p>{{line1}}</p>
+            <a class="plate" href="/kirish">{{open}}</a>
+            <a class="quiet more" href="#ilova">{{more}}</a>
           </div>
         </section>
         <section class="s2">
-          <h2>Faqat oilangiz uchun</h2>
-          <p>Kim nimani koʻrishini siz belgilaysiz.</p>
+          <h2>{{title2}}</h2>
+          <p>{{line2}}</p>
         </section>
         <section class="s3">
-          <h2>Har bir soʻm koʻrinadi</h2>
-          <p>Kirim va chiqimni hamma yozadi, hisob bitta.</p>
+          <h2>{{title3}}</h2>
+          <p>{{line3}}</p>
         </section>
         <section class="s4">
-          <h2>Maqsadga birga yetasiz</h2>
-          <p>Byudjet, qarz va jamgʻarma bir rejada.</p>
+          <h2>{{title4}}</h2>
+          <p>{{line4}}</p>
           <p class="petal" aria-hidden="true"><b></b><span></span></p>
         </section>
         <section class="s5">
-          <h2>Internetsiz ham ishlaydi</h2>
-          <p>Yozuv telefonda saqlanadi, aloqa chiqqanda oilaga yetadi. Birinchi kirish uchun internet kerak.</p>
+          <h2>{{title5}}</h2>
+          <p>{{line5}}</p>
         </section>
         <section class="s6">
-          <h2>Uyingiz uchun bepul</h2>
-          <a class="plate" href="/kirish">Ilovani ochish</a>
-          <button class="quiet" type="button">Loyihaga yordam</button>
+          <h2>{{title6}}</h2>
+          <a class="plate" href="/kirish">{{open}}</a>
+          <button class="quiet" type="button" data-share>{{help}}</button>
         </section>
       </div>
+    </div>
+    <!--basics-->
     </main>
+    <!--foot-->
+    <!--words-->
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

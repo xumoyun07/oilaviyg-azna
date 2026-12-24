@@ -1,0 +1,80 @@
+/* The line at the top: name, contents, language, sign-in. In the story it lies on the scene, under it on the colour of the part. */
+.skip { position: fixed; z-index: 30; top: 0; left: var(--edge); padding: 0.9rem 1.4rem; background: var(--ink); color: var(--cream); translate: 0 -110%; }
+.skip:focus { translate: none; }
+
+.top {
+  position: fixed;
+  z-index: 9;
+  inset: 0 0 auto;
+  height: var(--bar);
+  padding: env(safe-area-inset-top) var(--edge) 0;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.4vw, 28px);
+  font-size: max(16px, 1.0625rem);
+  color: var(--ink);
+  background: #e1dbcf;
+  transition: color 0.25s, background-color 0.25s;
+}
+.live .top { background: transparent; }
+.live[data-ground='dark'] .top { color: var(--cream); }
+/* The linen of the open lid and the wood are too light under thin letters. */
+.live[data-ground='dark']:not([data-part]) .top::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -1.6rem; background: linear-gradient(rgb(20 12 7 / 0.72), rgb(20 12 7 / 0.5) 55%, transparent); pointer-events: none; }
+html[data-part='plaster'] .top { color: var(--ink); background: #e1dbcf; }
+html[data-part='turquoise'] .top { color: var(--cream); background: #2f5a52; }
+html[data-part='walnut'] .top { color: var(--cream); background: #1c120b; }
+
+.top ul, .foot ul { list-style: none; padding: 0; }
+.top a { color: inherit; text-decoration: none; }
+.top :is(a, summary):focus-visible, .basics :is(a, summary):focus-visible, .foot :is(a, button):focus-visible { outline: 3px solid currentColor; outline-offset: 2px; border-radius: 3px; }
+
+.top__name { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; margin-right: auto; font: 800 1.625rem/1 'Piazzolla Variable', serif; letter-spacing: -0.02em; }
+.top__name svg { width: 30px; height: 30px; fill: #a98445; }
+.live[data-ground='dark'] .top__name svg { fill: #dfc088; }
+/* The first screen says the name in letters as tall as a hand. */
+.top__name span { opacity: 0; transition: opacity 0.25s; }
+[data-named] .top__name span, .top__name:focus-visible span { opacity: 1; }
+
+.top__nav ul { display: flex; gap: clamp(4px, 1vw, 18px); }
+.top__nav a { display: flex; align-items: center; min-height: 44px; padding: 0 0.6rem; white-space: nowrap; }
+.top__nav a:hover, .top .drop__long:hover { text-decoration: underline; text-underline-offset: 0.35em; }
+.top__in { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1rem; border: 1.5px solid currentColor; border-radius: 5px; font-weight: 600; white-space: nowrap; }
+.top__in:hover { background: rgb(169 132 69 / 0.22); }
+
+.drop { position: relative; }
+.drop summary { display: flex; align-items: center; gap: 0.45rem; min-height: 44px; min-width: 44px; padding: 0 0.6rem; cursor: pointer; list-style: none; user-select: none; }
+.drop summary::-webkit-details-marker { display: none; }
+.drop--lang summary::after { content: ''; width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.drop--lang[open] summary::after { margin-top: 4px; rotate: 225deg; }
+.drop__short { display: none; }
+.drop ul { position: absolute; top: calc(100% + 6px); right: 0; min-width: 13rem; padding: 0.4rem; border: 1px solid #a98445; border-radius: 5px; background: var(--cream); color: var(--ink); box-shadow: 0 14px 34px rgb(20 12 7 / 0.3); }
+.drop li a { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 0.9rem; border-radius: 3px; }
+.drop li a:hover { background: #e1d6bf; }
+.drop [aria-current]::after { content: ''; width: 9px; height: 9px; background: #7d3c23; rotate: 45deg; }
+.drop [aria-current] { font-weight: 700; }
+
+.drop--menu { display: none; }
+.drop--menu i, .drop--menu i::before, .drop--menu i::after { content: ''; display: block; width: 24px; height: 2.5px; border-radius: 2px; background: currentColor; transition: rotate 0.18s, translate 0.18s, background-color 0.18s; }
+.drop--menu i { position: relative; margin: auto; }
+.drop--menu i::before { position: absolute; translate: 0 -7.5px; }
+.drop--menu i::after { position: absolute; translate: 0 7.5px; }
+.drop--menu[open] i { background: transparent; }
+.drop--menu[open] i::before { background: currentColor; translate: none; rotate: 45deg; }
+.drop--menu[open] i::after { background: currentColor; translate: none; rotate: -45deg; }
+
+@media (max-width: 1099.98px) {
+  .top__nav { display: none; }
+  .drop--menu { display: block; }
+}
+@media (max-width: 767.98px) {
+  .top { padding-right: 10px; gap: 2px; }
+  .top__in { padding: 0 0.9rem; }
+  .drop__long { display: none; }
+  .drop__short { display: inline; }
+  .drop--menu { position: static; }
+  /* The contents take the width of the phone: a line for every finger. */
+  .drop--menu ul { left: 10px; right: 10px; top: calc(100% + 2px); }
+  .drop--menu li a { min-height: 56px; font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .top, .top * { transition: none; } }
+@media print { .top, .skip { display: none; } }

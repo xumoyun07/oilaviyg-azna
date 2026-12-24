@@ -1,6 +1,6 @@
 import { CanvasTexture, ExtrudeGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, Path, ShaderMaterial, Shape, ShapeGeometry, SRGBColorSpace, type Texture, Vector3, Quaternion, Euler, type Object3D } from 'three';
 import { PHONE } from './girih';
-import { BASE } from './copy';
+import { BASE } from './base';
 
 const SCREEN = { w: PHONE.w * 0.93, h: PHONE.w * 0.93 * (844 / 390), r: PHONE.r - PHONE.w * 0.035 };
 
@@ -14,10 +14,10 @@ function rounded<T extends Path>(path: T, w: number, h: number, r: number): T {
 }
 
 /** Real screens of the app (site/scripts/app-screens.mjs) under the status bar of a phone. */
-async function screens(dir: string): Promise<Texture[]> {
+async function screens(dir: string, lang: string): Promise<Texture[]> {
   const images = await Promise.all([1, 2, 3].map(async (i) => {
     const img = new Image();
-    img.src = `${dir}app-${i}.webp`;
+    img.src = `${dir}app-${i}${lang}.webp`;
     await img.decode();
     return img;
   }));
@@ -54,8 +54,8 @@ async function screens(dir: string): Promise<Texture[]> {
   });
 }
 
-export async function createPhone(env: Texture, dir = `${BASE}textures/`) {
-  const [a, b, c] = await screens(dir);
+export async function createPhone(env: Texture, dir = `${BASE}textures/`, lang = '') {
+  const [a, b, c] = await screens(dir, lang);
   const depth = PHONE.w * 0.085;
   const body = new MeshStandardMaterial({ color: 0x241811, metalness: 0.7, roughness: 0.38, envMap: env, envMapIntensity: 0.8, transparent: true, fog: false });
   const shell = new Mesh(

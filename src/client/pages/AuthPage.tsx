@@ -148,7 +148,10 @@ export function AuthPage(): React.ReactElement {
   const { locale, setLocale, t } = useI18n();
   const copy = AUTH_COPY[locale] ?? AUTH_COPY.uz;
 
-  const [activeTab, setActiveTab] = useState<AuthTab>('signin');
+  const [activeTab, setActiveTab] = useState<AuthTab>(() =>
+    // «Yangi oila ochish» on the public site leads straight to the form it names
+    new URLSearchParams(window.location.search).has('yangi') ? 'register' : 'signin',
+  );
   const [signInMethod, setSignInMethod] = useState<SignInMethod>('password');
 
   // Sign In fields

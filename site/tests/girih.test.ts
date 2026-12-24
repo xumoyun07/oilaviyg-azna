@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { share, plan } from '../src/core/copy';
+import { share, plan } from '../src/core/family';
 import { PHONE, PHONE_LOOP, morphPairs, phoneEdge, subdivide } from '../src/core/girih';
 import data from '../src/core/girih.json';
 

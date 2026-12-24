@@ -5,7 +5,9 @@ import {
 } from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { BASE, entries } from './copy';
+import type { PageWords } from '../page/render';
+import { BASE } from './base';
+import { entriesOf } from './family';
 import { PANEL_WIDTH, blendFrom, createGirih } from './girih';
 import { loadMaterials } from './materials';
 import { createNiche } from './niche';
@@ -108,7 +110,7 @@ const KIT: Record<'desktop' | 'mobile', Kit> = {
   },
 };
 
-export async function createScene(canvas: HTMLCanvasElement, quality: 'desktop' | 'mobile'): Promise<StoryScene> {
+export async function createScene(canvas: HTMLCanvasElement, quality: 'desktop' | 'mobile', words: PageWords): Promise<StoryScene> {
   const kit = KIT[quality];
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping;
@@ -123,7 +125,7 @@ export async function createScene(canvas: HTMLCanvasElement, quality: 'desktop' 
   // The words on the brass entries and on the phone are drawn with the fonts of the page.
   await Promise.all(["800 40px 'Piazzolla Variable'", "600 40px 'Onest Variable'"].map((f) => document.fonts.load(f, 'Gʻazna 0')));
   const [gltf, materials, niche, phone] = await Promise.all([
-    loader.loadAsync(`${BASE}models/sandiq.glb`), loadMaterials(renderer, kit.textures), createNiche(loader, renderer, ...kit.niche), createPhone(scene.environment, kit.textures),
+    loader.loadAsync(`${BASE}models/sandiq.glb`), loadMaterials(renderer, kit.textures), createNiche(loader, renderer, ...kit.niche), createPhone(scene.environment, kit.textures, words.app === 'uz' ? '' : `-${words.app}`),
   ]);
   draco.dispose();
 
@@ -164,7 +166,7 @@ export async function createScene(canvas: HTMLCanvasElement, quality: 'desktop' 
   underLid.position.y = 0.7935;
   model.add(behindPanels, underLid);
 
-  const tokens = createTokens(entries, scene.environment, kit.tokens);
+  const tokens = createTokens(entriesOf(words), scene.environment, kit.tokens);
   model.add(tokens.group);
   const girih = createGirih(scene.environment, kit.wave);
   const panel = new Object3D();

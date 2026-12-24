@@ -5,7 +5,7 @@ import { createDb } from './db/client';
 import type { WorkerEnv } from './env';
 import { logError, logInfo } from './lib/logger';
 import { SESSION_COOKIE_NAME, type AppEnv } from './middleware/auth';
-import { PUBLIC_SITE_PATH } from '../shared/paths';
+import { SITE_LANGUAGE_COOKIE, publicSitePath } from '../shared/paths';
 import { createAuthRoutes } from './routes/auth';
 import { createFamilyRoutes } from './routes/family';
 import { createSyncRoutes } from './routes/sync';
@@ -54,7 +54,7 @@ export function createApp(deps: AppDeps = {}) {
   // One address for everybody: guests see the public site, signed-in people their family book.
   app.get('/', async (c) => {
     if (!c.env?.ASSETS) return c.text('Not found', 404);
-    const page = getCookie(c, SESSION_COOKIE_NAME) ? '/' : PUBLIC_SITE_PATH;
+    const page = getCookie(c, SESSION_COOKIE_NAME) ? '/' : publicSitePath(getCookie(c, SITE_LANGUAGE_COOKIE));
     const asset = await c.env.ASSETS.fetch(new Request(new URL(page, c.req.url), c.req.raw));
     const response = new Response(asset.body, asset);
     response.headers.set('Cache-Control', 'private, no-cache');

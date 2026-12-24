@@ -1,7 +1,8 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { createBar } from './core/bar';
-import { plan } from './core/copy';
+import { plan } from './core/family';
+import { createPage, goTo, pageWords, placeNow } from './core/page';
 import { createScene } from './core/scene';
 import { createState, type StoryState } from './core/state';
 import * as wide from './desktop/story';
@@ -25,6 +26,7 @@ const MOBILE: Version = { name: 'mobile', duration: phone.DURATION, stops: phone
 
 const root = document.documentElement;
 createBar();
+createPage();
 
 /** Puts one version on the page. stop: ends when the window crosses 768 px and the other version takes over. */
 async function mount(version: Version, stop: AbortSignal) {
@@ -32,7 +34,7 @@ async function mount(version: Version, stop: AbortSignal) {
   const stage = document.querySelector<HTMLElement>('.stage')!;
   const plaster = document.querySelector<HTMLElement>('.plaster')!;
   // Section 1 is split: the name goes under the canvas, so neither part may sit in a shared layer.
-  const blocks = [...document.querySelectorAll<HTMLElement>('section')].map((el, i) => (i === 0 ? ([...el.children] as HTMLElement[]) : [el]));
+  const blocks = [...document.querySelectorAll<HTMLElement>('.stage section')].map((el, i) => (i === 0 ? ([...el.children] as HTMLElement[]) : [el]));
 
   const state = version.state();
   const story = version.story(state);
@@ -45,6 +47,8 @@ async function mount(version: Version, stop: AbortSignal) {
     shown = page;
     stage.style.setProperty('--bg', state.bg);
     plaster.style.opacity = String(state.plaster);
+    const [r, g, b] = state.bg.match(/\d+/g)!.map(Number);
+    root.dataset.ground = r * 0.3 + g * 0.59 + b * 0.11 > 128 ? 'light' : 'dark';
     state.copy.forEach(({ x, y, o }, i) => {
       for (const el of blocks[i]) {
         el.style.transform = `translate3d(${x}vw, ${y}vh, 0)`;
@@ -72,7 +76,7 @@ async function mount(version: Version, stop: AbortSignal) {
   });
 
   // A link reached with Tab brings its section on the screen.
-  document.querySelectorAll('section').forEach((el, i) => el.addEventListener('focusin', () => {
+  document.querySelectorAll('.stage section').forEach((el, i) => el.addEventListener('focusin', () => {
     if (state.copy[i].o < 0.6) window.scrollTo({ top: trigger.start + ((trigger.end - trigger.start) * version.stops[i]) / version.duration });
   }, on));
 
@@ -80,7 +84,7 @@ async function mount(version: Version, stop: AbortSignal) {
   const old = document.querySelector<HTMLCanvasElement>('#scene')!;
   const canvas = old.cloneNode() as HTMLCanvasElement;
   old.replaceWith(canvas);
-  const scene = await createScene(canvas, version.name);
+  const scene = await createScene(canvas, version.name, pageWords);
   if (stop.aborted) return scene.dispose();
   stop.addEventListener('abort', () => scene.dispose());
 
@@ -124,24 +128,10 @@ async function mount(version: Version, stop: AbortSignal) {
     named = i;
     label.style.visibility = i < 0 ? 'hidden' : '';
     if (i < 0) return;
-    const { name, spent, of } = plan[i];
-    label.children[0].textContent = name;
-    label.children[1].textContent = `${sum.format(of)} soʻmdan ${sum.format(spent)}`;
+    const { spent, of } = plan[i];
+    label.children[0].textContent = pageWords.petals[i];
+    label.children[1].textContent = pageWords.petal.replace('{of}', sum.format(of)).replace('{spent}', sum.format(spent));
   };
-
-  // Until there is anything to pay for, help means telling the relatives.
-  const quiet = document.querySelector<HTMLButtonElement>('.quiet')!;
-  quiet.addEventListener('click', async () => {
-    const page = { title: document.title, url: location.origin + location.pathname };
-    try {
-      if (navigator.share) await navigator.share(page);
-      else if (!navigator.clipboard) quiet.textContent = page.url; // Only a secure address may copy.
-      else {
-        await navigator.clipboard.writeText(page.url);
-        quiet.textContent = 'Havola nusxalandi, yaqinlaringizga yuboring';
-      }
-    } catch { /* The visitor closed the share sheet. */ }
-  }, on);
 
   addEventListener('resize', () => { scene.resize(); dirty = true; }, on);
   document.addEventListener('visibilitychange', () => { dirty = true; }, on);
@@ -177,7 +167,8 @@ async function mount(version: Version, stop: AbortSignal) {
 /** Nothing the story wrote may stay on the blocks. */
 function clean() {
   delete root.dataset.ready;
-  document.querySelectorAll<HTMLElement>('.stage, .plaster, section, section > *').forEach((el) => el.removeAttribute('style'));
+  delete root.dataset.ground;
+  document.querySelectorAll<HTMLElement>('.stage, .plaster, .stage section, .stage section > *').forEach((el) => el.removeAttribute('style'));
 }
 
 if (root.classList.contains('live')) {
@@ -198,9 +189,9 @@ if (root.classList.contains('live')) {
   narrow.addEventListener('change', () => {
     if (!root.classList.contains('live')) return;
     // The same section stays on the screen.
-    const place = scrollY / Math.max(1, root.scrollHeight - innerHeight);
+    const place = placeNow();
     running.abort();
     start();
-    scrollTo(0, place * (root.scrollHeight - innerHeight));
+    goTo(place);
   });
 }

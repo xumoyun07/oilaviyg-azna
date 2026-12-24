@@ -30,4 +30,5 @@ w $B/wood_mask.png $O/m/age-wear.webp format=rgb24,scale=512:-1 82 &
 w $B/niche-tall.png $O/m/niche.webp null 82 &
 w $B/shadow.png $O/m/shadow.webp format=gray,scale=256:-1 80 &
 for p in offline:app-1 waiting:app-2 sent:app-3; do w $T/app/feed-${p%%:*}.png $O/m/${p##*:}.webp null 82 & done
+for l in ru en; do for p in offline:app-1 waiting:app-2 sent:app-3; do w $T/app/$l/feed-${p%%:*}.png $O/${p##*:}-$l.webp null 86 & w $T/app/$l/feed-${p%%:*}.png $O/m/${p##*:}-$l.webp null 82 & done; done
 wait

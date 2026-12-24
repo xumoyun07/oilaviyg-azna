@@ -23,7 +23,7 @@ await Promise.all([
   (async () => {
     const page = await open({ reducedMotion: 'reduce' });
     await page.waitForLoadState('networkidle');
-    const r = await page.evaluate(() => ({ live: document.documentElement.classList.contains('live'), h: document.documentElement.scrollHeight / innerHeight, wide: document.documentElement.scrollWidth > innerWidth, pictures: performance.getEntriesByType('resource').filter((e) => e.name.includes('/stills/')).length, model: performance.getEntriesByType('resource').some((e) => e.name.endsWith('.glb')) }));
+    const r = await page.evaluate(() => ({ live: document.documentElement.classList.contains('live'), h: document.querySelector('#story').getBoundingClientRect().height / innerHeight, wide: document.documentElement.scrollWidth > innerWidth, pictures: performance.getEntriesByType('resource').filter((e) => e.name.includes('/stills/')).length, model: performance.getEntriesByType('resource').some((e) => e.name.endsWith('.glb')) }));
     say('less motion: six pictures, no 3D', !r.live && Math.round(r.h) === 6 && r.pictures === 6 && !r.model && !r.wide, JSON.stringify(r));
     await page.screenshot({ path: 'walk/check/still.png', fullPage: true });
     const forced = await open({ reducedMotion: 'reduce', at: `${url}?motion=on` });
@@ -64,8 +64,8 @@ await Promise.all([
     say('Tab to the last button scrolls to it', await page.evaluate(() => gazna.state.copy[5].o > 0.9));
     await settle(page, 0);
     say('page is clean', page.errors.length === 0, page.errors.join('; '));
-    const links = await page.$$eval('a', (all) => all.map((a) => a.href));
-    say('buttons lead to the app', links.length === 2 && links.every((l) => l.startsWith('https://oilaviy-gazna.')));
+    const links = await page.$$eval('#story .plate', (all) => all.map((a) => a.pathname));
+    say('buttons lead to the app', links.length === 2 && links.every((l) => l === '/kirish'), links.join());
   })(),
   ...[[1920, 945], [1280, 720], [1024, 768], [2560, 1300]].map(async ([width, height]) => {
     const page = await open({ viewport: { width, height } });

@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Camera, Quaternion, Raycaster, ShaderMaterial, type Texture, Vector2, Vector3,
 } from 'three';
-import { share } from './copy';
+import { share } from './family';
 import data from './girih.json';
 
 export const PANEL_WIDTH = data.width;

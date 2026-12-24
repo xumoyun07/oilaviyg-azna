@@ -1,0 +1,82 @@
+/* Under the story: a plain page on the same plaster, wood and turquoise. The heading stays on the left while its part is read. */
+.basics, .foot { position: relative; z-index: 1; font-size: max(17px, 1.1875rem); line-height: 1.5; }
+.part { display: grid; grid-template-columns: minmax(0, 27vw) minmax(0, 1fr); gap: 0 5vw; padding: 6.5rem calc(var(--edge) + 1rem) 6.5rem var(--edge); background: #e1dbcf url('/textures/plaster.webp') 50% 0 / 1100px; scroll-margin-top: calc(var(--bar) - 2.5rem); }
+.part[data-tone='turquoise'] { background: #2f5a52; color: var(--cream); }
+.part h2 { position: sticky; top: calc(var(--bar) + 2rem); align-self: start; font-size: 4rem; line-height: 1; text-wrap: balance; overflow-wrap: break-word; }
+.part h3 { font: 700 max(22px, 1.75rem)/1.15 'Piazzolla Variable', serif; letter-spacing: -0.01em; text-wrap: balance; }
+.part p { max-width: 34em; text-wrap: pretty; }
+.part h3 + p { margin-top: 0.7rem; }
+
+/* A phone stands on a walnut shelf with a brass edge. */
+.shelf { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 3.5rem; align-items: center; border-bottom: 14px solid #4a2b1a; box-shadow: 0 3px 0 #a98445; }
+.shelf + .shelf { margin-top: 5rem; }
+.shelf > div:first-child { padding-bottom: 2rem; }
+.shelf__phone { height: 27rem; overflow: hidden; border: solid #241811; border-width: 9px 9px 0; border-radius: 2.4rem 2.4rem 0 0; outline: 1.5px solid #a98445; background: #2f5a52; align-self: end; }
+.shelf__phone img { display: block; width: 100%; height: auto; }
+
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 3rem; }
+.shelf ~ .facts { margin-top: 4.5rem; }
+.facts > div { padding: 1.3rem 0; border-top: 1px solid rgb(43 26 16 / 0.28); }
+.part dt { font-weight: 700; }
+.part dd { margin: 0.25rem 0 0; text-wrap: pretty; }
+
+.roles { margin-top: 2.5rem; }
+.roles > div { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: 2rem; padding: 1.5rem 0; border-top: 1px solid rgb(201 168 106 / 0.55); }
+.roles dd { margin: 0; }
+
+.steps { list-style: none; padding: 0; counter-reset: step; }
+.steps li { counter-increment: step; position: relative; padding: 0 0 2.6rem 5.5rem; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: -0.35rem; font: 800 4rem/1 'Piazzolla Variable', serif; color: #7d3c23; }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding-left: 5.5rem; }
+.go .quiet { display: inline-flex; align-items: center; min-height: 44px; margin: 0; }
+.install { margin-top: 5rem; }
+.install .facts { margin-top: 1.8rem; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 2rem; }
+
+.answers details { border-top: 1px solid rgb(43 26 16 / 0.28); }
+.answers details:last-child { border-bottom: 1px solid rgb(43 26 16 / 0.28); }
+.answers summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 4.2rem; padding: 0.7rem 0; font-weight: 600; font-size: max(18px, 1.3125rem); line-height: 1.3; cursor: pointer; list-style: none; }
+.answers summary::-webkit-details-marker { display: none; }
+.answers summary::after { content: ''; flex: none; width: 11px; height: 11px; margin: -6px 6px 0 0; border: solid #7d3c23; border-width: 0 2.5px 2.5px 0; rotate: 45deg; }
+.answers [open] summary::after { margin-top: 6px; rotate: 225deg; }
+.answers summary:hover { color: #7d3c23; }
+.answers p { padding: 0 3rem 1.6rem 0; }
+
+.foot { display: grid; grid-template-columns: minmax(0, 27vw) auto auto minmax(0, 1fr); gap: 2rem 5vw; align-items: start; padding: 5rem calc(var(--edge) + 1rem) calc(4rem + env(safe-area-inset-bottom)) var(--edge); background: #1c120b; color: var(--cream); }
+.foot__name p:first-child { font: 800 4rem/1 'Piazzolla Variable', serif; letter-spacing: -0.02em; }
+.foot__name p + p { margin-top: 0.8rem; max-width: 16em; }
+.foot a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+.foot a:hover { text-decoration: underline; text-underline-offset: 0.35em; }
+.foot [aria-current] { color: #dfc088; font-weight: 600; }
+.foot .quiet { justify-self: end; margin: 0; min-height: 44px; }
+
+@media (max-width: 1099.98px) {
+  .foot { grid-template-columns: 1fr 1fr; }
+  .foot__name { grid-column: 1 / -1; }
+  .install .facts { grid-template-columns: 1fr; }
+  .foot .quiet { justify-self: start; padding-left: 0; }
+}
+@media (max-width: 767.98px) {
+  .part { display: block; padding: 3.6rem var(--edge); background-image: url('/textures/m/plaster.webp'); background-size: 700px; scroll-margin-top: calc(var(--bar) - 1.6rem); }
+  .part[data-tone='turquoise'] { background-image: none; }
+  .part h2 { position: static; font-size: 2.6rem; margin-bottom: 2rem; }
+  .part h2 + .answers { margin-top: -0.6rem; }
+  .shelf { display: block; }
+  .shelf + .shelf { margin-top: 3.4rem; }
+  .shelf > div:first-child { padding-bottom: 1.6rem; }
+  .shelf__phone { width: min(17.5rem, 86%); height: 22rem; margin: 0 auto; border-width: 8px 8px 0; }
+  .shelf ~ .facts { margin-top: 3.4rem; }
+  .facts, .install .facts { grid-template-columns: 1fr; }
+  .roles { margin-top: 1.8rem; }
+  .roles > div { display: block; padding: 1.2rem 0; }
+  .roles dd { margin-top: 0.25rem; }
+  .steps li { padding: 0 0 2.1rem 3.4rem; }
+  .steps li::before { font-size: 3rem; top: -0.3rem; }
+  .go { display: block; padding: 0; }
+  .go .plate { display: flex; padding: 0 2.4rem; text-align: center; }
+  .go .quiet { display: grid; place-items: center; margin-top: 0.4rem; }
+  .install { margin-top: 3.4rem; }
+  .answers p { padding-right: 1rem; }
+  .foot { padding: 3.4rem var(--edge) calc(2.4rem + env(safe-area-inset-bottom)); }
+  .foot__name p:first-child { font-size: 3.2rem; }
+  .foot .quiet { grid-column: 1 / -1; }
+}

@@ -1,5 +1,6 @@
 :root {
   --edge: 6vw;
+  --bar: max(60px, 4.5rem);
   /* One hundredth of the width that sizes are counted from, the same rule as sizingWidth() in place.ts. */
   --u: max(min(1vw, 1.72vh), 0.78vw);
 }
@@ -12,17 +13,23 @@ h1 { font-size: 13.75rem; line-height: 0.9; }
 h2 { font-size: 5.5rem; line-height: 0.98; text-wrap: balance; }
 
 /* Without motion or WebGL: six pictures one under another, the words stand where they stand in the moving page. */
-html:not(.live) section { position: relative; height: 100vh; min-height: 40rem; padding: 0 var(--edge); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; color: var(--cream); background: #1c120b 50% 50% / cover; }
-html:not(.live) section > :is(h2, p) { max-width: 38vw; }
-html:not(.live) section p { margin-top: 1.6rem; }
+html:not(.live) :where(.stage) section { position: relative; height: 100vh; min-height: 40rem; padding: 0 var(--edge); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; color: var(--cream); background: #1c120b 50% 50% / cover; }
+html:not(.live) :where(.stage) section > :is(h2, p) { max-width: 38vw; }
+html:not(.live) :where(.stage) section p { margin-top: 1.6rem; }
 html:not(.live) .s1 { color: var(--ink); background: #e1dbcf url('/textures/plaster.webp') 50% 50% / 1100px; }
 html:not(.live) .s1 h1 { position: absolute; top: 11vh; left: calc(var(--edge) - 0.05em); }
 html:not(.live) .s1 .lead { position: absolute; bottom: 14vh; }
 html:not(.live) .s1 .lead p { margin: 0 0 2rem; font-size: 1.625rem; }
 html:not(.live) .s2 { background-image: url('/stills/2.webp'); }
 html:not(.live) .s3 { background-image: url('/stills/3.webp'); }
+html:not(.live):lang(uz-Cyrl) .s3 { background-image: url('/stills/3-uz-cyrl.webp'); }
+html:not(.live):lang(ru) .s3 { background-image: url('/stills/3-ru.webp'); }
+html:not(.live):lang(en) .s3 { background-image: url('/stills/3-en.webp'); }
 html:not(.live) .s4 { background-color: #2f5a52; background-image: url('/stills/4.webp'); }
 html:not(.live) .s5 { background-color: #7d3c23; background-image: url('/stills/5.webp'); }
+html:not(.live):lang(uz-Cyrl) .s5 { background-image: url('/stills/5-uz-cyrl.webp'); }
+html:not(.live):lang(ru) .s5 { background-image: url('/stills/5-ru.webp'); }
+html:not(.live):lang(en) .s5 { background-image: url('/stills/5-en.webp'); }
 html:not(.live) .s6 { background-color: #c9b796; background-image: url('/stills/6.webp'); color: var(--ink); justify-content: flex-start; align-items: center; padding-top: max(1.5vh, calc(66vh - 31.4 * var(--u))); }
 html:not(.live) .s6 h2 { max-width: none; }
 html:not(.live) .s6 .plate { margin-top: 1.4rem; }
@@ -37,8 +44,8 @@ html:not(.live) .s1 .lead { z-index: 1; }
 .live #story { height: 1500lvh; }
 .live .plaster { background: url('/textures/plaster.webp') 50% 50% / 1100px; }
 
-.live section { position: absolute; padding: 0; z-index: 3; left: var(--edge); width: 38vw; top: 50%; translate: 0 -50%; color: var(--cream); }
-.live section p { max-width: 24em; margin-top: 1.6rem; }
+.live :where(.stage) section { position: absolute; padding: 0; z-index: 3; left: var(--edge); width: 38vw; top: 50%; translate: 0 -50%; color: var(--cream); }
+.live :where(.stage) section p { max-width: 24em; margin-top: 1.6rem; }
 
 /* The name stands behind the chest, the line and the button in front of it. */
 .live .s1 { position: static; translate: none; color: var(--ink); }
@@ -54,5 +61,6 @@ html:not(.live) .s1 .lead { z-index: 1; }
 /* The words stand inside the portal like an inscription. The chest is hung at 66vh and sized by the width, so are they. */
 .live .s6 { left: 0; width: 100%; top: max(1.5vh, calc(66vh - 31.4 * var(--u))); translate: none; text-align: center; color: var(--ink); }
 .live .s6 .plate { margin-top: 1.4rem; }
-.quiet { margin: 2rem 0 0; padding: 0.7rem 1rem; font-size: 1.125rem; }
-.live .quiet { position: fixed; left: 50%; top: 93vh; translate: -50% 0; margin: 0; color: var(--cream); white-space: nowrap; }
+.quiet { margin: 2rem 0 0; padding: 0.7rem 1rem; font-size: max(16px, 1.125rem); }
+.lead .more { display: inline-block; margin: 0 0 0 1rem; }
+.live .s6 .quiet { position: fixed; left: 50%; top: 93vh; translate: -50% 0; margin: 0; color: var(--cream); white-space: nowrap; }

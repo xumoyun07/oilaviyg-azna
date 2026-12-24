@@ -19,6 +19,15 @@ describe('the main address', () => {
     expect(await (await open('/', 'oilaviy_session=abc')).text()).toBe('/');
   });
 
+  it('answers in the language the guest chose on the site', async () => {
+    expect(await (await open('/', 'gazna_lang=ru')).text()).toBe('/sayt/ru/');
+    expect(await (await open('/', 'gazna_lang=uz-cyrl')).text()).toBe('/sayt/uz-cyrl/');
+    expect(await (await open('/', 'gazna_lang=uz')).text()).toBe('/sayt/');
+    // A cookie can hold anything
+    expect(await (await open('/', 'gazna_lang=..%2F..%2Fapi')).text()).toBe('/sayt/');
+    expect(await (await open('/', 'gazna_lang=ru; oilaviy_session=abc')).text()).toBe('/');
+  });
+
   it('gives the page of the app at /index.html to everybody: the service worker stores it', async () => {
     const response = await open('/index.html');
     expect(response.status).toBe(200);

@@ -932,6 +932,29 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     });
   });
 
+  it('the link «Yangi oila ochish» of the public site opens the form of a new family', async () => {
+    const db = createTestDb('open-register');
+    const fetcher = vi.fn<typeof fetch>(async () => jsonResponse({ error: 'Unauthorized' }, 401));
+    const open = () =>
+      render(
+        <App
+          db={db}
+          syncManagerInstance={createManager(db, { fetcher, isOnline: () => true })}
+          authApiInstance={createAuthApi(fetcher)}
+        />,
+      );
+
+    window.history.pushState({}, '', '/kirish?yangi=1');
+    const { unmount } = open();
+    expect((await screen.findAllByLabelText(/Oila nomi/i)).length).toBeGreaterThan(0);
+    unmount();
+
+    window.history.pushState({}, '', '/kirish');
+    open();
+    expect((await screen.findAllByLabelText(/Login/i)).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText(/Oila nomi/i)).toBeNull();
+  });
+
   it('JoinPage offers password setup and a disclosed optional login when invite has no login', async () => {
     const db = createTestDb('join-pin-only');
     window.history.pushState({}, '', '/join/pin-only-token');

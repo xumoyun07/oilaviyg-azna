@@ -1,5 +1,5 @@
 import { CanvasTexture, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, SRGBColorSpace, CircleGeometry, type Object3D, type Texture, Vector2, Vector3 } from 'three';
-import type { Entry } from './copy';
+import type { Entry } from './family';
 
 const R = 0.205;
 /**

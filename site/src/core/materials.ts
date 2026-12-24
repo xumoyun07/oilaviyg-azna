@@ -1,5 +1,5 @@
 import { Color, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader, type WebGLRenderer } from 'three';
-import { BASE } from './copy';
+import { BASE } from './base';
 
 type Age = { tint: [number, number, number]; dirt: [number, number, number]; worn: [number, number, number] };
 

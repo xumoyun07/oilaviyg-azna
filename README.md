@@ -96,7 +96,11 @@ Failed requests are repeated after 5, 15, 30, 60 and 300 seconds while the page 
 
 ### The public site and the app on one address
 
-The worker answers `/` itself: a request without the session cookie gets the public site (`site/`, built into `dist/sayt`), a request with it gets the app. `/kirish` is always the app: the sign-in page for a guest, the dashboard for a signed-in person, and the start page of the installed app. `/index.html` always returns the app, because the service worker stores it. The service worker cannot see the cookie, so the app leaves a mark in the `gazna-guest` cache while nobody is signed in (`src/client/pwa/guest.ts`).
+The worker answers `/` itself: a request without the session cookie gets the public site (`site/`, built into `dist/sayt`), a request with it gets the app. `/kirish` is always the app: the sign-in page for a guest, the dashboard for a signed-in person, and the start page of the installed app. `/kirish?yangi=1` opens the form of a new family. `/index.html` always returns the app, because the service worker stores it. The service worker cannot see the cookie, so the app leaves a mark in the `gazna-guest` cache while nobody is signed in (`src/client/pwa/guest.ts`).
+
+The public site has a page for each language: `/sayt/` (Uzbek, Latin), `/sayt/uz-cyrl/`, `/sayt/ru/`, `/sayt/en/`. All texts are in `site/src/words/`; the Cyrillic ones are made from the Latin ones by `cyrillic.ts`. The chosen language is kept in the `gazna_lang` cookie, and the Worker answers `/` in it (`publicSitePath` in `src/shared/paths.ts`). A new language has to be added in both places; `site/tests/copy.test.ts` fails otherwise.
+
+Pictures with words are made by scripts, run from `site/` with its dev server on: `node scripts/part-screens.mjs` (app screens in the sections), `node scripts/previews.mjs` (link previews), `node scripts/stills.mjs [phone] [ru|en|uz-cyrl]` (the story without motion). `node scripts/check-page.mjs` checks the header, the languages and the sections in Chrome.
 
 ### Service worker and installation
 
