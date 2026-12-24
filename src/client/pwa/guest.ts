@@ -1,4 +1,5 @@
-import { PUBLIC_SITE_PATH } from '../../shared/paths';
+import { PUBLIC_SITE_PATH, SITE_LANGUAGE_COOKIE, publicSitePath } from '../../shared/paths';
+import type { Locale } from '../../shared/types';
 import { GUEST_CACHE, GUEST_MARK } from '../sw-precache';
 
 /** Tells the service worker whether the address / belongs to the public site or to the family book. */
@@ -14,6 +15,13 @@ export async function rememberGuest(isGuest: boolean): Promise<void> {
   } catch {
     // Without the mark the service worker opens the app, and the app sends a guest to the site itself
   }
+}
+
+/** The site in the language of the sign-in page. The app has no Cyrillic, so a reader of it is known by the cookie of the site. */
+export function siteFromSignIn(locale: Locale, cookies: string = document.cookie): string {
+  if (locale !== 'uz') return publicSitePath(locale);
+  const cyrillic = cookies.split('; ').includes(`${SITE_LANGUAGE_COOKIE}=uz-cyrl`);
+  return publicSitePath(cyrillic ? 'uz-cyrl' : undefined);
 }
 
 export interface GuestEnvironment {

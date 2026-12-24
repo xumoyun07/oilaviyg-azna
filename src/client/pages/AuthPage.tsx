@@ -18,6 +18,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useI18n } from '../i18n/use-i18n';
 import { serverErrorText } from '../i18n/server-error';
 import { ApiError } from '../sync/api-client';
+import { siteFromSignIn } from '../pwa/guest';
 import { BrandMark } from '../components/layout/AppShell';
 import {
   getTurnstileSiteKey,
@@ -590,6 +591,8 @@ export function AuthPage(): React.ReactElement {
           ? t('auth.mobileSubtitleRegister')
           : t('auth.mobileSubtitleRecover');
     const showBack = !pendingRegistration && (activeTab !== 'signin' || isPin);
+    // The site is not kept on the phone, and the recovery codes are shown only once
+    const showSiteLink = !pendingRegistration && isOnline;
     const canRestore =
       signInMethod === 'password' && Boolean(pendingDeletion?.canRestore);
 
@@ -644,10 +647,17 @@ export function AuthPage(): React.ReactElement {
     return (
       <div className="og-auth">
         <header className="og-auth-topbar">
-          <div className="og-auth-brand">
-            <BrandMark />
-            <span>{t('app.name')}</span>
-          </div>
+          {showSiteLink ? (
+            <a className="og-auth-brand" href={siteFromSignIn(locale)}>
+              <BrandMark />
+              <span>{t('app.name')}</span>
+            </a>
+          ) : (
+            <div className="og-auth-brand">
+              <BrandMark />
+              <span>{t('app.name')}</span>
+            </div>
+          )}
           {renderHeaderControls()}
         </header>
 
@@ -662,6 +672,11 @@ export function AuthPage(): React.ReactElement {
                 <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
                 <span>{t('auth.back')}</span>
               </button>
+            ) : showSiteLink ? (
+              <a className="og-auth-back" href={siteFromSignIn(locale)}>
+                <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('auth.toSite')}</span>
+              </a>
             ) : null}
             <h1 className="og-auth-title">{heading}</h1>
             <p className="og-auth-subtitle">{subtitle}</p>

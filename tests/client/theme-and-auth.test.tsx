@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { useState } from 'react';
 import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import App from '../../src/client/App';
+import { siteFromSignIn } from '../../src/client/pwa/guest';
 import { ThemeProvider, useTheme } from '../../src/client/context/ThemeContext';
 import { DisplayCurrencyProvider, useDisplayCurrency } from '../../src/client/context/DisplayCurrencyContext';
 import { ToastProvider, useToast } from '../../src/client/components/ui/Toast';
@@ -947,12 +948,26 @@ describe('Dual-Character Theme System, AppShell, AuthPage & JoinPage', () => {
     window.history.pushState({}, '', '/kirish?yangi=1');
     const { unmount } = open();
     expect((await screen.findAllByLabelText(/Oila nomi/i)).length).toBeGreaterThan(0);
+    // «Orqaga» leads to signing in, so the site is one more step away
+    expect(screen.queryByRole('link', { name: 'Gʻazna saytiga' })).toBeNull();
     unmount();
 
     window.history.pushState({}, '', '/kirish');
     open();
     expect((await screen.findAllByLabelText(/Login/i)).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText(/Oila nomi/i)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Gʻazna saytiga' })).toHaveAttribute('href', '/sayt/');
+
+    // The site is not kept on the phone
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(screen.queryByRole('link', { name: 'Gʻazna saytiga' })).toBeNull();
+  });
+
+  it('the way back to the site keeps the language', () => {
+    expect(siteFromSignIn('ru', '')).toBe('/sayt/ru/');
+    expect(siteFromSignIn('en', 'gazna_lang=uz-cyrl')).toBe('/sayt/en/');
+    expect(siteFromSignIn('uz', 'a=1; gazna_lang=uz-cyrl')).toBe('/sayt/uz-cyrl/');
+    expect(siteFromSignIn('uz', 'gazna_lang=ru')).toBe('/sayt/');
   });
 
   it('JoinPage offers password setup and a disclosed optional login when invite has no login', async () => {
